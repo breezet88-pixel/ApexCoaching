@@ -175,7 +175,7 @@ test('height, sex, VO2max test and weigh-ins: own only, checked, and seen by the
   const env = fresh(), c = await coach(env);
   const made = await newClient(env, c, 'Lee Client');
   const s = await loginAndSet(env, made.client.username, made.tempPassword, 'Leec12', '5.6.7.9');
-  assert.deepEqual((await s('GET', '/api/me')).body.body, { profile: {}, weights: [], skinfolds: [] });
+  assert.deepEqual((await s('GET', '/api/me')).body.body, { profile: {}, weights: [], skinfolds: [], activities: [] });
   assert.equal((await s('POST', '/api/profile', { heightCm: 90 })).status, 400);
   assert.equal((await s('POST', '/api/profile', { vo2Method: 'swim' })).status, 400);
   assert.deepEqual((await s('POST', '/api/profile', { heightCm: '178', sex: 'male', vo2Method: 'row' })).body.profile, { heightCm: 178, sex: 'male', vo2Method: 'row' });
@@ -219,4 +219,21 @@ test('a log-in that is used keeps going: the 60 days start again, and /api/me re
     for (let i = 0; i < 4; i++) { t += 40 * 864e5; const r = await c('GET', '/api/me'); assert.equal(r.status, 200, `still logged in after ${(i + 1) * 40} days of use`); }
     t += 61 * 864e5; assert.equal((await c('GET', '/api/me')).status, 401, 'unused for 61 days: logged out');
   } finally { Date.now = real; }
+});
+
+test('own activities: added and deleted by their owner only, and checked', async () => {
+  const env = fresh(), c = await coach(env);
+  const made = await newClient(env, c, 'Ann Client');
+  const s = await loginAndSet(env, made.client.username, made.tempPassword, 'Annc12', '5.6.7.11');
+  assert.equal((await s('POST', '/api/activities', { date: '2026-12-30', what: 'Yoga', mins: '' })).status, 400);
+  assert.equal((await s('POST', '/api/activities', { date: '2099-01-01', what: 'Yoga', mins: 45 })).status, 400);
+  assert.equal((await s('POST', '/api/activities', { date: '2026-12-30', what: 'Yoga', mins: 45, cal: 9000 })).status, 400);
+  const r = await s('POST', '/api/activities', { date: '2026-12-30', what: 'Yoga', mins: 45, cal: '', note: 'evening' });
+  assert.equal(r.status, 201); assert.deepEqual(r.body.activities.map((a) => [a.what, a.mins, a.cal]), [['Yoga', 45, '']]);
+  const two = await s('POST', '/api/activities', { date: '2026-12-31', what: 'Padel', mins: 60, cal: 500 });
+  assert.equal(two.body.activities.length, 2);
+  const id = two.body.activities[0].id;
+  assert.equal((await c('DELETE', `/api/activities/${id}`)).body.activities.length, 0); // the coach's own list: nothing of Ann's goes
+  assert.equal((await c('GET', `/api/coach/clients/${made.client.id}`)).body.body.activities.length, 2); // the coach sees them
+  assert.equal((await s('DELETE', `/api/activities/${id}`)).body.activities.length, 1);
 });

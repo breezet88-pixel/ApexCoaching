@@ -57,6 +57,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS profiles (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS weights (user_id INTEGER NOT NULL, date TEXT NOT NULL, kg REAL NOT NULL, PRIMARY KEY (user_id, date))`,
+  `CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, date TEXT NOT NULL, data TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS skinfolds (user_id INTEGER NOT NULL, date TEXT NOT NULL, sites TEXT NOT NULL, PRIMARY KEY (user_id, date))`,
 ];
 const ready = new WeakMap(); // once per database, per Worker instance
@@ -164,7 +165,9 @@ async function bodyOf(env, userId) {
   const p = await env.DB.prepare('SELECT data FROM profiles WHERE user_id = ?').bind(userId).first();
   const { results } = await env.DB.prepare('SELECT date, kg FROM weights WHERE user_id = ? ORDER BY date').bind(userId).all();
   const sf = await env.DB.prepare('SELECT date, sites FROM skinfolds WHERE user_id = ? ORDER BY date').bind(userId).all();
-  return { profile: p ? JSON.parse(p.data) : {}, weights: results.map((r) => ({ date: r.date, kg: r.kg })), skinfolds: sf.results.map((r) => ({ date: r.date, sites: JSON.parse(r.sites) })) };
+  const ac = await env.DB.prepare('SELECT id, date, data FROM activities WHERE user_id = ? ORDER BY date, id').bind(userId).all();
+  return { profile: p ? JSON.parse(p.data) : {}, weights: results.map((r) => ({ date: r.date, kg: r.kg })), skinfolds: sf.results.map((r) => ({ date: r.date, sites: JSON.parse(r.sites) })),
+    activities: ac.results.map((r) => ({ id: r.id, date: r.date, ...JSON.parse(r.data) })) };
 }
 // the 7 skinfold sites (mm), measured by the coach or the person: body fat is worked out in the app from these, age and sex
 const SITES = ['chest', 'midaxillary', 'triceps', 'subscapular', 'abdominal', 'suprailiac', 'thigh'];
@@ -285,6 +288,23 @@ async function api(req, env, url) {
     return json({ weights: (await bodyOf(env, me.id)).weights });
   }
 
+  // own activity, separate from the plan: a class or workout, how long, calories burnt (optional)
+  if (path === '/api/activities' && method === 'POST') {
+    const b = await body(req), date = String(b?.date || ''), what = String(b?.what || '').trim(), mins = Number(b?.mins), note = String(b?.note || '').trim();
+    const cal = b?.cal === '' || b?.cal == null ? '' : Number(b.cal);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < '2020-01-01' || tooSoon(date)) return fail(400, 'date', { message: 'Check the date.' });
+    if (!what || what.length > 60) return fail(400, 'what', { message: 'Say what you did (up to 60 characters).' });
+    if (!(mins >= 1 && mins <= 600)) return fail(400, 'mins', { message: 'How long: 1 to 600 minutes.' });
+    if (cal !== '' && !(cal >= 1 && cal <= 5000)) return fail(400, 'cal', { message: 'Calories: 1 to 5000.' });
+    if (note.length > 120) return fail(400, 'note', { message: 'Keep the note under 120 characters.' });
+    await env.DB.prepare('INSERT INTO activities (user_id, date, data) VALUES (?, ?, ?)').bind(me.id, date, JSON.stringify({ what, mins: Math.round(mins), cal: cal === '' ? '' : Math.round(cal), note })).run();
+    return json({ activities: (await bodyOf(env, me.id)).activities }, 201);
+  }
+  const am = path.match(/^\/api\/activities\/(\d+)$/);
+  if (am && method === 'DELETE') {
+    await env.DB.prepare('DELETE FROM activities WHERE id = ? AND user_id = ?').bind(+am[1], me.id).run();
+    return json({ activities: (await bodyOf(env, me.id)).activities });
+  }
   const sm = path.match(/^\/api\/skinfolds\/(\d{4}-\d{2}-\d{2})$/);
   if (sm) return skinfoldRoute(env, me.id, sm[1], method, req);
 
@@ -377,7 +397,7 @@ async function api(req, env, url) {
       return json({ ok: true });
     }
     if (!action && method === 'DELETE') {
-      await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'plans WHERE user_id', 'workouts WHERE user_id', 'profiles WHERE user_id', 'weights WHERE user_id', 'skinfolds WHERE user_id'].map((t) => env.DB.prepare(`DELETE FROM ${t} = ?`).bind(id)));
+      await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'plans WHERE user_id', 'workouts WHERE user_id', 'profiles WHERE user_id', 'weights WHERE user_id', 'skinfolds WHERE user_id', 'activities WHERE user_id'].map((t) => env.DB.prepare(`DELETE FROM ${t} = ?`).bind(id)));
       return json({ ok: true });
     }
   }

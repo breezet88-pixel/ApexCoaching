@@ -36,7 +36,7 @@ const CACHE = 'ac-cache-v1', PENDING = 'ac-pending-v1';
 const readJSON = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } };
 const saveCache = () => { if (me && !S.readOnly) writeJSON(CACHE, { user: me, plan: S.plan, w: S.w, body: S.body }); };
-const EMPTY_BODY = { profile: {}, weights: [], skinfolds: [] };
+const EMPTY_BODY = { profile: {}, weights: [], skinfolds: [], activities: [] };
 const myBody = () => (mine || S).body || EMPTY_BODY; // the logged-in person's own, even while the coach looks at a client
 
 let memo = new Map();
@@ -165,8 +165,8 @@ function openApp() {
 
 // ---------- view state ----------
 let sel = { n: null, date: today() }, weekRef = mondayOf(today()), monthRef = today().slice(0, 7);
-const VIEWS = ['week', 'month', 'year', 'progress', 'clients', 'profile', 'install', 'help', 'privacy'];
-const PLAN_VIEWS = ['week', 'month', 'year', 'progress'];
+const VIEWS = ['week', 'month', 'year', 'activity', 'progress', 'clients', 'profile', 'install', 'help', 'privacy'];
+const PLAN_VIEWS = ['week', 'month', 'year', 'activity', 'progress'];
 const view = () => { const h = location.hash.slice(1) === 'settings' ? 'profile' : location.hash.slice(1); return VIEWS.includes(h) && (h !== 'clients' || me?.role === 'coach') ? h : 'week'; };
 const entryOn = (d) => T.byDate[d] || [];
 const stateLabel = (e) => (e.status === 'done' ? '✓ Done' : e.status === 'current' ? 'Up next' : '🔒');
@@ -457,7 +457,6 @@ function renderDetail() {
       <h3>${status === 'done' ? 'Workout log' : w.type.kind === 'rest' ? 'Rest day' : 'Finish the workout'}</h3>
       ${training ? `<div class="row"><label>Workout time (minutes)<input class="n" type="number" inputmode="decimal" min="0" step="any" id="wTime" value="${esc(r?.time ?? '')}" ${editable ? '' : 'disabled'}></label></div>` : ''}
       ${w.type.kind !== 'rest' ? `<div class="row"><label>Calories burnt (optional, e.g. from your watch)<input class="n" type="number" inputmode="numeric" min="0" max="5000" id="wCal" placeholder="kcal" value="${esc(r?.cal ?? '')}" ${editable || (status === 'done' && !S.readOnly) ? '' : 'disabled'}></label></div>` : ''}
-      ${extrasBox(n, r, status)}
       <label class="note" for="wNote">Notes${w.list.length ? ': swaps, how it felt' : ': what you did'}</label>
       <textarea id="wNote" ${editable ? '' : 'disabled'} placeholder="${w.type.kind === 'rest' ? 'e.g. 30 min walk, slept 8 hours' : 'e.g. Felt strong. Swapped cable fly for dips.'}"></textarea>
       ${status === 'current' && !S.readOnly ? `<button type="button" class="btn" id="finishBtn">${w.type.kind === 'rest' ? 'Rest day taken: unlock the next workout' : 'Finish workout and unlock the next'}</button><p class="status" id="finishWhy"></p>` : ''}
@@ -775,36 +774,43 @@ function bindFat(coachOf) {
     try { const { skinfolds } = await call('DELETE', base + btn.dataset.fdel); S.body = { ...S.body, skinfolds }; saveCache(); renderProgress(); } catch (err) { alert(err.message); }
   };
 }
-// ---------- extras: classes or exercise done on top of the plan, logged on any workout (rest days too) ----------
+// ---------- the class list for own activities (old workouts may also hold extras: they count in the report) ----------
 const EXTRAS = ['Aqua Fitness', 'Boxing', 'Conditioning', 'Cycle', 'Explore Boxing', 'Express Abs', 'Grid', 'HIIT', 'Hi-Lo', 'Hyrox simulation', 'Kick class', 'Lift Club', 'Pilates', 'Pilates Align', 'Pound', 'Power Pump', 'Punch', 'Reformer Pilates', 'Rumble', 'Shape', 'Sound Bath', 'Step class', 'Stretching', 'Walk or run', 'Yoga', 'Yoga Flow', 'Zumba', 'Other exercise'];
-function extrasBox(n, r, status) {
-  const list = r?.extras || [], can = !S.readOnly && status !== 'locked';
-  if (!can && !list.length) return '';
-  return `<div class="extras"><h4>Extra done today</h4>
-    ${can ? '<p class="note">Classes or exercise on top of your plan. They count in your progress report.</p>' : ''}
-    ${list.length ? `<ul class="xlist">${list.map((x, i) => `<li><span><b>${esc(x.what)}</b>${x.note ? ` · ${esc(x.note)}` : ''}</span><span>${[x.mins ? `${esc(x.mins)} min` : '', x.cal ? `${esc(x.cal)} kcal` : ''].filter(Boolean).join(' · ')}${can ? ` <button type="button" class="linkish" data-xdel="${i}" aria-label="Remove ${esc(x.what)}">Remove</button>` : ''}</span></li>`).join('')}</ul>` : ''}
-    ${can ? `<div class="xadd"><label class="field">What<select class="inp" id="xWhat"><option value="">Choose</option>${EXTRAS.map((e) => `<option>${esc(e)}</option>`).join('')}</select></label>
-      <label class="field">Minutes<input class="inp" id="xMins" type="number" inputmode="numeric" min="1" max="600" placeholder="e.g. 45"></label>
-      <label class="field">Calories burnt (optional)<input class="inp" id="xCal" type="number" inputmode="numeric" min="1" max="5000" placeholder="kcal"></label>
-      <label class="field">Note (optional)<input class="inp" id="xNote" maxlength="80" placeholder="e.g. 6pm class, felt good"></label>
-      <button type="button" class="btn ghost" id="xAdd">Add</button></div><p class="err" id="xErr" role="alert"></p>` : ''}
-  </div>`;
+// ---------- my activity: anything done outside the plan, on its own (it never changes the plan) ----------
+function renderActivity() {
+  const box = $('actBox'), acts = ((S.body || EMPTY_BODY).activities || []).slice().reverse(), can = !S.readOnly;
+  $('actTitle').textContent = S.readOnly ? `${firstName(S.who.name)}'s activity` : 'My activity';
+  const form = can ? `<form class="set" id="actForm"><h3>Add an activity</h3>
+      <p class="note">A class, a sport or your own workout, on top of your plan. It goes in your progress report and does not change your plan.</p>
+      <div class="xadd">
+        <label class="field">Date<input class="inp" id="aDate" type="date" value="${today()}" max="${today()}" required></label>
+        <label class="field">Type<select class="inp" id="aWhat" required><option value="">Choose</option>${EXTRAS.map((e) => `<option>${esc(e)}</option>`).join('')}</select></label>
+        <label class="field" id="aOtherWrap" hidden>What did you do?<input class="inp" id="aOther" maxlength="60" placeholder="e.g. Padel, hike, home workout"></label>
+        <label class="field">How long (minutes)<input class="inp" id="aMins" type="number" inputmode="numeric" min="1" max="600" placeholder="e.g. 45" required></label>
+        <label class="field">Calories burnt (optional)<input class="inp" id="aCal" type="number" inputmode="numeric" min="1" max="5000" placeholder="kcal"></label>
+        <label class="field">Note (optional)<input class="inp" id="aNote" maxlength="120" placeholder="e.g. 6pm class, felt strong"></label>
+        <button class="btn">Add activity</button>
+      </div><p class="err" id="aErr" role="alert"></p></form>` : '';
+  const byWeek = {}; for (const a of acts) (byWeek[mondayOf(a.date)] ||= []).push(a);
+  const list = acts.length ? Object.entries(byWeek).map(([m, l]) => `<div class="set"><h3>Week of ${esc(dm(m))}</h3><p class="meta">${l.length} activit${l.length > 1 ? 'ies' : 'y'} · ${l.reduce((s, a) => s + (a.mins || 0), 0)} min${l.some((a) => a.cal) ? ` · ${l.reduce((s, a) => s + (Number(a.cal) || 0), 0)} kcal` : ''}</p>
+      <ul class="xlist">${l.map((a) => `<li><span><b>${esc(a.what)}</b> · ${esc(fmt(a.date, { weekday: 'short', day: 'numeric', month: 'short' }))}${a.note ? `<br><small>${esc(a.note)}</small>` : ''}</span><span>${a.mins} min${a.cal ? ` · ${a.cal} kcal` : ''}${can ? ` <button type="button" class="linkish" data-adel="${a.id}" aria-label="Delete ${esc(a.what)} on ${esc(dm(a.date))}">Delete</button>` : ''}</span></li>`).join('')}</ul></div>`).join('')
+    : `<div class="empty"><p>No activities yet.${can ? ' Add a class or your own workout above.' : ''}</p></div>`;
+  box.innerHTML = form + list;
+  if (!can) return;
+  $('aWhat').onchange = () => { $('aOtherWrap').hidden = $('aWhat').value !== 'Other exercise'; };
+  $('actForm').onsubmit = async (e) => {
+    e.preventDefault(); $('aErr').textContent = '';
+    const what = $('aWhat').value === 'Other exercise' ? $('aOther').value.trim() || 'Other exercise' : $('aWhat').value;
+    try {
+      const { activities } = await call('POST', '/api/activities', { date: $('aDate').value, what, mins: $('aMins').value, cal: $('aCal').value, note: $('aNote').value });
+      S.body = { ...S.body, activities }; saveCache(); renderActivity(); $('aWhat').focus();
+    } catch (err) { $('aErr').textContent = err.message || 'Could not save. Check your connection.'; }
+  };
+  for (const b of box.querySelectorAll('[data-adel]')) b.onclick = async () => {
+    if (!confirm('Delete this activity?')) return;
+    try { const { activities } = await call('DELETE', `/api/activities/${b.dataset.adel}`); S.body = { ...S.body, activities }; saveCache(); renderActivity(); } catch (err) { alert(err.message); }
+  };
 }
-document.addEventListener('click', (e) => {
-  if (sel.n == null || S.readOnly || !S.plan) return;
-  const n = sel.n;
-  if (e.target.id === 'xAdd') {
-    const what = $('xWhat').value, mins = $('xMins').value.trim(), cal = $('xCal').value.trim(), note = $('xNote').value.trim();
-    if (!what) { $('xErr').textContent = 'Choose what you did.'; return; }
-    if (mins && !(+mins >= 1 && +mins <= 600)) { $('xErr').textContent = 'Minutes: 1 to 600.'; return; }
-    if (cal && !(+cal >= 1 && +cal <= 5000)) { $('xErr').textContent = 'Calories: 1 to 5000.'; return; }
-    const r = ensure(n); r.extras = [...(r.extras || []), { what, mins: mins ? +mins : '', cal: cal ? +cal : '', note }];
-    persist(n, true); renderDetail(); $('xWhat')?.focus(); return;
-  }
-  const del = e.target.closest('[data-xdel]');
-  if (del) { const r = ensure(n); r.extras = (r.extras || []).filter((_, i) => i !== +del.dataset.xdel); persist(n, true); renderDetail(); }
-});
-
 // ---------- the progress report: consistency first, then what changed ----------
 let repDays = 28;
 function report(days) {
@@ -817,7 +823,8 @@ function report(days) {
   const inWin = all.filter((x) => x.date >= from && x.date <= t);
   const trained = new Set(inWin.map((x) => x.date)).size;
   const sessions = inWin.filter((x) => workout(x.n).type.kind !== 'rest');
-  const extras = inWin.flatMap((x) => x.extras || []);
+  const acts = ((S.body || EMPTY_BODY).activities || []).filter((x) => x.date >= from && x.date <= t);
+  const extras = [...inWin.flatMap((x) => x.extras || []), ...acts];
   const cal = inWin.reduce((a, x) => a + (Number(x.cal) || 0), 0) + extras.reduce((a, x) => a + (Number(x.cal) || 0), 0);
   const mins = sessions.reduce((a, x) => a + (Number(x.time) || 0), 0) + extras.reduce((a, x) => a + (Number(x.mins) || 0), 0);
   // streaks: days in a row with a workout finished (a rest day taken counts: it is part of the plan)
@@ -828,7 +835,8 @@ function report(days) {
   // weeks (Monday to Sunday), the last 12 that reach into the window
   const weeks = []; for (let m = mondayOf(t), i = 0; i < 12 && addDays(m, 6) >= start; i++, m = addDays(m, -7)) {
     const ds = all.filter((x) => x.date >= m && x.date <= addDays(m, 6));
-    weeks.unshift({ m, days: new Set(ds.map((x) => x.date)).size, extras: ds.reduce((a, x) => a + (x.extras?.length || 0), 0) });
+    const own = ((S.body || EMPTY_BODY).activities || []).filter((x) => x.date >= m && x.date <= addDays(m, 6)).length;
+    weeks.unshift({ m, days: new Set(ds.map((x) => x.date)).size, extras: own + ds.reduce((a, x) => a + (x.extras?.length || 0), 0) });
   }
   return { from, end, span, trained, missed: Math.max(0, span - trained), pct: span ? Math.round((trained / span) * 100) : null, done: inWin.length, cal, sessions: sessions.length, extras, byWhat, mins, cur, best, weeks };
 }
@@ -854,14 +862,14 @@ function renderReport() {
       <div><b>${R.pct == null ? '–' : `${R.pct}%`}</b><span>Consistency: ${R.trained} of ${R.span} days done</span></div>
       <div><b>${R.cur}</b><span>Day streak now · best ${R.best}</span></div>
       <div><b>${R.sessions}</b><span>Training sessions · ${R.missed} day${R.missed === 1 ? '' : 's'} missed</span></div>
-      <div><b>${R.extras.length}</b><span>Extras (classes and more)</span></div>
-      <div><b>${R.mins >= 60 ? `${Math.floor(R.mins / 60)} h ${R.mins % 60} min` : `${R.mins} min`}</b><span>Time trained, with extras</span></div>
+      <div><b>${R.extras.length}</b><span>Own activities (classes and more)</span></div>
+      <div><b>${R.mins >= 60 ? `${Math.floor(R.mins / 60)} h ${R.mins % 60} min` : `${R.mins} min`}</b><span>Time trained, with own activities</span></div>
       ${R.cal ? `<div><b>${R.cal.toLocaleString('en-ZA')}</b><span>Calories burnt (where logged)</span></div>` : ''}
     </div>
     ${word ? `<p class="flag${R.pct >= 75 ? ' good' : ''}">${esc(word)}</p>` : ''}
-    ${R.weeks.length ? `<div class="chart"><h3>Days done each week</h3><p>Monday to Sunday, out of 7. A dot above a bar is an extra.</p>
+    ${R.weeks.length ? `<div class="chart"><h3>Days done each week</h3><p>Monday to Sunday, out of 7. A dot above a bar is an own activity.</p>
       <div class="wbars" role="img" aria-label="Days done each week: ${R.weeks.map((w) => `${dm(w.m)} ${w.days}`).join(', ')}">${R.weeks.map((w) => `<div class="wb" title="Week of ${esc(dm(w.m))}: ${w.days} of 7 days${w.extras ? `, ${w.extras} extra${w.extras > 1 ? 's' : ''}` : ''}"><span class="x">${'•'.repeat(Math.min(w.extras, 5))}</span><i style="height:${(w.days / maxW) * 100}%"></i><b>${w.days}</b><small>${esc(dm(w.m))}</small></div>`).join('')}</div></div>` : ''}
-    ${Object.keys(R.byWhat).length ? `<div class="chart"><h3>Extras</h3><ul class="info">${Object.entries(R.byWhat).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `<li><span>${esc(k)}</span><span>${v.n} time${v.n > 1 ? 's' : ''}${v.mins ? ` · ${v.mins} min` : ''}</span></li>`).join('')}</ul></div>` : ''}
+    ${Object.keys(R.byWhat).length ? `<div class="chart"><h3>Own activities</h3><ul class="info">${Object.entries(R.byWhat).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `<li><span>${esc(k)}</span><span>${v.n} time${v.n > 1 ? 's' : ''}${v.mins ? ` · ${v.mins} min` : ''}</span></li>`).join('')}</ul></div>` : ''}
     ${rows.length ? `<div class="chart"><h3>What changed</h3><ul class="info">${rows.map(([l, [a, z], u, good]) => { const d = z.v - a.v, better = good === 0 ? '' : d * good > 0 ? ' ✓' : ''; return `<li><span>${esc(l)}</span><span>${v1(a.v)}${u} → <b>${v1(z.v)}${u}</b> (${esc(signed(d, u))})${better}</span></li>`; }).join('')}</ul><p class="note">First and latest in this period.</p></div>` : ''}`;
   for (const btn of box.querySelectorAll('[data-rp]')) btn.onclick = () => { repDays = +btn.dataset.rp; renderReport(); };
 }
@@ -1070,11 +1078,12 @@ function selectN(n, scroll) {
 function refresh(detail) {
   renderHeader();
   const v = view(), planView = PLAN_VIEWS.includes(v);
-  const needsPlan = planView && v !== 'progress' && !S.plan;
+  const needsPlan = planView && v !== 'progress' && v !== 'activity' && !S.plan;
   for (const k of VIEWS) { $(`v-${k}`).hidden = k !== v || needsPlan; $(`t-${k}`)?.classList.toggle('on', k === v); }
   $('v-noplan').hidden = !needsPlan;
   $('detail').hidden = !S.plan || !['week', 'month', 'year'].includes(v);
   if (v === 'progress') renderProgress();
+  else if (v === 'activity') renderActivity();
   else if (planView && S.plan) { if (v === 'week') renderWeek(); else if (v === 'month') renderMonth(); else renderYear(); }
   if (v === 'clients') renderClients();
   if (v === 'help') $('saveWhere').textContent = navigator.onLine ? 'Your log is saved online, so it is the same on every device you log in on.' : 'Offline: your log is kept on this phone until you are back online.';

@@ -1355,6 +1355,8 @@ function donut(parts, total, label) {
 }
 // the chart filter: all clients, clients with one goal, or one client (kept between visits)
 const cOpen = new Set(); // client tiles left open
+const resolved = new Set(JSON.parse(localStorage.getItem('ac-resolved') || '[]')); // To do items the coach has dealt with
+const resolvedList = (items) => items.length ? `<details class="resd"><summary>Resolved (${items.length})</summary><ul>${items.map(([c, [, txt], key]) => `<li><span><b>${esc(c.name)}</b>: ${esc(txt.split(': ')[0].split(' (')[0])}</span><button type="button" class="resbtn" data-unres="${esc(key)}">Undo</button></li>`).join('')}</ul></details>` : '';
 // what the coach does about each flag on the To do list
 function todoFor(txt) {
   const r = [[/^Forgot their password/, 'tap New password on their tile and send it to them'],
@@ -1458,7 +1460,7 @@ async function renderClients() {
     const { clients, privacyVersion } = await call('GET', '/api/coach/clients');
     const t = today(), ago = (d) => { const n = Math.round((parse(t) - parse(d)) / 864e5); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; };
     // what needs the coach: most urgent first
-    const flags = (c) => {
+    const rawFlags = (c) => {
       const f = [], s = c.summary || {};
       if (c.role === 'coach') return f;
       if (c.resetAsked) f.push(['bad', `Forgot their password (${fmt(c.resetAsked.slice(0, 10), { day: 'numeric', month: 'short' })}): tap New password and send it to them`, 0]);
@@ -1476,6 +1478,13 @@ async function renderClients() {
       else if (s.pct14 != null && s.pct14 < 60 && s.days14 >= 7) f.push(['warn', `Low consistency: ${s.pct14}% in 14 days`, 4]);
       return f;
     };
+    // the coach can mark a To do item Resolved; it comes back by itself if the situation changes
+    const fkey = (c, [, txt]) => { const kind = txt.split(': ')[0].split(' (')[0].replace(/^Plan ends.*/, 'Plan ends'), s = c.summary || {};
+      const anchor = { 'Forgot their password': c.resetAsked, 'Asked to delete their account': c.consent?.deleteAsked, 'Health check': c.intake?.at, 'Answers in': c.intake?.at,
+        'Plan finished': s.planEnds, 'Plan ends': s.planEnds, Quiet: s.last || 'none', 'Low consistency': mondayOf(t), 'Has not agreed to the privacy notice and terms yet': privacyVersion }[kind] || '';
+      return `${c.id}|${kind}|${anchor}`; };
+    const flags = (c) => rawFlags(c).filter((x) => x[0] === 'off' || !resolved.has(fkey(c, x)));
+    const resolvedNow = clients.flatMap((c) => rawFlags(c).filter((x) => x[0] !== 'off' && resolved.has(fkey(c, x))).map((x) => [c, x, fkey(c, x)]));
     const rank = (c) => (c.role === 'coach' ? -1 : Math.min(99, ...flags(c).map((x) => x[2])));
     const sorted = [...clients].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
     const people = clients.filter((c) => c.role !== 'coach' && !c.disabled), attention = people.filter((c) => flags(c).some((x) => x[0] !== 'off'));
@@ -1489,7 +1498,7 @@ async function renderClients() {
         <div><b>${tested.length}</b><span>Test day within 7 days</span></div>
         ${pausedNow.length ? `<div><b>${pausedNow.length}</b><span>Paused now</span></div>` : ''}
       </div>
-      ${attention.length ? `<div class="set todo" id="todo"><h3>To do (${attention.length} client${attention.length === 1 ? '' : 's'})</h3><p class="meta">Most urgent first. Tap a name to open their tile.</p><ul>${[...attention].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => `<li><a href="#clients" data-goto="${c.id}">${esc(c.name)}</a>${flags(c).filter((x) => x[0] !== 'off').map(([k, txt]) => `<span class="tdo ${k}"><b>${esc(txt.split(': ')[0].split(' (')[0])}</b>${todoFor(txt) ? ` <em>→ ${esc(todoFor(txt))}</em>` : ''}</span>`).join('')}</li>`).join('')}</ul></div>` : people.length ? '<p class="flag good">Everyone is on track.</p>' : ''}
+      ${attention.length ? `<div class="set todo" id="todo"><h3>To do (${attention.length} client${attention.length === 1 ? '' : 's'})</h3><p class="meta">Most urgent first. Tap a name to open their tile.</p><ul>${[...attention].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => `<li><a href="#clients" data-goto="${c.id}">${esc(c.name)}</a>${flags(c).filter((x) => x[0] !== 'off').map(([k, txt]) => `<span class="tdo ${k}"><span><b>${esc(txt.split(': ')[0].split(' (')[0])}</b>${todoFor(txt) ? ` <em>→ ${esc(todoFor(txt))}</em>` : ''}</span><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>`).join('')}</li>`).join('')}</ul>${resolvedList(resolvedNow)}</div>` : people.length ? `<p class="flag good">Everyone is on track.</p>${resolvedNow.length ? `<div class="set todo">${resolvedList(resolvedNow)}</div>` : ''}` : ''}
       ${people.length ? `<div id="dashCharts">${dashView(people, { onTrack, attention, pausedNow })}</div>` : ''}`;
     list.innerHTML = sorted.map((c) => { const s = c.summary || {}, fl = flags(c);
       return `<details class="client tile${fl.some((x) => x[0] === 'bad') ? ' needs' : ''}" data-cid="${c.id}"${cOpen.has(String(c.id)) ? ' open' : ''}>
@@ -1521,6 +1530,10 @@ async function renderClients() {
     </div></details>`; }).join('');
     animateDash();
     const dash = $('dash');
+    for (const x of dash.querySelectorAll('[data-res],[data-unres]')) x.onclick = () => {
+      if (x.dataset.res) resolved.add(x.dataset.res); else resolved.delete(x.dataset.unres);
+      localStorage.setItem('ac-resolved', JSON.stringify([...resolved])); renderClients();
+    };
     dash.querySelector('[data-todo]')?.addEventListener('click', (e) => { e.preventDefault(); $('todo')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     for (const a of dash.querySelectorAll('[data-goto]')) a.onclick = (e) => {
       e.preventDefault(); const d = list.querySelector(`[data-cid="${a.dataset.goto}"]`); if (!d) return;

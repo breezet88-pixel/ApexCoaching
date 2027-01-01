@@ -1209,7 +1209,7 @@ function renderLifts() {
       <table class="lifts"><thead><tr><th>Date</th><th>Sets (reps × kg)</th><th class="r">Best lift</th></tr></thead><tbody>
       ${[...pts].reverse().map((p) => `<tr><td>${esc(fmt(p.date, { day: 'numeric', month: 'short' }))}</td><td>${esc(p.sets.map((st) => `${st.reps} × ${st.kg}`).join(', '))}</td><td class="r">${esc(kgTxt(p.e1))}</td></tr>`).join('')}
       </tbody></table></details>
-    <h3 style="font-size:22px;margin:18px 0 8px">All lifts</h3>
+    <h3 style="font-size:19px;margin:18px 0 8px">All lifts</h3>
     <table class="lifts"><thead><tr><th>Lift</th><th class="r hs">Sessions</th><th class="r hs">First</th><th class="r">Latest</th><th class="r">Change</th></tr></thead><tbody>
     ${lifts.map((l) => { const a = l.pts[0].e1, b = l.pts.at(-1).e1; return `<tr><td><button type="button" data-lift="${esc(l.name)}">${esc(l.name)}</button></td><td class="r hs">${l.pts.length}</td><td class="r hs">${esc(kgTxt(a))}</td><td class="r">${esc(kgTxt(b))}</td><td class="r">${b > a ? '+' : ''}${esc(kgTxt(b - a))}</td></tr>`; }).join('')}
     </tbody></table></div>`;

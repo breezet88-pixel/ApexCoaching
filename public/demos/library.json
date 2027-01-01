@@ -1,0 +1,574 @@
+{
+ "moves": {
+  "Air squat": {
+   "how": "Push your hips back and squat with your heels down and chest up, then stand.",
+   "points": [
+    "Hips back, chest up",
+    "Knees follow the toes, heels down",
+    "Drive up through the whole foot"
+   ],
+   "muscles": "Quads, glutes",
+   "image": "demos/1bd70a3c73625ebf67c2538947285f90.webp"
+  },
+  "Arm circles": {
+   "how": "Arms out to the sides, make circles from small to big, forwards then backwards.",
+   "points": [
+    "Arms straight out at shoulder height",
+    "Start small, make the circles bigger",
+    "Forwards for half the time, then backwards"
+   ],
+   "muscles": "Shoulders, upper back",
+   "image": "demos/2aa09d0aa035364c904f286ae783f4a8.webp"
+  },
+  "Arnold press": {
+   "how": "Start with the dumbbells at your shoulders, palms facing you, then rotate the palms forward as you press overhead.",
+   "points": [
+    "Start palms facing you at shoulder height",
+    "Turn the palms forward as you press up",
+    "Reverse the turn on the way down; ribs stay down"
+   ],
+   "muscles": "Shoulders (all three sides), triceps",
+   "image": "demos/5a6f56f87047589b635af2e751ecff1e.webp"
+  },
+  "Band lateral walk": {
+   "how": "With a band around your legs, stay in a half squat and step sideways, keeping tension on the band.",
+   "points": [
+    "Band just above the knees",
+    "Half squat, chest up",
+    "Step sideways, keep the band tight"
+   ],
+   "muscles": "Outer hips (glute medius)",
+   "image": "demos/181a417a680df1ac26afb7ec14ac30bd.webp"
+  },
+  "Band pull-apart": {
+   "how": "Hold a band in front of your chest with straight arms and pull it apart until it touches your chest.",
+   "points": [
+    "Arms straight at shoulder height",
+    "Pull the band apart wide",
+    "Squeeze the shoulder blades, return slowly"
+   ],
+   "muscles": "Back of the shoulders, upper back",
+   "image": "demos/14d53a41de98e13bf35ccf7eb8ea5aff.webp"
+  },
+  "Barbell bent-over row": {
+   "how": "Hinge forwards with a flat back and row the bar to your stomach.",
+   "points": [
+    "Hinge with soft knees and a flat back",
+    "Pull the bar to the upper stomach, elbows back",
+    "Keep the torso angle the same every rep"
+   ],
+   "muscles": "Upper back (lats, rhomboids), biceps, lower back",
+   "image": "demos/754c4287eb073eaec8fd4f616706f726.webp"
+  },
+  "Barbell deadlift": {
+   "how": "With the bar over your feet, hips back and back flat, push the floor away to stand tall.",
+   "points": [
+    "Bar close to the shins, hips back, back flat",
+    "Brace, then push the floor away to stand",
+    "Bar stays close to the legs all the way"
+   ],
+   "muscles": "Glutes, hamstrings, quads, back, grip",
+   "image": "demos/77109e61500708510ca8bb5eba458b6a.webp"
+  },
+  "Barbell hip thrust": {
+   "how": "With your upper back on a bench and the bar across your hips, drive your hips up until your body is level.",
+   "points": [
+    "Upper back on the bench, bar padded across the hips",
+    "Feet flat, shins vertical at the top",
+    "Squeeze the glutes, chin tucked"
+   ],
+   "muscles": "Glutes, hamstrings",
+   "image": "demos/726d87195f1d777c175ca027c9988191.webp"
+  },
+  "Barbell Romanian deadlift": {
+   "how": "Hold the bar at your thighs, push your hips back to slide it down your legs, then stand tall.",
+   "points": [
+    "Soft knees; push the hips back",
+    "Bar slides close down the thighs",
+    "Lower only as far as the back stays flat"
+   ],
+   "muscles": "Hamstrings, glutes, lower back",
+   "image": "demos/7c7a03342ddf67e4f2a42297bd5f18ff.webp"
+  },
+  "Bent-over reverse fly": {
+   "how": "Hinge forwards with a flat back and open your arms wide to the sides, then lower slowly.",
+   "points": [
+    "Hinge forwards with a flat back and soft knees",
+    "Open the arms wide with a small bend in the elbows",
+    "Stay bent over: don't stand up to lift"
+   ],
+   "muscles": "Back of the shoulders, upper back (rhomboids)",
+   "image": "demos/7f298370240d70c31c45325be9c1eaf8.webp"
+  },
+  "Bicep curl": {
+   "how": "Keep your elbows by your sides and curl the dumbbells up to your shoulders, then lower slowly.",
+   "points": [
+    "Elbows stay by the sides",
+    "Curl up, squeeze, then lower slowly",
+    "No swinging: keep the body still"
+   ],
+   "muscles": "Biceps, forearms",
+   "image": "demos/932ecdaaa4fd63c4d08d2ad086748e7f.webp"
+  },
+  "Biceps wall stretch": {
+   "how": "Arm straight out to the side with your palm flat on a wall, then turn away until you feel the front of the arm.",
+   "points": [
+    "Arm straight out to the side at shoulder height",
+    "Palm flat on the wall, fingers pointing up",
+    "Turn the body away slowly, shoulder down"
+   ],
+   "muscles": "Biceps, front of the shoulder, forearms",
+   "image": "demos/c218603e4ec8b2941eb5fb52de19f763.webp"
+  },
+  "Bulgarian split squat": {
+   "how": "With your back foot on a bench, lower your back knee towards the floor, then push up through the front foot.",
+   "points": [
+    "Back foot laces down on the bench",
+    "Front knee over the ankle, chest up",
+    "Lower straight down, push through the front heel"
+   ],
+   "muscles": "Quads, glutes, hip flexors (back leg)",
+   "image": "demos/7ba86a16c3a956cf75096b8f6519b2db.webp"
+  },
+  "Calf raise": {
+   "how": "Rise high onto your toes, pause, then lower your heels slowly.",
+   "points": [
+    "Tall posture; hold a wall for balance if needed",
+    "Rise high and pause",
+    "Lower the heels slowly"
+   ],
+   "muscles": "Calves",
+   "image": "demos/796430c55b2277829a8d1763652f7ebf.webp"
+  },
+  "Cat-cow": {
+   "how": "On your hands and knees, round your back up to the ceiling, then let it dip down as you lift your chest.",
+   "points": [
+    "Hands under shoulders, knees under hips",
+    "Round up: chin to chest, push the floor away",
+    "Dip down: chest forward, eyes up"
+   ],
+   "muscles": "Spine, lower back, abs",
+   "image": "demos/babe97ad86c6dcc7850d92d61707d6ba.webp"
+  },
+  "Child's pose": {
+   "how": "Kneeling with your knees wide, sit back on your heels and reach your arms long in front of you.",
+   "points": [
+    "Knees wide, big toes together",
+    "Sit back towards your heels",
+    "Arms long, forehead down, breathe"
+   ],
+   "muscles": "Lower back, glutes, shoulders, lats",
+   "image": "demos/4f94f3e2088a4d9b94dcd98e72a01751.webp"
+  },
+  "Cobra stretch": {
+   "how": "Lying face down, press your chest up with your hips staying on the mat.",
+   "points": [
+    "Hands under the shoulders",
+    "Press the chest up, hips stay down",
+    "Shoulders down, only as high as is comfortable"
+   ],
+   "muscles": "Abs, hip flexors, lower back",
+   "image": "demos/d5fa27ce5e1e27e9d096bd205a327139.webp"
+  },
+  "Concentration curl": {
+   "how": "Seated, brace your upper arm against your inner thigh and curl the dumbbell to your shoulder.",
+   "points": [
+    "Back of the upper arm against the inner thigh",
+    "Curl to the shoulder without moving the upper arm",
+    "Lower slowly to a straight arm"
+   ],
+   "muscles": "Biceps",
+   "image": "demos/7fa1ee7e7e1a83973cbcf55c040d9d5c.webp"
+  },
+  "Cross-body shoulder stretch": {
+   "how": "Pull one straight arm across your chest with the other hand. Hold, then switch.",
+   "points": [
+    "Arm straight across the chest",
+    "Pull it in just above the elbow",
+    "Shoulder down, not up by your ear"
+   ],
+   "muscles": "Back of the shoulder, upper back",
+   "image": "demos/c52d06d7586e85076e27a8da397bb8ce.webp"
+  },
+  "Dead bug": {
+   "how": "Lying on your back, reach the opposite arm and leg away slowly, keeping your back down.",
+   "points": [
+    "Lower back stays gently pressed to the floor",
+    "Reach the opposite arm and leg away slowly",
+    "Stop before the back arches"
+   ],
+   "muscles": "Deep core, abs",
+   "image": "demos/5f53b369437f2cc29f333ea0fe6f830f.webp"
+  },
+  "Dumbbell calf raise": {
+   "how": "Hold dumbbells at your sides, rise high onto your toes, then lower your heels slowly.",
+   "points": [
+    "Stand tall, dumbbells by the sides",
+    "Rise high onto the balls of the feet and pause",
+    "Lower the heels slowly"
+   ],
+   "muscles": "Calves",
+   "image": "demos/67ecc605c9b4490eaadcc3b369d6aa11.webp"
+  },
+  "Dumbbell chest press": {
+   "how": "Lie on your back, lower the dumbbells until your upper arms touch the floor, then press up.",
+   "points": [
+    "Upper arms at about 45 degrees from the body",
+    "Lower until the upper arms touch the floor",
+    "Press up over the chest; keep the wrists straight"
+   ],
+   "muscles": "Chest, triceps, front of the shoulders",
+   "image": "demos/f51f0664318fadf8dd8448c1962e9276.webp"
+  },
+  "Dumbbell floor fly": {
+   "how": "Lying on your back, open your arms out wide with a slight bend, then bring the dumbbells back together above your chest.",
+   "points": [
+    "Soft elbows, fixed angle",
+    "Lower until the upper arms touch the floor",
+    "Squeeze the chest to bring them up"
+   ],
+   "muscles": "Chest, front of the shoulders",
+   "image": "demos/2a71e47f6c4bf08c7b4b4d23484c9914.webp"
+  },
+  "Dumbbell hip thrust": {
+   "how": "Upper back on a bench, dumbbell on your hips: drive your hips up until your body is flat, then lower.",
+   "points": [
+    "Upper back on the bench edge",
+    "Feet flat, knees over the ankles at the top",
+    "Squeeze the glutes, chin tucked"
+   ],
+   "muscles": "Glutes, hamstrings",
+   "image": "demos/f85dbed5b5a7f7b1c0abcf70249e2e4c.webp"
+  },
+  "Dumbbell overhead press": {
+   "how": "With dumbbells at your shoulders, brace and press both straight overhead, then lower slowly.",
+   "points": [
+    "Dumbbells at the shoulders, stomach braced",
+    "Press both straight up until the arms are straight",
+    "Don't lean back; lower slowly to the shoulders"
+   ],
+   "muscles": "Shoulders, triceps, upper back, core",
+   "image": "demos/4bdba9c490406b73550de3ae474bc296.webp"
+  },
+  "Dumbbell pullover": {
+   "how": "Lie on your back holding one dumbbell above your chest and lower it behind your head with soft elbows.",
+   "points": [
+    "Hold one end of a light dumbbell with both hands",
+    "Lower behind the head with soft elbows, ribs down",
+    "Stop where the shoulders are comfortable"
+   ],
+   "muscles": "Lats, chest, triceps, core",
+   "image": "demos/5d1b1fc850352355ffb4ed79e0954d3d.webp"
+  },
+  "Dumbbell Romanian deadlift": {
+   "how": "Hold the dumbbells at your thighs, push your hips back to lower them down your legs, then stand tall.",
+   "points": [
+    "Soft knees; push the hips back",
+    "Dumbbells slide close down the thighs",
+    "Flat back; stand tall by squeezing the glutes"
+   ],
+   "muscles": "Hamstrings, glutes, lower back",
+   "image": "demos/c0db25bae81de6e59ee21b83bea18201.webp"
+  },
+  "Dumbbell single-arm row": {
+   "how": "With one knee and hand on a bench, row the dumbbell up to your hip, then lower it.",
+   "points": [
+    "Knee and hand on the bench, back flat",
+    "Pull the dumbbell to your hip",
+    "Lower slowly, arm long at the bottom"
+   ],
+   "muscles": "Lats, upper back, biceps",
+   "image": "demos/eaf6eb3178602bb685a9fbccae0f0b8a.webp"
+  },
+  "Dumbbell skull crusher": {
+   "how": "Lying on your back, bend at the elbows to lower the dumbbells beside your head, then straighten your arms.",
+   "points": [
+    "Upper arms stay still and vertical",
+    "Bend only at the elbows",
+    "Lower slowly, press back up to straight arms"
+   ],
+   "muscles": "Triceps",
+   "image": "demos/2070ab45aacf598de966c941620b96ce.webp"
+  },
+  "Figure-4 stretch": {
+   "how": "Lying back, cross one ankle over the other knee and gently press or pull until you feel it in the glute. Switch sides.",
+   "points": [
+    "Ankle across the opposite knee, bottom foot on the floor",
+    "Hands on the crossed leg, press the knee gently away",
+    "To go deeper, lift the bottom foot and pull the legs in"
+   ],
+   "muscles": "Glutes, outer hips",
+   "image": "demos/caa06519d4499d5ff4d26c9e93f5cc7d.webp"
+  },
+  "Forearm plank": {
+   "how": "Hold a plank on your forearms with your body in a straight line from head to heels.",
+   "points": [
+    "Elbows under the shoulders",
+    "Brace the stomach and squeeze the glutes",
+    "Hips don't sag or lift; breathe steadily"
+   ],
+   "muscles": "Core, shoulders",
+   "image": "demos/7bdbd0714dc4f781335394dddea462c3.webp"
+  },
+  "Glute bridge": {
+   "how": "Lie on your back with knees bent, push through your heels to lift your hips, then lower.",
+   "points": [
+    "Feet flat, hip-width, close to the hips",
+    "Push through the heels and squeeze the glutes",
+    "Stop when shoulders, hips and knees line up"
+   ],
+   "muscles": "Glutes, hamstrings",
+   "image": "demos/028195ca67eed695f76b2594dff8f23b.webp"
+  },
+  "Goblet squat": {
+   "how": "Hold the bell at your chest, sit down between your heels with your chest up, then stand.",
+   "points": [
+    "Hold the bell close at chest height",
+    "Sit between the heels; knees follow the toes",
+    "Keep the chest up and heels down; drive up through the whole foot"
+   ],
+   "muscles": "Quads, glutes, core, upper back",
+   "image": "demos/88e58e394847ae8716a5412995a4c813.webp"
+  },
+  "Hammer curl": {
+   "how": "Hold the dumbbells with palms facing in and curl them to your shoulders, keeping the elbows at your sides.",
+   "points": [
+    "Palms face each other the whole time",
+    "Elbows stay pinned to your sides",
+    "Lower slowly, no swinging"
+   ],
+   "muscles": "Biceps, forearms (brachialis)",
+   "image": "demos/1aa919c6203fcbe2d5f9a4d082127c5f.webp"
+  },
+  "Hanging knee raise": {
+   "how": "Hang from a bar and lift your knees up towards your chest, then lower them slowly.",
+   "points": [
+    "Hang with straight arms, shoulders engaged",
+    "Lift the knees to hip height or higher",
+    "Lower slowly, no swinging"
+   ],
+   "muscles": "Lower abs, hip flexors, grip",
+   "image": "demos/13466d8dfeb587e751339d0fc97d0002.webp"
+  },
+  "Incline dumbbell press": {
+   "how": "On a bench set to an incline, press the dumbbells up from your shoulders until your arms are straight.",
+   "points": [
+    "Bench at about 30 to 45 degrees",
+    "Dumbbells start at the shoulders",
+    "Press up and bring them together at the top"
+   ],
+   "muscles": "Upper chest, shoulders, triceps",
+   "image": "demos/8bccae13333ddd4ac2f3507c681944d4.webp"
+  },
+  "Kettlebell swing": {
+   "how": "Push your hips back, then snap them forwards to swing the bell up to chest height with long arms.",
+   "points": [
+    "Hinge: push the hips back, don't squat down",
+    "Snap the hips forwards to float the bell to chest height",
+    "Arms stay long and relaxed; stand tall without leaning back"
+   ],
+   "muscles": "Glutes, hamstrings, lower back, core, grip",
+   "image": "demos/8dda0f8f486dadab075d8f16b18b442c.webp"
+  },
+  "Kneeling hip flexor stretch": {
+   "how": "Half-kneeling with your hands on your front knee, sink your hips gently forwards to stretch the front of the back hip. Hold, then switch.",
+   "points": [
+    "One knee down on the mat, front foot flat, both knees at about 90 degrees",
+    "Hands rest on the front knee, chest up",
+    "Squeeze the back glute and ease the hips forwards and down"
+   ],
+   "muscles": "Hip flexors, quads",
+   "image": "demos/0c67a8ac2f09659503dd329c2ca761bf.webp"
+  },
+  "Lateral raise": {
+   "how": "Raise the dumbbells out to the sides to shoulder height, then lower slowly.",
+   "points": [
+    "Light dumbbells, small bend in the elbows",
+    "Raise out to the sides to shoulder height",
+    "Keep the shoulders down away from the ears"
+   ],
+   "muscles": "Sides of the shoulders",
+   "image": "demos/1b2c2bd52088389ddfc8e4ecc44e9588.webp"
+  },
+  "Leg swings front to back": {
+   "how": "Hands on your hips, swing one leg forwards and backwards, then switch legs.",
+   "points": [
+    "Hands on your hips (or hold a wall for balance)",
+    "Swing from the hip, leg relaxed",
+    "Start small and build up the height"
+   ],
+   "muscles": "Hamstrings, hip flexors, glutes",
+   "image": "demos/d45678fcc282133bb7f9261935e95b31.webp"
+  },
+  "Lying hamstring stretch": {
+   "how": "Lying on your back, lift one straight leg and pull it gently towards you. Hold, then switch.",
+   "points": [
+    "One leg straight up, the other long on the mat",
+    "Hold behind the thigh or calf, or use a towel",
+    "Pull in gently, head and hips on the mat"
+   ],
+   "muscles": "Hamstrings, calves",
+   "image": "demos/84c89eef3a21c81922cda2b45a5f14c7.webp"
+  },
+  "Overhead tricep extension": {
+   "how": "Hold one dumbbell overhead with both hands, lower it behind your head, then straighten your arms.",
+   "points": [
+    "Elbows point forward and stay close",
+    "Lower behind the head slowly",
+    "Ribs down: don't arch the back"
+   ],
+   "muscles": "Triceps",
+   "image": "demos/2ed109733c957f8e67f640ea5fc6c672.webp"
+  },
+  "Overhead triceps stretch": {
+   "how": "Reach one hand down your back and gently push that elbow with the other hand. Hold, then switch.",
+   "points": [
+    "Hand reaches down between the shoulder blades",
+    "Other hand gently pushes the elbow",
+    "Stand tall, ribs down"
+   ],
+   "muscles": "Triceps (back of the upper arm), lats",
+   "image": "demos/b8af8de546de57307d37c7bba51cb5df.webp"
+  },
+  "Push-up": {
+   "how": "In a plank, lower your chest to the floor with your body straight, then push back up.",
+   "points": [
+    "Body straight from head to heels",
+    "Elbows angled back, not flared wide",
+    "Chest and hips move together"
+   ],
+   "muscles": "Chest, triceps, shoulders, core",
+   "image": "demos/53fa6eb755a9ac591e3959e2fc9794a9.webp"
+  },
+  "Reverse lunge": {
+   "how": "Step one foot back, lower until both knees are bent, then push through the front foot to stand.",
+   "points": [
+    "Step back far enough for two right angles at the knees",
+    "Front knee stays over the ankle",
+    "Push through the front heel to stand tall"
+   ],
+   "muscles": "Quads, glutes",
+   "image": "demos/f6b4f7528736825a3666fcc5f9b7e46d.webp"
+  },
+  "Rowing": {
+   "how": "Push with the legs, lean back slightly, then pull the handle to your lower ribs; reverse to return.",
+   "points": [
+    "Legs, then body, then arms",
+    "Handle to the lower ribs, elbows past the body",
+    "Arms, body, then legs on the way back"
+   ],
+   "muscles": "Legs, back, arms, core",
+   "image": "demos/b19ddbacb2a6cab47a1f3d37258c8618.webp"
+  },
+  "Side child's pose": {
+   "how": "In child's pose, walk both hands over to one side to stretch along the opposite side. Hold, then switch.",
+   "points": [
+    "Sit back towards your heels",
+    "Walk both hands across to one side",
+    "Feel the stretch down the other side, breathe"
+   ],
+   "muscles": "Lats, sides of the body, lower back",
+   "image": "demos/feb0a504e766ae43a74a95f625d38e3e.webp"
+  },
+  "Side plank": {
+   "how": "Lie on your side, prop up on one forearm and lift your hips so your body forms a straight line.",
+   "points": [
+    "Elbow under the shoulder",
+    "Body straight from head to feet",
+    "Hips up, chest faces sideways"
+   ],
+   "muscles": "Obliques, core (sides), shoulders",
+   "image": "demos/51233199d7cd4b2140dbff6519d5ae66.webp"
+  },
+  "Single-leg Romanian deadlift": {
+   "how": "Stand on one leg and hinge forwards as the other leg reaches back, then return to standing.",
+   "points": [
+    "Soft standing knee, hips square to the floor",
+    "Hinge forwards as the back leg reaches behind",
+    "Keep the back long; lower only as far as you control"
+   ],
+   "muscles": "Hamstrings, glutes, core",
+   "image": "demos/7e9806f5cca85dadf425e247b99bd64f.webp"
+  },
+  "SkiErg double-pole pull": {
+   "how": "Reach the handles up high, then hinge and pull both down to your thighs.",
+   "points": [
+    "Start with handles above eye level, elbows bent",
+    "Hinge and pull both handles down to the thighs",
+    "Stand tall to recover smoothly"
+   ],
+   "muscles": "Lats, triceps, core, glutes",
+   "image": "demos/d17bcdb944c0093be469060dff04bb15.webp"
+  },
+  "Skillmill run": {
+   "how": "Start walking on the belt, then build to a run with tall posture.",
+   "points": [
+    "Start walking, then build to a run",
+    "Stand tall, head in line with the body",
+    "Opposite arm swings with each knee"
+   ],
+   "muscles": "Legs, heart and lungs",
+   "image": "demos/1f2c4bd48cd7c1d9b7af00847558d7f1.webp"
+  },
+  "Standing calf stretch": {
+   "how": "Step one foot back with the heel down and the leg straight, lean forwards over the bent front knee. Switch legs.",
+   "points": [
+    "Back leg straight, heel pressed into the floor",
+    "Hands on the front thigh, lean forwards",
+    "Toes of both feet point forwards; use a wall if you like"
+   ],
+   "muscles": "Calves (upper calf)",
+   "image": "demos/8d57ab220dc890899f2ed53cde9ddb5e.webp"
+  },
+  "Standing quad stretch": {
+   "how": "Hold one foot behind you, pulling your heel towards your glutes. Hold, then switch legs.",
+   "points": [
+    "Knees close together",
+    "Stand tall, hips pushed slightly forwards",
+    "Hold a wall if you need to"
+   ],
+   "muscles": "Quads (front of the thigh), hip flexors",
+   "image": "demos/99141bdad77aec22a4624434d806f3dc.webp"
+  },
+  "Thread the needle": {
+   "how": "On hands and knees, slide one arm under your body and rest that shoulder on the mat. Hold, then switch.",
+   "points": [
+    "Start on your hands and knees",
+    "Slide one arm under, palm up",
+    "Rest the shoulder and ear down, hips stay up"
+   ],
+   "muscles": "Upper back, back of the shoulders",
+   "image": "demos/10a97d33e327ec1f77c94fe253d7a50e.webp"
+  },
+  "Walking lunge": {
+   "how": "Hold dumbbells at your sides and lunge forwards step after step, back knee towards the floor.",
+   "points": [
+    "Long step; lower the back knee towards the floor",
+    "Front knee over the ankle, torso upright",
+    "Weights stay still at your sides"
+   ],
+   "muscles": "Quads, glutes, hamstrings, core, grip",
+   "image": "demos/53756f1a50a155acd282a73e1935a691.webp"
+  },
+  "Wall chest stretch": {
+   "how": "Palm on a wall with your arm straight at shoulder height, then turn your chest away from the wall. Switch sides.",
+   "points": [
+    "Stand side-on, palm flat on the wall",
+    "Arm straight at shoulder height",
+    "Turn the chest away slowly, shoulder down"
+   ],
+   "muscles": "Chest, front of the shoulders, biceps",
+   "image": "demos/d6c466ef2f4eb221aaf160f97fb53146.webp"
+  },
+  "World's greatest stretch": {
+   "how": "Lunge forwards, put your elbow down inside the front foot, then turn and reach the arm up to the sky.",
+   "points": [
+    "Long lunge, back leg straight",
+    "Elbow down towards the inside of the front foot",
+    "Turn the chest and reach up, eyes follow the hand"
+   ],
+   "muscles": "Hip flexors, groin, hamstrings, upper back",
+   "image": "demos/cc0b928b7722e986201a3bfa94eda335.webp"
+  }
+ }
+}

@@ -262,6 +262,29 @@ function lastTime(name, before) {
   }
   return '';
 }
+// ---------- exercise demos (a copy of the Apex Training library, in public/demos) ----------
+// A plan's moves find their demo by name, or through plan.demos: { 'Plan move name': ['Library move', 'note'] }.
+let demoLib = {};
+fetch('demos/library.json').then((r) => r.json()).then((j) => {
+  demoLib = j.moves || {};
+  const typing = document.activeElement?.matches?.('input,textarea');
+  if (S.plan && !typing && !$('s-app').hidden) renderDetail();
+}).catch(() => { /* offline before the first load: no demos */ });
+function demoFor(name) {
+  const m = S.plan?.demos?.[name], [key, note] = Array.isArray(m) ? m : [m || name, ''];
+  const d = demoLib[key];
+  return d ? { ...d, key, note } : null;
+}
+function demoBody(d) {
+  return `<img src="${esc(d.image)}" alt="Demo: ${esc(d.key)}" loading="lazy" width="320" height="320">
+    ${d.note ? `<p class="dnote">👉 ${esc(d.note)}</p>` : ''}
+    <p><b>How:</b> ${esc(d.how)}</p>
+    ${d.points?.length ? `<ul>${d.points.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    ${d.muscles ? `<p class="note">Works: ${esc(d.muscles)}</p>` : ''}
+    <p class="note">⚠️ The demos are drawings, so a few are not exactly right. Follow the written steps, and ask your coach if you are not sure.</p>`;
+}
+const demoBox = (name) => { const d = demoFor(name); return d ? `<details class="demo"><summary>▶ Show demo</summary>${demoBody(d)}</details>` : ''; };
+
 function renderDetail() {
   const box = $('detail');
   if (!S.plan) { box.innerHTML = ''; box.hidden = true; return; }
@@ -293,6 +316,7 @@ function renderDetail() {
     const hint = e.big ? notes.big : e.range ? `🦵 ${e.range}` : e.pu ? notes.P : '';
     return `<div class="exi${it?.done ? ' done' : ''}${unlocked || r?.finished ? '' : ' locked'}" id="ex-${i}">
       <div class="exh"><span class="num">${it?.done ? '✓' : i + 1}</span><b>${esc(e.name)}${hint ? `<small>${esc(hint)}</small>` : ''}</b><span class="target">${esc(e.target)}</span></div>
+      ${demoBox(e.name)}
       ${prev ? `<p class="last">Last time: ${esc(prev)}</p>` : ''}
       <div class="sets">${fields}</div>
       <div class="tickrow"><label><input type="checkbox" data-tick="${i}" ${it?.done ? 'checked' : ''} ${!unlocked || r?.finished || laterDone ? 'disabled' : ''}> Done</label><span class="why" id="why-${i}"></span></div>
@@ -334,7 +358,8 @@ function wcCard(kind, w, r, editable) {
   const title = kind === 'warm' ? 'Warm-up' : 'Cool-down';
   return `<div class="exi wc${done ? ' done' : ''}${!unlocked && !r?.finished ? ' locked' : ''}" id="${kind}">
     <div class="exh"><span class="num">${done ? '✓' : kind === 'warm' ? '▶' : '■'}</span><b>${title}<small>${kind === 'warm' ? 'Before exercise 1. Move easily: this is not a workout.' : 'After the last exercise. Breathe slowly and hold each stretch still.'}</small></b><span class="target">${esc(x.mins || '')}</span></div>
-    <ul class="wcl">${(x.list || []).map(([a, b]) => `<li><span>${esc(a)}</span><span>${esc(b)}</span></li>`).join('')}</ul>
+    <ul class="wcl">${(x.list || []).map(([a, b]) => { const d = demoFor(a);
+      return d ? `<li class="hasdemo"><details class="demo mini"><summary><span>${esc(a)} <i>▶ demo</i></span><span>${esc(b)}</span></summary>${demoBody(d)}</details></li>` : `<li><span>${esc(a)}</span><span>${esc(b)}</span></li>`; }).join('')}</ul>
     <div class="tickrow"><label><input type="checkbox" data-wc="${kind}" ${done ? 'checked' : ''} ${dis ? 'disabled' : ''}> ${title} done</label><span class="why">${!editable || done ? '' : kind === 'cool' && !allDone ? 'Tick every exercise first' : ''}</span></div>
   </div>`;
 }

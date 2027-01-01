@@ -6,6 +6,7 @@
 //   phases: [{ name, text, C: '4 × 8–10', A: '3 × 10–12', P: '4 × 5–8', rest, effort }],   // one per block, round and round
 //   cycleTips: ['…one per cycle'], flags: { knee: '…' }, range: ['…one per cycle'], rangeMatch: 'lunge|split squat',
 //   notes: { big: '…', P: '…' },
+//   demos: { 'Plan move name': ['Library move (public/demos/library.json)', 'optional note'] },   // moves named like the library need no entry
 //   days: [{ k, name, tiny, focus, c, t, where, flag, kind: 'lift'|'cardio'|'free'|'rest',
 //            versions: [[['Move', 'C'|'A'|'P'|'3 × 12']]],   // lift: swap every block; cardio: swap every cycle
 //            deload: [['Easy cardio', '30 min']],              // cardio only

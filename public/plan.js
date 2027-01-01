@@ -2,7 +2,7 @@
 // Workouts follow each other in order; the plan moves on when a workout is finished, not by the calendar.
 //
 // A plan looks like this (see README.md for every field):
-// { title, start: 'YYYY-MM-DD', cycles: 6, where: { gym: '🏋️ Virgin Active', home: '🏠 Home gym' },
+// { title, start: 'YYYY-MM-DD', cycles: 6, where: { gym: '🏋️ Gym', home: '🏠 Home gym' },
 //   phases: [{ name, text, C: '4 × 8–10', A: '3 × 10–12', P: '4 × 5–8', rest, effort }],   // one per block, round and round
 //   cycleTips: ['…one per cycle'], flags: { knee: '…' }, range: ['…one per cycle'], rangeMatch: 'lunge|split squat',
 //   notes: { big: '…', P: '…' },

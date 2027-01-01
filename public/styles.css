@@ -134,6 +134,17 @@ select{width:100%;min-height:44px;font:16px Inter,sans-serif;color:var(--ink);ba
 .stats b{display:block;font-family:Oswald,sans-serif;font-size:clamp(22px,4.5vw,29px);line-height:1.1}
 .stats span{font-size:13px;color:var(--mut)}
 .stats .up{color:var(--ok);font-weight:700}
+.hweek .hdays{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:8px 0 4px}
+.hday{display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;padding:2px 0;color:var(--ink);min-height:44px}
+.hday small{font-size:12px;color:var(--mut);font-weight:700}
+.hday i{font-style:normal;display:grid;place-items:center;width:min(40px,100%);aspect-ratio:1;border-radius:50%;border:2px solid var(--c);background:var(--card);font-weight:700;font-size:15px}
+.hday.done i{background:var(--c);color:var(--ink)}
+.hday.next i{border-color:var(--redink);color:var(--redink)}
+.hday.miss i,.hday.none i{border-color:var(--line);color:var(--mut)}
+.hday.pause i{border-style:dashed;border-color:var(--mut);color:var(--mut)}
+.hday.today small{color:var(--ink);text-decoration:underline}
+.qlinks{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:4px 0 14px}
+.qlinks .btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
 .chart{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 12px 6px;margin:0 0 12px;position:relative}
 .chart h3{font-size:17.5px;margin:0 0 2px}
 .chart p{margin:0 0 6px;font-size:13px;color:var(--mut)}

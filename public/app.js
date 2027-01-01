@@ -1,6 +1,6 @@
 // Apex Coaching app: log in, follow your plan in order, log every set, see your progress.
 // The coach also gets a Clients tab: create accounts, reset passwords, look at each client's log.
-import { workout as planWorkout, fieldsFor, blockLength, blockStart, cyclesPerBlock, testEvery, phaseOf, DEFAULT_NOTES, vo2max, e1rm, suggestKg, TEST_LIFTS, TEST_GUIDE, SKINFOLD_SITES, bodyFat, ageOn, stampDone, asDone, planMoves, swapEverywhere } from './plan.js';
+import { workout as planWorkout, planWorkouts, fieldsFor, blockLength, blockStart, cyclesPerBlock, testEvery, phaseOf, DEFAULT_NOTES, vo2max, e1rm, suggestKg, TEST_LIFTS, TEST_GUIDE, SKINFOLD_SITES, bodyFat, ageOn, stampDone, asDone, planMoves, swapEverywhere } from './plan.js';
 
 // ---------- small helpers ----------
 const $ = (id) => document.getElementById(id);
@@ -299,9 +299,9 @@ function openApp() {
 
 // ---------- view state ----------
 let sel = { n: null, date: today() }, weekRef = mondayOf(today()), monthRef = today().slice(0, 7);
-const VIEWS = ['week', 'month', 'year', 'activity', 'progress', 'library', 'clients', 'edit', 'profile', 'install', 'help', 'terms', 'privacy'];
-const PLAN_VIEWS = ['week', 'month', 'year', 'activity', 'progress'];
-const view = () => { const h = location.hash.slice(1) === 'settings' ? 'profile' : location.hash.slice(1); return VIEWS.includes(h) && ((h !== 'clients' && h !== 'edit') || me?.role === 'coach') && (h !== 'edit' || ED) ? h : 'week'; };
+const VIEWS = ['home', 'week', 'month', 'year', 'activity', 'progress', 'library', 'clients', 'edit', 'profile', 'install', 'help', 'terms', 'privacy'];
+const PLAN_VIEWS = ['home', 'week', 'month', 'year', 'activity', 'progress'];
+const view = () => { const h = location.hash.slice(1) === 'settings' ? 'profile' : location.hash.slice(1); return VIEWS.includes(h) && ((h !== 'clients' && h !== 'edit') || me?.role === 'coach') && (h !== 'edit' || ED) ? h : 'home'; };
 const entryOn = (d) => T.byDate[d] || [];
 const stateLabel = (e) => (e.status === 'done' ? '✓ Done' : e.status === 'current' ? 'Up next' : '🔒');
 
@@ -329,6 +329,48 @@ function renderHeader() {
     ${w.list.length && ticked ? `<div class="prog" aria-hidden="true"><i style="width:${(ticked / w.list.length) * 100}%"></i></div><p class="when">${ticked} of ${w.list.length} exercises done</p>` : ''}
     <button type="button" class="btn" id="openCur">${S.readOnly ? 'Look at this workout' : ticked ? 'Carry on with this workout' : 'Start this workout'}</button>`;
   $('openCur').onclick = () => { revealed.add(cur); selectN(cur, true); };
+}
+
+// ---------- my dashboard: where the app opens. The next workout is in the header above it ----------
+function renderHome() {
+  const t = today(), mon = mondayOf(t), b = S.body || EMPTY_BODY, ws = b.weights || [], R = report(0);
+  $('homeTitle').textContent = S.readOnly ? `${firstName(S.who.name)}'s dashboard` : 'My dashboard';
+  const all = finished(), weekDays = new Set(all.filter((x) => x.date >= mon && x.date <= t).map((x) => x.date)).size;
+  const total = planWorkouts(S.plan), left = Math.max(0, total - T.cur);
+  const end = T.dateOf[total - 1] || (left ? addDays(T.dateOf[T.cur], left - 1) : all.at(-1)?.date);
+  const start = S.plan.start || all[0]?.date;
+  const acts = (b.activities || []).filter((x) => x.date >= mon && x.date <= t).length;
+  const last = ws.at(-1), first = ws[0];
+  const dayDot = (d) => {
+    const es = entryOn(d), e = es.find((x) => x.status === 'done') || es[0], pz = pauseOn(d);
+    const w = e ? workout(e.n) : null;
+    const st = e?.status === 'done' ? 'done' : pz ? 'pause' : e?.status === 'current' ? 'next' : d < t ? (start && d >= start ? 'miss' : 'none') : e ? 'plan' : 'none';
+    const mark = { done: '✓', pause: '⏸', next: '●', miss: '–', plan: '', none: '' }[st];
+    const what = st === 'pause' ? `Paused: ${REASON[pz.reason]}` : w ? `${w.type.name}${e.status === 'done' ? ' (done)' : e.status === 'current' ? ' (up next)' : ''}` : d < t ? 'No workout done' : 'Nothing planned';
+    return `<button type="button" class="hday ${st}${d === t ? ' today' : ''}" data-hday="${d}" style="--c:${esc(w?.type.c || 'var(--line)')}" title="${esc(`${fmt(d, { weekday: 'long', day: 'numeric', month: 'short' })}: ${what}`)}" aria-label="${esc(`${fmt(d, { weekday: 'long', day: 'numeric', month: 'short' })}: ${what}`)}"><small>${esc(fmt(d, { weekday: 'short' }).slice(0, 2))}</small><i>${mark}</i></button>`;
+  };
+  $('homeBox').innerHTML = `
+    <div class="set hweek"><h3>This week</h3><div class="hdays">${[...Array(7)].map((_, i) => dayDot(addDays(mon, i))).join('')}</div>
+      <p class="meta">✓ done · ● up next · – missed · ⏸ paused. Tap a day to see it.</p></div>
+    <div class="stats">
+      <div><b>${weekDays}</b><span>Workout day${weekDays === 1 ? '' : 's'} this week${acts ? ` · plus ${acts} activit${acts === 1 ? 'y' : 'ies'}` : ''}</span></div>
+      <div><b>${R.cur}</b><span>Day streak · best ${R.best}</span></div>
+      <div><b>${all.length}</b><span>Workouts done in total</span></div>
+      <div><b>${last ? esc(kgTxt(last.kg)) : '–'}</b><span>${last ? `Latest weigh-in (${esc(dm(last.date))})${ws.length > 1 ? `<br>${esc(signed(last.kg - first.kg, ' kg'))} since ${esc(dm(first.date))}` : ''}` : S.readOnly ? 'No weigh-ins yet' : 'No weigh-ins yet: log one on Progress'}</span></div>
+    </div>
+    <div class="set"><h3>${S.readOnly ? 'Their plan' : 'My plan'}</h3><ul class="info">
+      <li><span>Started</span><span>${start ? esc(long(start)) : 'Not started yet'}</span></li>
+      <li><span>Ends</span><span>${end ? esc(long(end)) : '–'}</span></li>
+      <li><span>Workouts left</span><span>${left ? `${left} of ${total}` : 'Plan finished'}</span></li>
+    </ul><p class="note">The end date assumes one workout a day from today. It moves if you miss a day or pause.</p></div>
+    <div class="qlinks">
+      <a class="btn ghost" href="#week">This week</a><a class="btn ghost" href="#progress">Progress</a><a class="btn ghost" href="#activity">${S.readOnly ? 'Activity' : 'My activity'}</a><a class="btn ghost" href="#library">Exercises</a>
+    </div>`;
+  for (const x of $('homeBox').querySelectorAll('[data-hday]')) x.onclick = () => {
+    const e = entryOn(x.dataset.hday)[0];
+    if (e) return selectN(e.n, true);
+    sel = { n: null, date: x.dataset.hday }; weekRef = mondayOf(x.dataset.hday); location.hash = 'week'; refresh(true);
+  };
 }
 
 // ---------- week, month, year ----------
@@ -1576,14 +1618,14 @@ async function viewClient(id) {
   memo = new Map(); T = S.plan ? timeline() : null;
   if (S.plan) sel = { n: T.cur, date: T.dateOf[T.cur] }, weekRef = mondayOf(T.dateOf[T.cur]), monthRef = T.dateOf[T.cur].slice(0, 7);
   $('viewing').hidden = false; $('viewingTxt').textContent = `Looking at ${data.user.name}'s plan`; $('editPlan').hidden = !data.plan;
-  location.hash = 'week'; refresh(true); scrollTo({ top: 0 });
+  location.hash = 'home'; refresh(true); scrollTo({ top: 0 });
 }
-// the logo and name go home: this week of your own plan, at the top
+// the logo and name go home: your own dashboard, at the top
 $('homeLink').onclick = (e) => {
   e.preventDefault();
   if (!me || $('s-app').hidden) return;
   if (mine) { $('backMine').onclick(); }
-  location.hash = 'week'; refresh(true); scrollTo({ top: 0 });
+  location.hash = 'home'; refresh(true); scrollTo({ top: 0 });
 };
 $('backMine').onclick = () => {
   chartRO?.disconnect(); charts = []; // the client's charts must not redraw with your own data
@@ -1779,6 +1821,7 @@ function refresh(detail) {
   $('detail').hidden = !S.plan || !['week', 'month', 'year'].includes(v);
   if (v === 'progress') renderProgress();
   else if (v === 'activity') renderActivity();
+  else if (v === 'home' && S.plan) renderHome();
   else if (planView && S.plan) { if (v === 'week') renderWeek(); else if (v === 'month') renderMonth(); else renderYear(); }
   if (v === 'library') renderLibrary();
   if (v === 'clients') renderClients();

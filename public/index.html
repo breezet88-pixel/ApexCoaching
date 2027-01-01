@@ -101,7 +101,7 @@
 <header>
   <div class="wrap">
     <div>
-      <div class="brand"><a href="#week" class="home" id="homeLink" title="Home"><img src="icons/apex-logo.jpg" alt="Apex by Breeze logo" width="40" height="36"><span>Apex Coaching</span></a><div class="acct"><button type="button" class="who" id="who" aria-haspopup="true" aria-expanded="false" aria-controls="menu"></button>
+      <div class="brand"><a href="#home" class="home" id="homeLink" title="Home"><img src="icons/apex-logo.jpg" alt="Apex by Breeze logo" width="40" height="36"><span>Apex Coaching</span></a><div class="acct"><button type="button" class="who" id="who" aria-haspopup="true" aria-expanded="false" aria-controls="menu"></button>
         <div class="menu" id="menu" hidden>
           <div class="mhead"><b id="mName"></b><small id="mUser"></small></div>
           <a href="#profile">My profile</a>
@@ -120,6 +120,7 @@
   </div>
 </header>
 <nav class="tabs" aria-label="Views"><div class="wrap">
+  <a href="#home" id="t-home">My dashboard</a>
   <a href="#week" id="t-week">This week</a>
   <a href="#month" id="t-month">Month</a>
   <a href="#year" id="t-year">Year</a>
@@ -131,6 +132,10 @@
 <main class="wrap">
   <section id="v-noplan" hidden>
     <div id="noplanBox"></div>
+  </section>
+  <section id="v-home" hidden>
+    <div class="bar"><h2 id="homeTitle">My dashboard</h2></div>
+    <div id="homeBox"></div>
   </section>
   <section id="v-week" hidden>
     <div class="bar"><h2 id="weekTitle">This week</h2><div class="arrows"><button type="button" id="wPrev" aria-label="Previous week">‹</button><button type="button" id="wNext" aria-label="Next week">›</button></div></div>
@@ -279,6 +284,8 @@
   <section id="v-help" hidden>
     <h2 class="vt">How it works</h2>
     <div class="set">
+      <h3>My dashboard</h3>
+      <p>The app opens on your dashboard: your next workout, this week at a glance, your streak, your plan dates and your latest weigh-in. Tap the Apex logo to come back to it from anywhere.</p>
       <h3>How logging works</h3>
       <p>Start with the warm-up, then do the exercises in order. Fill in the reps (and weight) for every set, or the time, then tick the exercise. The next one unlocks when you tick the one before. Tick the cool-down, add how long the workout took and finish it. Only then does the next workout unlock.</p>
     </div>

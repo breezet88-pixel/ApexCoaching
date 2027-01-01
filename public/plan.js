@@ -7,7 +7,7 @@
 //   // C: main lift (heavier, lower reps), B: big-muscle accessory (legs, back, chest: one more set), A: accessory, P: pull-up
 //   cycleTips: ['…one per cycle'], flags: { knee: '…' }, range: ['…one per cycle'], rangeMatch: 'lunge|split squat',
 //   notes: { big: '…', P: '…' },
-//   tests: { squat: 'Hack squat, to parallel', chest: 'Flat dumbbell press', chestNote: '…', deadlift: '…', pullup: '…', from: 0,
+//   tests: { every: 5 (cycles; default once a block), skinfold: false (to leave it out), squat: 'Hack squat, to parallel', chest: 'Flat dumbbell press', chestNote: '…', deadlift: '…', pullup: '…', from: 0,
 //            relate: { 'Incline dumbbell press': ['chest', 0.85, 'pair'] } },   // suggested weights from the last test; 'pair' = two dumbbells
 //          // a test day is added before the first workout of each block (from block `from`, counting from 0),
 //          // so day 1 and everything after it move along one day in that block
@@ -28,6 +28,7 @@ export const DEFAULT_NOTES = {
 export function fieldsFor(target) {
   const t = String(target || '');
   if (t === VO2_TARGET) return { kind: 'vo2', count: 0 };
+  if (t === SKIN_TARGET) return { kind: 'skin', count: 0 };
   const m = t.match(/^(\d+)\s*×\s*(.+)$/);
   if (m) return { kind: /sec/.test(m[2]) ? 'sec' : /round/.test(m[2]) ? 'round' : 'reps', count: Math.min(+m[1], 12), ...(/max reps/.test(m[2]) ? { noKg: true } : {}) };
   if (/min/.test(t)) return { kind: 'time', count: 1 };
@@ -37,13 +38,18 @@ export function fieldsFor(target) {
 // ---------- the test day: estimated 1-rep maxes, max pull-ups and VO2max ----------
 export const VO2_TARGET = 'Your VO2max test';
 export const TEST_LIFTS = [['squat', 'Squat'], ['chest', 'Chest press'], ['deadlift', 'Deadlift']];
-export const hasTest = (plan, block) => !!plan.tests && block >= (plan.tests.from || 0);
+export const SKIN_TARGET = '7 sites, in mm';
+// a test day comes before cycle c (so straight after the rest day that ends the cycle before):
+// every tests.every cycles (default: once a block), starting at cycle tests.from (default 0)
+export const testEvery = (plan) => Math.max(1, plan.tests?.every || cyclesPerBlock(plan));
+export const testBefore = (plan, c) => !!plan.tests && c >= (plan.tests.from || 0) && (c - (plan.tests.from || 0)) % testEvery(plan) === 0;
 function testDay(plan) {
   const t = plan.tests, first = plan.days[0] || {};
   const type = { k: 'test', name: 'Test day', tiny: 'Test', kind: 'test', c: '#2b2b2b', t: '#fff', where: t.where ?? first.where ?? '',
-    focus: 'Your test every block: an estimated 1-rep max on three lifts, max pull-ups and VO2max. It shows your progress on the charts.',
+    focus: 'Your regular test: body fat, an estimated 1-rep max on three lifts, max pull-ups and VO2max. It shows your progress on the charts.',
     warm: t.warm || first.warm || null, cool: t.cool || first.cool || null };
   const list = [
+    ...(t.skinfold === false ? [] : [{ name: 'Body fat: 7-site skinfold', target: SKIN_TARGET, test: 'skin' }]),
     ...TEST_LIFTS.map(([k, label]) => ({ name: `${label} test: ${t[k] || label}`, move: t[k] || label, target: '1 × 3–5', test: k, note: t[`${k}Note`] || '' })),
     { name: `Pull-up test: ${t.pullup || 'strict pull-ups'}`, move: 'Pull-up', target: '1 × max reps', test: 'pullup', note: t.pullupNote || '' },
     { name: 'VO2max test', target: VO2_TARGET, test: 'vo2' },
@@ -74,19 +80,26 @@ export function suggestKg(oneRm, target, { deload = false, pair = false, ratio =
 
 export const cycleLength = (plan) => plan.days.length;
 export const cyclesPerBlock = (plan) => Math.max(1, plan.cycles || 6);
-export const blockLength = (plan, block = 0) => cycleLength(plan) * cyclesPerBlock(plan) + (hasTest(plan, block) ? 1 : 0);
+export function blockLength(plan, block = 0) {
+  const c = cyclesPerBlock(plan); let n = cycleLength(plan) * c;
+  for (let i = block * c; i < (block + 1) * c; i++) if (testBefore(plan, i)) n++;
+  return n;
+}
 // the number of the first workout of a block
 export function blockStart(plan, block) { let n = 0; for (let b = 0; b < block; b++) n += blockLength(plan, b); return n; }
 export const phaseOf = (plan, block) => plan.phases[block % plan.phases.length];
 
 export function workout(plan, n) {
   const len = cycleLength(plan), cycles = cyclesPerBlock(plan);
-  let block = 0, k = n; while (k >= blockLength(plan, block)) k -= blockLength(plan, block++);
-  const test = hasTest(plan, block) && k === 0 ? testDay(plan) : null;
-  if (hasTest(plan, block) && !test) k -= 1;
-  const inBlock = test ? 0 : Math.floor(k / len), day = test ? -1 : k % len, cycle = block * cycles + inBlock; // day -1: the test day
+  let cycle = 0, k = n, test = null;
+  for (;;) { // walk the cycles; a test day sits in front of some of them
+    if (testBefore(plan, cycle)) { if (k === 0) { test = testDay(plan); break; } k -= 1; }
+    if (k < len) break;
+    k -= len; cycle++;
+  }
+  const block = Math.floor(cycle / cycles), inBlock = cycle % cycles, day = test ? -1 : k; // day -1: the test day
   const P = phaseOf(plan, block), type = test ? test.type : plan.days[day];
-  const deload = cycles > 1 && inBlock === cycles - 1 && type.kind !== 'rest';
+  const deload = !test && cycles > 1 && inBlock === cycles - 1 && type.kind !== 'rest';
   const target = (k) => {
     if (!['C', 'B', 'A', 'P'].includes(k)) return k;
     const t = P[k] || P.A || '3 × 10–12';

@@ -48,15 +48,17 @@ test('lunge depth by cycle, warm-ups and cool-downs, rest info', () => {
   assert.equal(workout(plan, 3).info[0][0], 'Sleep');
 });
 
-test('a test day is added before day 1 of each block, from block `from`', async () => {
+test('a test day is added before day 1 of each block (by default), from cycle `from`', async () => {
   const { vo2max, e1rm } = await import('../public/plan.js');
   const p = { ...plan, tests: { squat: 'Back squat', chest: 'Bench press', deadlift: 'Deadlift', pullup: 'strict' } };
   const w = workout(p, 0);
   assert.equal(w.type.kind, 'test');
-  assert.deepEqual(w.list.map((e) => e.test), ['squat', 'chest', 'deadlift', 'pullup', 'vo2']);
-  assert.deepEqual(fieldsFor(w.list[0].target), { kind: 'reps', count: 1 });
-  assert.deepEqual(fieldsFor(w.list[3].target), { kind: 'reps', count: 1, noKg: true });
-  assert.equal(fieldsFor(w.list[4].target).kind, 'vo2');
+  assert.deepEqual(w.list.map((e) => e.test), ['skin', 'squat', 'chest', 'deadlift', 'pullup', 'vo2']);
+  assert.equal(fieldsFor(w.list[0].target).kind, 'skin');
+  assert.deepEqual(fieldsFor(w.list[1].target), { kind: 'reps', count: 1 });
+  assert.deepEqual(fieldsFor(w.list[4].target), { kind: 'reps', count: 1, noKg: true });
+  assert.equal(fieldsFor(w.list[5].target).kind, 'vo2');
+  assert.equal(workout({ ...p, tests: { ...p.tests, skinfold: false } }, 0).list.length, 5);
   assert.ok(w.warm && w.cool, 'warm-up and cool-down from the first day');
   assert.deepEqual([1, 2, 3, 4, 5].map((n) => workout(p, n).type.name), ['Upper', 'Lower', 'Cardio', 'Rest', 'Upper']); // day 1 moves along one
   assert.equal(blockLength(p), 13);
@@ -66,10 +68,17 @@ test('a test day is added before day 1 of each block, from block `from`', async 
   assert.equal(workout(p, 14).type.name, 'Upper');
   assert.equal(workout(p, 14).block, 1);
   assert.equal(workout(p, 14).phase.name, 'Strength');
-  const later = { ...p, tests: { ...p.tests, from: 1 } };
+  const later = { ...p, tests: { ...p.tests, from: 3 } }; // from cycle 3: the start of block 2
   assert.equal(workout(later, 0).type.name, 'Upper');
   assert.equal(workout(later, 12).type.kind, 'test'); // block 1 has no test, so block 2 starts at 12
   assert.equal(workout(later, 13).type.name, 'Upper');
+  // every 2 cycles, whatever the blocks: always straight after the Rest day that ends a cycle
+  const often = { ...p, tests: { ...p.tests, every: 2 } };
+  const kinds = [...Array(30)].map((_, n) => workout(often, n)).filter((x) => x.type.kind === 'test').map((x) => x.n);
+  assert.deepEqual(kinds, [0, 9, 18, 27]);
+  for (const t of kinds.slice(1)) assert.equal(workout(often, t - 1).type.name, 'Rest');
+  assert.equal(workout(often, 19).cycle, 4); assert.equal(workout(often, 19).block, 1); assert.equal(workout(often, 19).inBlock, 1);
+  assert.equal(blockLength(often, 0), 14); assert.equal(blockLength(often, 1), 13);
   // VO2max: watch as typed; Cooper 12-minute run; 2 km row needs time, weight and sex
   assert.equal(vo2max({ method: 'watch', value: '48' }), 48);
   assert.equal(Math.round(vo2max({ method: 'run', metres: 2600 }) * 10) / 10, 46.8);

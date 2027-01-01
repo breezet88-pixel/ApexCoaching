@@ -1,6 +1,6 @@
 // Apex Coaching app: log in, follow your plan in order, log every set, see your progress.
 // The coach also gets a Clients tab: create accounts, reset passwords, look at each client's log.
-import { workout as planWorkout, fieldsFor, blockLength, blockStart, cyclesPerBlock, phaseOf, DEFAULT_NOTES, vo2max, e1rm, suggestKg, TEST_LIFTS, SKINFOLD_SITES, bodyFat, ageOn } from './plan.js';
+import { workout as planWorkout, fieldsFor, blockLength, blockStart, cyclesPerBlock, testEvery, phaseOf, DEFAULT_NOTES, vo2max, e1rm, suggestKg, TEST_LIFTS, SKINFOLD_SITES, bodyFat, ageOn } from './plan.js';
 
 // ---------- small helpers ----------
 const $ = (id) => document.getElementById(id);
@@ -232,7 +232,7 @@ function renderMonth() {
 }
 function renderYear() {
   const cur = T.cur, B = blockLength(S.plan), start = S.plan.start || today(), len = S.plan.days.length;
-  $('yearNote').textContent = `Each block is ${cyclesPerBlock(S.plan)} cycles of ${len} days (about ${Math.round(B / 7)} weeks)${cyclesPerBlock(S.plan) > 1 ? ', ending with a lighter deload cycle' : ''}${S.plan.tests ? ', with a test day at the start' : ''}. Dates ahead move along if you miss days.`;
+  $('yearNote').textContent = `Each block is ${cyclesPerBlock(S.plan)} cycles of ${len} days (about ${Math.round(B / 7)} weeks)${cyclesPerBlock(S.plan) > 1 ? ', ending with a lighter deload cycle' : ''}${S.plan.tests ? `. A test day comes after the rest day every ${testEvery(S.plan)} cycles (about ${Math.round((testEvery(S.plan) * len + 1) / 7)} weeks)` : ''}. Dates ahead move along if you miss days.`;
   const blocks = [...Array(12)].map((_, b) => { const a = blockStart(S.plan, b), z = a + blockLength(S.plan, b) - 1; return { b, from: T.dateOf[a], to: T.dateOf[z], P: phaseOf(S.plan, b), on: cur >= a && cur <= z }; }).filter((x) => x.from && x.from <= addDays(start, 364));
   $('blocks').innerHTML = blocks.map(({ b, from, to, P, on }) => `<div class="${on ? 'on' : ''}"><h3>Block ${b + 1}: ${esc(P.name)}</h3>
     <p class="when">${esc(fmt(from, { day: 'numeric', month: 'short' }))} to ${esc(fmt(to || from, { day: 'numeric', month: 'short' }))}</p><p>${P.C ? `Big lifts ${esc(P.C)}. ` : ''}${esc(P.text || '')}</p></div>`).join('');
@@ -255,7 +255,7 @@ function renderYear() {
 const rec = (n) => S.w[n];
 function blankRec(n) {
   const w = workout(n);
-  return { n, date: today(), finished: false, warm: false, cool: false, time: '', note: '', items: w.list.map((e) => { const f = fieldsFor(e.target); return { done: false, time: '', sets: f.kind === 'time' || f.kind === 'vo2' ? [] : [...Array(f.count)].map(() => ({ reps: '', kg: '' })) }; }) };
+  return { n, date: today(), finished: false, warm: false, cool: false, time: '', note: '', items: w.list.map((e) => { const f = fieldsFor(e.target); return { done: false, time: '', sets: f.kind === 'time' || f.kind === 'vo2' || f.kind === 'skin' ? [] : [...Array(f.count)].map(() => ({ reps: '', kg: '' })) }; }) };
 }
 const filled = (v) => String(v ?? '').trim() !== '' && Number(v) > 0;
 // the VO2max test: what they typed, filled out with their chosen test, latest weight and sex from their profile
@@ -267,6 +267,7 @@ const v1 = (x) => Math.round(x * 10) / 10;
 function itemComplete(e, it) {
   const f = fieldsFor(e.target);
   if (f.kind === 'vo2') return vo2max(vo2Full(it)) > 0;
+  if (f.kind === 'skin') return SKINFOLD_SITES.every(([k]) => Number(it?.sf?.[k]) >= 2 && Number(it?.sf?.[k]) <= 80);
   if (f.kind === 'time') return filled(it?.time);
   return it?.sets?.length === f.count && it.sets.every((s) => filled(s.reps));
 }
@@ -277,6 +278,7 @@ function lastTime(name, before) {
     if (i < 0 || !x.items?.[i]?.done) continue;
     const it = x.items[i], f = fieldsFor(w.list[i].target);
     if (f.kind === 'vo2') { const v = vo2max(it.vo2 || {}); return v ? `VO2max ${v1(v)}` : ''; }
+    if (f.kind === 'skin') return `sum of the 7 sites ${v1(SKINFOLD_SITES.reduce((a, [k]) => a + Number(it.sf?.[k] || 0), 0))} mm`;
     if (f.kind === 'time') return `${it.time} min`;
     return (it.sets || []).map((s) => `${s.reps}${f.kind === 'sec' ? ' sec' : ''}${s.kg ? ` @ ${s.kg} kg` : ''}`).join(', ');
   }
@@ -312,7 +314,7 @@ function workoutMinutes(w) {
   if (!w.list.length) return 0;
   const restMin = /2–3 min/.test(w.phase.rest || '') ? 3 : /60/.test(w.phase.rest || '') ? 1.75 : 2.25; // a set plus its rest
   let m = minsOf(w.warm?.mins) + minsOf(w.cool?.mins);
-  for (const e of w.list) { const f = fieldsFor(e.target); m += f.kind === 'time' ? minsOf(e.target) : f.kind === 'vo2' ? 15 : f.kind === 'round' ? f.count * 4 : (e.test ? 10 : f.count * restMin); }
+  for (const e of w.list) { const f = fieldsFor(e.target); m += f.kind === 'time' ? minsOf(e.target) : f.kind === 'vo2' ? 15 : f.kind === 'skin' ? 10 : f.kind === 'round' ? f.count * 4 : (e.test ? 10 : f.count * restMin); }
   return Math.max(10, Math.round(m / 5) * 5);
 }
 function summaryLine(w) {
@@ -324,6 +326,11 @@ function summaryLine(w) {
   return `${parts.join(' · ')}.${big.length ? ` Main lifts: ${big.join(' and ')}.` : ''}`;
 }
 const VO2_NAMES = { watch: 'Smartwatch reading', row: '2 km row on the rower', run: '12-minute run' };
+function skinFields(i, it, dis) {
+  return `<div class="vo2"><details class="guide"><summary>Where to measure (guide)</summary><a href="/icons/skinfold-guide.webp" target="_blank" rel="noopener"><img src="/icons/skinfold-guide.webp" alt="Skinfold landmarks: chest, midaxillary, abdomen, suprailiac and thigh from the front; subscapular and triceps from the back." loading="lazy" width="2304" height="1728"></a></details>
+    ${SKINFOLD_SITES.map(([k, label, how]) => `<div class="set1 one"><span>${esc(label)}<small class="how">${esc(how)}</small></span><input class="n" type="number" inputmode="decimal" min="2" max="80" step="0.5" placeholder="mm" aria-label="${esc(label)} skinfold in mm" data-i="${i}" data-sk="${k}" value="${esc(it?.sf?.[k] ?? '')}" ${dis}><span class="u">mm</span></div>`).join('')}
+    <p class="est" id="est-${i}"></p></div>`;
+}
 function vo2Fields(i, it, dis) {
   const v = vo2Full(it), inp = (f, ph, unit, mode = 'decimal') => `<div class="set1 one"><span>${esc(ph)}</span><input class="n" type="number" inputmode="${mode}" min="0" step="any" aria-label="${esc(ph)}" data-i="${i}" data-v="${f}" value="${esc(v[f])}" ${dis}><span class="u">${unit}</span></div>`;
   const pick = `<label class="field">Your test<select class="inp" data-i="${i}" data-v="method" ${dis}><option value="">Choose your test</option>${Object.entries(VO2_NAMES).map(([k, t]) => `<option value="${k}" ${v.method === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
@@ -354,6 +361,7 @@ function testEstimates() {
     const el = $(`est-${i}`); if (!el) return;
     const it = r?.items?.[i];
     if (e.test === 'vo2') { const v = vo2max(vo2Full(it)); el.textContent = v ? `Your VO2max: about ${v1(v)} ml/kg/min` : ''; return; }
+    if (e.test === 'skin') { const b = myBody(), x = bodyFat(it?.sf, ageOn(b.profile.dob, today()), b.profile.sex); el.textContent = x ? `Body fat: about ${v1(x.pct)}%` : !b.profile.dob || !b.profile.sex ? 'Add your date of birth and sex in My profile to see the body fat %.' : ''; return; }
     const s0 = it?.sets?.[0], kg = Number(s0?.kg), reps = Number(s0?.reps);
     el.textContent = kg > 0 && reps > 0 ? `Estimated 1-rep max: about ${v1(e1rm(kg, reps))} kg${reps > 6 ? ' (more accurate with a heavier set of 3 to 5)' : ''}` : '';
   });
@@ -380,14 +388,15 @@ function renderDetail() {
     const unlocked = editable && (i === 0 ? !w.warm || r?.warm : r?.items?.[i - 1]?.done);
     const dis = unlocked ? '' : 'disabled';
     const unit = f.kind === 'sec' ? 'sec' : f.kind === 'round' ? 'rounds' : 'reps';
-    const fields = f.kind === 'vo2' ? vo2Fields(i, it, dis) : f.kind === 'time'
+    const fields = f.kind === 'vo2' ? vo2Fields(i, it, dis) : f.kind === 'skin' ? skinFields(i, it, dis) : f.kind === 'time'
       ? `<div class="set1 one"><span>Time</span><input class="n" type="number" inputmode="decimal" min="0" step="any" placeholder="minutes" aria-label="${esc(e.name)}: minutes" data-i="${i}" data-f="time" value="${esc(it?.time ?? '')}" ${dis}><span class="u">min</span></div>`
       : [...Array(f.count)].map((_, s) => `<div class="set1${f.kind === 'reps' && !f.noKg ? '' : ' one'}"><span>${f.count === 1 ? (e.test ? 'Your set' : 'Set 1') : `Set ${s + 1}`}</span>
           <input class="n" type="number" inputmode="numeric" min="0" placeholder="${unit}" aria-label="${esc(e.name)} set ${s + 1}: ${unit}" data-i="${i}" data-s="${s}" data-f="reps" value="${esc(it?.sets?.[s]?.reps ?? '')}" ${dis}><span class="u">${unit}</span>
           ${f.kind === 'reps' && !f.noKg ? `<input class="n" type="number" inputmode="decimal" min="0" step="any" placeholder="kg" aria-label="${esc(e.name)} set ${s + 1}: kg" data-i="${i}" data-s="${s}" data-f="kg" value="${esc(it?.sets?.[s]?.kg ?? '')}" ${dis}><span class="u">kg</span>` : ''}</div>`).join('');
     const prev = lastTime(e.name, n);
     const laterDone = r?.items?.[i + 1]?.done || (i === w.list.length - 1 && r?.cool);
-    const hint = e.test === 'vo2' ? 'Do the VO2max test you chose in My profile. It goes last, when the lifting is done.'
+    const hint = e.test === 'skin' ? 'Before the lifting, while your skin is dry. Calipers on the right side; take each site 2 or 3 times and type in the average. Saved to your body fat chart when you tick it.'
+      : e.test === 'vo2' ? 'Do the VO2max test you chose in My profile. It goes last, when the lifting is done.'
       : e.test === 'pullup' ? `One set: as many strict reps as you can, from a full hang until your chin is over the bar.${e.note ? ` ${e.note}` : ''}`
       : e.test ? `Work up in 3 or 4 lighter sets, then do one heavy set of 3 to 5 clean reps and log it here. Stop before your form breaks. The app works out your 1-rep max.${e.note ? ` ${e.note}` : ''}`
       : e.big ? notes.big : e.range ? `🦵 ${e.range}` : e.pu ? notes.P : '';
@@ -408,7 +417,7 @@ function renderDetail() {
   const flag = w.type.flag && S.plan.flags?.[w.type.flag];
   const open = revealed.has(n);
   box.innerHTML = `<p class="meta">${esc(status === 'done' ? `Done on ${long(r.date)}` : date === t ? `Today, ${long(date)}` : date < t ? 'Up next' : long(date))}</p>
-    <span class="chip" style="background:${esc(w.type.c)};color:${esc(w.type.t)}">${w.day < 0 ? `Test day · block ${w.block + 1}` : `Day ${w.day + 1} of ${w.len}`}</span>
+    <span class="chip" style="background:${esc(w.type.c)};color:${esc(w.type.t)}">${w.day < 0 ? 'Test day' : `Day ${w.day + 1} of ${w.len}`}</span>
     <h2>${esc(w.type.name)}${w.extra ? `: ${esc(w.extra.title)}` : ''}</h2>
     <p class="meta">${where(w.type) ? `<b>${esc(where(w.type))}</b> · ` : ''}${esc(w.type.focus || '')} ${esc(w.phase.name)} block ${w.block + 1}, cycle ${w.inBlock + 1} of ${w.cycles}.</p>
     <p class="sum">${esc(summaryLine(w))}</p>
@@ -522,6 +531,7 @@ document.addEventListener('input', (e) => {
     if (t.dataset.v === 'method' || t.dataset.v === 'sex') renderDetail(); else gates();
     return;
   }
+  if (t.dataset.sk) { it.sf = { ...(it.sf || {}), [t.dataset.sk]: t.value }; persist(n); gates(); return; }
   if (t.dataset.f === 'time') it.time = t.value; else it.sets[+t.dataset.s][t.dataset.f] = t.value;
   persist(n); gates();
 });
@@ -543,6 +553,9 @@ document.addEventListener('change', (e) => {
   if (!t.checked && r.cool && i === w.list.length - 1) { t.checked = true; return; }
   r.items[i].done = t.checked;
   persist(n, true); refresh(true);
+  if (t.checked && w.list[i].test === 'skin') { // also into the body fat history, dated today
+    call('PUT', `/api/skinfolds/${today()}`, { sites: r.items[i].sf }).then(({ skinfolds }) => { S.body = { ...S.body, skinfolds }; saveCache(); }).catch(() => { /* kept in the workout log; add it on Progress if offline */ });
+  }
   const next = $(`ex-${i + 1}`);
   if (t.checked && next) next.querySelector('input.n')?.focus({ preventScroll: true });
 });
@@ -659,8 +672,8 @@ function renderTests() {
   const box = $('testBox'); $('testTitle').textContent = `${who()} tests`;
   if (!S.plan?.tests) { box.innerHTML = `<div class="empty"><p>No test days in this plan yet.</p></div>`; return; }
   const ts = testData();
-  let next = ''; if (T) { for (let n = T.cur; n < T.cur + blockLength(S.plan, 99) + 1; n++) if (workout(n).type.kind === 'test') { next = T.dateOf[n] ? `The next test is on ${long(T.dateOf[n])}.` : 'The next test starts the next block.'; break; } }
-  if (!ts.length) { box.innerHTML = `<div class="empty"><h3>No tests yet</h3><p>A test day starts each block, before day 1: an estimated 1-rep max on squat, chest press and deadlift, max pull-ups and your VO2max test. ${esc(next)}</p></div>`; return; }
+  let next = ''; if (T) { for (let n = T.cur; n < T.cur + testEvery(S.plan) * S.plan.days.length + 2; n++) if (workout(n).type.kind === 'test') { next = T.dateOf[n] ? `The next test is on ${long(T.dateOf[n])}.` : 'The next test starts the next block.'; break; } }
+  if (!ts.length) { box.innerHTML = `<div class="empty"><h3>No tests yet</h3><p>A test day comes every few weeks, the day after a rest day: body fat, an estimated 1-rep max on squat, chest press and deadlift, max pull-ups and your VO2max test. ${esc(next)}</p></div>`; return; }
   const series = (k, f) => ts.filter((t) => t[k] != null).map((t) => ({ date: t.date, v: f(t[k]), t }));
   const tile = (pts, label, fmtv) => { if (!pts.length) return `<div><b>–</b><span>${label}</span></div>`; const a = pts[0].v, z = pts.at(-1).v; return `<div><b>${esc(fmtv(z))}</b><span>${label}${pts.length > 1 ? ` · <span class="${z > a ? 'up' : ''}">${esc(signed(z - a, ''))} since ${esc(dm(pts[0].date))}</span>` : ''}</span></div>`; };
   const lifts = TEST_LIFTS.map(([k, label]) => ({ k, label, pts: series(k, (x) => x.e1) }));

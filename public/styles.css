@@ -244,3 +244,4 @@ details.fform>summary::after{content:" ▾";font-weight:700;color:var(--redink)}
 .sites{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
 .sites small{display:block;font-weight:400;color:var(--mut);font-size:12px;margin-top:4px}
 details.guide{margin:8px 0 12px}details.guide>summary{cursor:pointer;font-weight:700;color:var(--redink)}details.guide img{display:block;width:100%;height:auto;border-radius:10px;margin-top:8px}
+.set1 small.how{display:block;font-weight:400;color:var(--mut);font-size:12px}

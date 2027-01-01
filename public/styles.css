@@ -226,3 +226,11 @@ details.demo.mini[open]{padding-bottom:8px}
 .vo2 .field{margin:0 0 8px}
 .vo2 .set1{margin:0 0 6px}
 .stats .up{color:var(--ok);font-weight:700}
+
+/* workout summary and reveal */
+.sum{font-weight:600;margin:6px 0 10px}
+#today .sum{color:#e6e6e6}
+details.reveal{margin-top:10px}
+details.reveal>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:12px;background:var(--red);color:var(--ink);font-weight:700;padding:10px 16px;margin:0 0 12px}
+details.reveal>summary::-webkit-details-marker{display:none}
+details.reveal[open]>summary{background:transparent;border:1px solid var(--line)}

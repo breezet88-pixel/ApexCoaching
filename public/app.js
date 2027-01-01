@@ -182,18 +182,18 @@ function renderHeader() {
   }
   const cur = T.cur, w = workout(cur), rec = S.w[cur];
   $('title').textContent = S.plan.title ? `${owner} plan` : `${owner} training plan`;
-  $('sub').textContent = `${S.plan.title ? `${S.plan.title}. ` : ''}Workout ${cur + 1} is up next · cycle ${w.cycle + 1}, ${w.day < 0 ? 'test day' : `day ${w.day + 1} of ${w.len}`} · ${w.phase.name} block ${w.block + 1}, cycle ${w.inBlock + 1} of ${w.cycles}${w.deload ? ' (deload)' : ''}.`;
+  $('sub').textContent = `${S.plan.title ? `${S.plan.title}. ` : ''}${w.phase.name} block ${w.block + 1}, cycle ${w.inBlock + 1} of ${w.cycles}${w.deload ? ' (deload)' : ''}.`;
   const wk = finished().filter((x) => x.date >= mondayOf(today())).length;
   $('nums').innerHTML = `<div><b>${finished().length}</b>workouts done</div><div><b>${wk}</b>this week</div><div><b>${w.cycle + 1}</b>cycle</div>`;
-  const items = w.list.map((e, i) => `<li class="${rec?.items?.[i]?.done ? 'did' : ''}"><span>${esc(e.name)}</span><span>${esc(e.target)}</span></li>`).join('');
   const ticked = w.list.filter((_, i) => rec?.items?.[i]?.done).length;
   const t = today(), when = T.dateOf[cur] === t ? 'Today' : T.dateOf[cur] > t ? short(T.dateOf[cur]) : 'Waiting for you';
-  $('today').innerHTML = `<p class="when">Up next · workout ${cur + 1} · ${esc(when)}${where(w.type) ? ` · ${esc(where(w.type))}` : ''}</p>
+  $('today').innerHTML = `<p class="when">Up next · ${esc(when)}${where(w.type) ? ` · ${esc(where(w.type))}` : ''}</p>
     <h2>${esc(w.type.name)}${w.extra ? `: ${esc(w.extra.title)}` : ''}</h2>
     <span class="chip" style="background:${esc(w.type.c)};color:${esc(w.type.t)}">${esc(w.deload ? 'Deload: lighter' : String(w.type.focus || '').split('.')[0])}</span>
-    ${w.list.length ? `<div class="prog" aria-hidden="true"><i style="width:${(ticked / w.list.length) * 100}%"></i></div><p class="when">${ticked} of ${w.list.length} exercises done</p><ul>${items}</ul>` : `<p>${esc(w.extra?.text || w.type.focus)}</p>`}
+    <p class="sum">${esc(summaryLine(w))}</p>
+    ${w.list.length && ticked ? `<div class="prog" aria-hidden="true"><i style="width:${(ticked / w.list.length) * 100}%"></i></div><p class="when">${ticked} of ${w.list.length} exercises done</p>` : ''}
     <button type="button" class="btn" id="openCur">${S.readOnly ? 'Look at this workout' : ticked ? 'Carry on with this workout' : 'Start this workout'}</button>`;
-  $('openCur').onclick = () => selectN(cur, true);
+  $('openCur').onclick = () => { revealed.add(cur); selectN(cur, true); };
 }
 
 // ---------- week, month, year ----------
@@ -210,7 +210,7 @@ function renderWeek() {
       const w = workout(e.n);
       return `<button type="button" class="wrow${sel.n === e.n ? ' sel' : ''}${d === t ? ' today' : ''}" data-n="${e.n}" style="--c:${esc(w.type.c)}">
         <span class="d">${esc(fmt(d, { weekday: 'long' }))}<small>${esc(fmt(d, { day: 'numeric', month: 'short' }))}</small></span>
-        <span class="t">${esc(w.type.name)}${w.extra ? `: ${esc(w.extra.title)}` : ''}<small>Workout ${e.n + 1} · ${esc(w.deload ? 'deload' : w.phase.name)}${where(w.type) ? ` · ${esc(where(w.type))}` : ''}</small></span>
+        <span class="t">${esc(w.type.name)}${w.extra ? `: ${esc(w.extra.title)}` : ''}<small>${esc(w.deload ? 'Deload' : w.phase.name)}${where(w.type) ? ` · ${esc(where(w.type))}` : ''}</small></span>
         <span class="ok ${e.status === 'done' ? 'done' : e.status === 'current' ? 'next' : 'lock'}">${stateLabel(e)}</span></button>`;
     }).join('');
   }).join('');
@@ -305,6 +305,24 @@ function demoBody(d) {
 }
 const demoBox = (name) => { const d = demoFor(name); return d ? `<details class="demo"><summary>▶ Show demo</summary>${demoBody(d)}</details>` : ''; };
 
+// ---------- the short summary of a workout: what it works, how many exercises, about how long ----------
+const revealed = new Set(); // workouts opened with "Show the workout"
+const minsOf = (t) => { const m = String(t || '').match(/(\d+)\s*min/); return m ? +m[1] : 0; };
+function workoutMinutes(w) {
+  if (!w.list.length) return 0;
+  const restMin = /2–3 min/.test(w.phase.rest || '') ? 3 : /60/.test(w.phase.rest || '') ? 1.75 : 2.25; // a set plus its rest
+  let m = minsOf(w.warm?.mins) + minsOf(w.cool?.mins);
+  for (const e of w.list) { const f = fieldsFor(e.target); m += f.kind === 'time' ? minsOf(e.target) : f.kind === 'vo2' ? 15 : f.kind === 'round' ? f.count * 4 : (e.test ? 10 : f.count * restMin); }
+  return Math.max(10, Math.round(m / 5) * 5);
+}
+function summaryLine(w) {
+  if (w.type.kind === 'rest') return 'Rest and recover. A walk or easy stretching if you want to move.';
+  if (!w.list.length) return w.extra?.text || w.type.focus || '';
+  const big = w.list.filter((e) => e.big).map((e) => e.name.split(',')[0]);
+  const parts = [`${w.list.length} exercise${w.list.length > 1 ? 's' : ''}`, `about ${workoutMinutes(w)} min with warm-up and cool-down`];
+  if (w.deload) parts.push('lighter: deload');
+  return `${parts.join(' · ')}.${big.length ? ` Main lifts: ${big.join(' and ')}.` : ''}`;
+}
 const VO2_NAMES = { watch: 'Smartwatch reading', row: '2 km row on the rower', run: '12-minute run' };
 function vo2Fields(i, it, dis) {
   const v = vo2Full(it), inp = (f, ph, unit, mode = 'decimal') => `<div class="set1 one"><span>${esc(ph)}</span><input class="n" type="number" inputmode="${mode}" min="0" step="any" aria-label="${esc(ph)}" data-i="${i}" data-v="${f}" value="${esc(v[f])}" ${dis}><span class="u">${unit}</span></div>`;
@@ -371,16 +389,19 @@ function renderDetail() {
     </div>`;
   }).join('');
   const who = S.readOnly ? firstName(S.who.name) : 'you';
-  const lockMsg = status === 'locked' ? `<p class="flag lock">🔒 Locked. ${S.readOnly ? `${esc(who)} finishes` : 'Finish'} workout ${cur + 1} (${esc(workout(cur).type.name)}) first.${S.readOnly ? '' : ' You can look at this one, but not log it yet.'}</p>` : '';
+  const lockMsg = status === 'locked' ? `<p class="flag lock">🔒 Locked. ${S.readOnly ? `${esc(who)} finishes` : 'Finish'} ${esc(workout(cur).type.name)} (up next) first.${S.readOnly ? '' : ' You can look at this one, but not log it yet.'}</p>` : '';
   const doneMsg = status === 'done' ? `<p class="flag good">✓ Finished on ${esc(long(r.date))}${r.time ? ` in ${esc(r.time)} min` : ''}.</p>` : '';
   const training = w.type.kind !== 'rest';
   const flag = w.type.flag && S.plan.flags?.[w.type.flag];
-  box.innerHTML = `<p class="meta">Workout ${n + 1} · ${esc(status === 'done' ? long(r.date) : date === t ? 'planned for today' : date < t ? 'waiting' : `planned for ${long(date)}`)}</p>
+  const open = revealed.has(n);
+  box.innerHTML = `<p class="meta">${esc(status === 'done' ? `Done on ${long(r.date)}` : date === t ? `Today, ${long(date)}` : date < t ? 'Up next' : long(date))}</p>
     <span class="chip" style="background:${esc(w.type.c)};color:${esc(w.type.t)}">${w.day < 0 ? `Test day · block ${w.block + 1}` : `Day ${w.day + 1} of ${w.len}`}</span>
     <h2>${esc(w.type.name)}${w.extra ? `: ${esc(w.extra.title)}` : ''}</h2>
     <p class="meta">${where(w.type) ? `<b>${esc(where(w.type))}</b> · ` : ''}${esc(w.type.focus || '')} ${esc(w.phase.name)} block ${w.block + 1}, cycle ${w.inBlock + 1} of ${w.cycles}.</p>
-    ${flag ? `<p class="flag">⚠️ ${esc(flag)}</p>` : ''}
+    <p class="sum">${esc(summaryLine(w))}</p>
     ${lockMsg}${doneMsg}
+    <details class="reveal" id="reveal" ${open ? 'open' : ''}><summary>${open ? 'Hide the workout' : status === 'current' && !S.readOnly ? 'Show the workout and start' : 'Show the workout'}</summary>
+    ${flag ? `<p class="flag">⚠️ ${esc(flag)}</p>` : ''}
     ${w.extra?.text ? `<p>${esc(w.extra.text)}</p>` : ''}
     ${w.deload && training ? '<p class="flag">Deload: 2 sets of each move at about 60% of your usual weight. Keep the form sharp and leave fresh.</p>' : ''}
     ${w.type.kind === 'lift' ? `<div class="tips"><div><b>Rest between sets</b>${esc(w.phase.rest || '')}</div><div><b>Effort</b>${esc(w.phase.effort || '')}</div><div><b>This cycle</b>${esc(S.plan.cycleTips?.[w.inBlock] || '')}</div></div>` : ''}
@@ -394,7 +415,8 @@ function renderDetail() {
       ${status === 'current' && !S.readOnly ? `<button type="button" class="btn" id="finishBtn">${w.type.kind === 'rest' ? 'Rest day taken: unlock the next workout' : 'Finish workout and unlock the next'}</button><p class="status" id="finishWhy"></p>` : ''}
       ${status === 'done' && n === cur - 1 && !S.readOnly ? '<button type="button" class="btn ghost" id="undoBtn">Undo finish (only the latest workout)</button>' : ''}
       <p class="status" id="saveStatus"></p>
-    </div>`;
+    </div></details>`;
+  $('reveal').ontoggle = (ev) => { if (ev.target.open) revealed.add(n); else revealed.delete(n); ev.target.querySelector('summary').textContent = ev.target.open ? 'Hide the workout' : 'Show the workout'; };
   $('wNote').value = r?.note || '';
   gates();
 }
@@ -624,7 +646,7 @@ function renderTests() {
   const box = $('testBox'); $('testTitle').textContent = `${who()} tests`;
   if (!S.plan?.tests) { box.innerHTML = `<div class="empty"><p>No test days in this plan yet.</p></div>`; return; }
   const ts = testData();
-  let next = ''; if (T) { for (let n = T.cur; n < T.cur + blockLength(S.plan, 99) + 1; n++) if (workout(n).type.kind === 'test') { next = `The next test is workout ${n + 1}${T.dateOf[n] ? `, planned for ${long(T.dateOf[n])}` : ''}.`; break; } }
+  let next = ''; if (T) { for (let n = T.cur; n < T.cur + blockLength(S.plan, 99) + 1; n++) if (workout(n).type.kind === 'test') { next = T.dateOf[n] ? `The next test is on ${long(T.dateOf[n])}.` : 'The next test starts the next block.'; break; } }
   if (!ts.length) { box.innerHTML = `<div class="empty"><h3>No tests yet</h3><p>A test day starts each block, before day 1: an estimated 1-rep max on squat, chest press and deadlift, max pull-ups and your VO2max test. ${esc(next)}</p></div>`; return; }
   const series = (k, f) => ts.filter((t) => t[k] != null).map((t) => ({ date: t.date, v: f(t[k]), t }));
   const tile = (pts, label, fmtv) => { if (!pts.length) return `<div><b>–</b><span>${label}</span></div>`; const a = pts[0].v, z = pts.at(-1).v; return `<div><b>${esc(fmtv(z))}</b><span>${label}${pts.length > 1 ? ` · <span class="${z > a ? 'up' : ''}">${esc(signed(z - a, ''))} since ${esc(dm(pts[0].date))}</span>` : ''}</span></div>`; };

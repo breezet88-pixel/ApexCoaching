@@ -7,7 +7,7 @@
 import { workout, planWorkouts } from '../public/plan.js';
 
 // the privacy notice version: raise it when the notice changes, and clients are asked again
-export const PRIVACY_VERSION = 1;
+export const PRIVACY_VERSION = 2; // 2: the terms of use were added
 const enc = new TextEncoder();
 const ITER = 100000; // PBKDF2 rounds (the most Workers allow)
 const SESSION_DAYS = 60;
@@ -420,7 +420,7 @@ async function api(req, env, url) {
   }
   if (path === '/api/consent' && method === 'POST') {
     const b = await body(req);
-    if (b?.version !== PRIVACY_VERSION || b?.agree !== true || b?.health !== true) return fail(400, 'consent', { message: 'Tick both boxes to carry on.' });
+    if (b?.version !== PRIVACY_VERSION || b?.agree !== true || b?.terms !== true || b?.health !== true) return fail(400, 'consent', { message: 'Tick all three boxes to carry on.' });
     await env.DB.prepare('INSERT INTO consents (user_id, version, at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET version = excluded.version, at = excluded.at').bind(me.id, PRIVACY_VERSION, isoNow()).run();
     return json({ consent: await consentOf(env, me.id) });
   }

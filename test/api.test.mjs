@@ -238,22 +238,24 @@ test('own activities: added and deleted by their owner only, and checked', async
   assert.equal((await s('DELETE', `/api/activities/${id}`)).body.activities.length, 1);
 });
 
-test('privacy: consent needs both boxes, export gives everything, a deletion request shows to the coach', async () => {
+test('privacy: consent needs all three boxes (privacy, terms of use, health), export gives everything, a deletion request shows to the coach', async () => {
   const env = fresh(), c = await coach(env);
   const made = await newClient(env, c, 'Pat Client');
   const s = await loginAndSet(env, made.client.username, made.tempPassword, 'Patc12', '5.6.7.12');
   const me = (await s('GET', '/api/me')).body;
-  assert.equal(me.consent, null); assert.equal(me.privacyVersion, 1);
-  assert.equal((await s('POST', '/api/consent', { version: 1, agree: true })).status, 400);
-  const ok = await s('POST', '/api/consent', { version: 1, agree: true, health: true });
-  assert.equal(ok.status, 200); assert.equal(ok.body.consent.version, 1); assert.ok(ok.body.consent.at);
+  assert.equal(me.consent, null); assert.equal(me.privacyVersion, 2);
+  assert.equal((await s('POST', '/api/consent', { version: 2, agree: true })).status, 400);
+  assert.equal((await s('POST', '/api/consent', { version: 2, agree: true, health: true })).status, 400); // no terms
+  assert.equal((await s('POST', '/api/consent', { version: 1, agree: true, terms: true, health: true })).status, 400); // old version
+  const ok = await s('POST', '/api/consent', { version: 2, agree: true, terms: true, health: true });
+  assert.equal(ok.status, 200); assert.equal(ok.body.consent.version, 2); assert.ok(ok.body.consent.at);
   await s('POST', '/api/activities', { date: '2026-12-30', what: 'Yoga', mins: 45 });
   const ex = await s('GET', '/api/export');
   assert.equal(ex.status, 200); assert.equal(ex.body.account.username, made.client.username); assert.equal(ex.body.body.activities.length, 1);
   assert.ok(!JSON.stringify(ex.body).includes('pass_hash') && !JSON.stringify(ex.body).includes('salt'));
   assert.ok((await s('POST', '/api/delete-request', {})).body.consent.deleteAsked);
   const list = (await c('GET', '/api/coach/clients')).body.clients, pat = list.find((x) => x.id === made.client.id);
-  assert.ok(pat.consent.deleteAsked); assert.equal(pat.consent.version, 1);
+  assert.ok(pat.consent.deleteAsked); assert.equal(pat.consent.version, 2);
   assert.equal((await s('POST', '/api/delete-request', { cancel: true })).body.consent.deleteAsked, null);
 });
 

@@ -147,16 +147,16 @@ async function logout() {
 const needsConsent = (data) => data.user.role !== 'coach' && (!data.consent?.version || data.consent.version < (data.privacyVersion || 1));
 let consentData = null;
 function askConsent(data) {
-  consentData = data; $('consentText').innerHTML = $('privacyText').innerHTML;
-  $('consentIntro').textContent = data.consent?.version ? 'The privacy notice has changed. Please read it and agree again.' : `Welcome, ${firstName(data.user.name)}! Before you start, please read how your information is kept.`;
-  $('cAgree').checked = $('cHealth').checked = false; $('consErr').textContent = '';
+  consentData = data; $('consentText').innerHTML = $('privacyText').innerHTML; $('consentTerms').innerHTML = $('termsText').innerHTML;
+  $('consentIntro').textContent = data.consent?.version ? 'The privacy notice or terms of use have changed. Please read them and agree again.' : `Welcome, ${firstName(data.user.name)}! Before you start, please read how your information is kept and the terms of use.`;
+  $('cAgree').checked = $('cTerms').checked = $('cHealth').checked = false; $('consErr').textContent = '';
   show('consent');
 }
 $('consentForm').onsubmit = async (e) => {
   e.preventDefault();
-  if (!$('cAgree').checked || !$('cHealth').checked) { $('consErr').textContent = 'Tick both boxes to carry on.'; return; }
+  if (!$('cAgree').checked || !$('cTerms').checked || !$('cHealth').checked) { $('consErr').textContent = 'Tick all three boxes to carry on.'; return; }
   try {
-    const { consent } = await call('POST', '/api/consent', { version: consentData.privacyVersion || 1, agree: true, health: true });
+    const { consent } = await call('POST', '/api/consent', { version: consentData.privacyVersion || 1, agree: true, terms: true, health: true });
     const d = consentData; me = d.user; S = { plan: d.plan, w: d.workouts || {}, readOnly: false, who: me, body: d.body || EMPTY_BODY, consent, intake: d.intake };
     await flushPending(); openApp();
   } catch (err) { $('consErr').textContent = err.message || 'Could not save. Check your connection.'; }
@@ -271,6 +271,7 @@ function showMyData() {
   renderPauses();
   const ia = $('myAnswers'); if (ia) { ia.hidden = !S.intake || me?.role === 'coach'; if (S.intake) { ia.innerHTML = `<h3>My answers</h3><p class="note">What you told your coach when you started.</p>${answersList(S.intake)}<details><summary class="linkish">Change my answers</summary>${intakeForm(S.intake)}</details>`; bindIntake(showMyData); } }
   const c = S.consent, coachMe = me?.role === 'coach';
+  $('termsState').textContent = coachMe ? 'Clients agree to these terms the first time they log in.' : c?.at && c.version >= 2 ? `You agreed to these terms on ${long(c.at.slice(0, 10))}.` : '';
   $('consentState').textContent = coachMe ? 'Clients agree to this notice the first time they log in.' : c?.at ? `You agreed to this on ${long(c.at.slice(0, 10))}.` : '';
   $('delAsk').hidden = coachMe; $('delState').hidden = coachMe;
   $('delState').textContent = c?.deleteAsked ? `You asked for your account to be deleted on ${long(c.deleteAsked.slice(0, 10))}. Your coach will delete it and everything in it.` : 'Asking to delete also takes back your permission. Your coach then deletes your account and everything in it.';
@@ -297,7 +298,7 @@ function openApp() {
 
 // ---------- view state ----------
 let sel = { n: null, date: today() }, weekRef = mondayOf(today()), monthRef = today().slice(0, 7);
-const VIEWS = ['week', 'month', 'year', 'activity', 'progress', 'library', 'clients', 'edit', 'profile', 'install', 'help', 'privacy'];
+const VIEWS = ['week', 'month', 'year', 'activity', 'progress', 'library', 'clients', 'edit', 'profile', 'install', 'help', 'terms', 'privacy'];
 const PLAN_VIEWS = ['week', 'month', 'year', 'activity', 'progress'];
 const view = () => { const h = location.hash.slice(1) === 'settings' ? 'profile' : location.hash.slice(1); return VIEWS.includes(h) && ((h !== 'clients' && h !== 'edit') || me?.role === 'coach') && (h !== 'edit' || ED) ? h : 'week'; };
 const entryOn = (d) => T.byDate[d] || [];
@@ -1312,7 +1313,7 @@ async function renderClients() {
       if (c.consent?.deleteAsked) f.push(['bad', `Asked to delete their account (${fmt(c.consent.deleteAsked.slice(0, 10), { day: 'numeric', month: 'short' })})`, 0]);
       if (c.disabled) f.push(['off', 'Switched off', 9]);
       else if (c.mustChange) f.push(['warn', 'Has not logged in yet', 3]);
-      else if (!c.consent?.version || c.consent.version < privacyVersion) f.push(['warn', 'Has not agreed to the privacy notice yet', 2]);
+      else if (!c.consent?.version || c.consent.version < privacyVersion) f.push(['warn', 'Has not agreed to the privacy notice and terms yet', 2]);
       if (s.pause) f.push(['off', `⏸️ Paused until ${fmt(s.pause.to, { day: 'numeric', month: 'short' })} (${REASON[s.pause.reason].toLowerCase()})`, 8]);
       if (healthYes(c.intake).length) f.push(['bad', `Health check: ${healthYes(c.intake).length} yes: get a doctor's go-ahead`, 0]);
       if (!c.planAt) f.push(c.intake ? ['bad', 'Answers in: ready for their plan', 1] : ['warn', 'No plan yet: waiting for their answers', 5]);

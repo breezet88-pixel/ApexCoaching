@@ -81,3 +81,7 @@ Every Monday at 01:00 UTC (03:00 in South Africa) the Worker's cron copies every
 ## Editing a plan in the app (coach)
 
 **✏️ Edit plan** on a client's row (or in the red bar while looking at their plan; **Edit my plan** on the coach's own row) opens the editor. **Swap a move everywhere** changes one move for another in every day, version, option, warm-up and cool-down; or change any move name or its sets and reps one by one, day by day (warm-up, moves, deload, options, cool-down, in workout order). The test-day lifts can be changed too. Move names from the Exercise library show a demo; typed names show none. Nothing changes until **Save**. A finished workout saves the move names and targets it was done with (`stampDone` / `asDone` in `public/plan.js`), so a later swap never rewrites a client's past logs or the weights suggested from them. Bigger changes (new days, blocks, phases) still go through Claude.
+
+## Terms of use
+
+The **Terms of use** page (menu) says clients train at their own risk, must share health changes, that the plan isn't medical advice, and limits the coach's responsibility as far as the law allows. Clients tick three boxes before they start (privacy, terms, health information); the server refuses the consent without all three. `PRIVACY_VERSION` in `worker/index.js` is 2 since the terms were added: raise it whenever the privacy notice or terms change, and every client is asked to agree again. The wording is a plain draft: have it checked by a lawyer or your insurer.

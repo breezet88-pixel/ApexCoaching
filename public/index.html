@@ -36,10 +36,12 @@
 <!-- privacy consent (clients, once, and again when the notice changes) -->
 <section id="s-consent" class="screen" hidden>
   <form class="panel wide" id="consentForm">
-    <div class="logo"><img src="icons/apex-logo.jpg" alt="Apex by Breeze logo" width="56" height="51"><h1>Your privacy</h1></div>
+    <div class="logo"><img src="icons/apex-logo.jpg" alt="Apex by Breeze logo" width="56" height="51"><h1>Before you start</h1></div>
     <p id="consentIntro">Before you start, please read how your information is kept.</p>
     <div id="consentText"></div>
     <label class="check"><input type="checkbox" id="cAgree"> I have read this and agree that Apex Coaching keeps my information as described.</label>
+    <details class="set"><summary><b>Terms of use</b> (tap to read)</summary><div id="consentTerms"></div></details>
+    <label class="check"><input type="checkbox" id="cTerms"> I have read and agree to the terms of use. I understand that I train at my own risk, and I will tell my coach about any change in my health.</label>
     <label class="check"><input type="checkbox" id="cHealth"> I agree that my coach can use my health information (injuries, medical notes and body fat) to plan my training.</label>
     <p class="err" id="consErr" role="alert"></p>
     <button class="btn wide">Agree and continue</button>
@@ -75,6 +77,7 @@
           <a href="#install" id="mInstall">Install the app</a>
           <a href="#library">Exercise library</a>
           <a href="#help">How it works</a>
+          <a href="#terms">Terms of use</a>
           <a href="#privacy">Privacy</a>
           <button type="button" data-logout>Log out</button>
         </div></div></div>
@@ -239,6 +242,37 @@
       <p>Start with the warm-up, then do the exercises in order. Fill in the reps (and weight) for every set, or the time, then tick the exercise. The next one unlocks when you tick the one before. Tick the cool-down, add how long the workout took and finish it. Only then does the next workout unlock.</p>
     </div>
     <p class="note" id="saveWhere"></p>
+  </section>
+  <section id="v-terms" hidden>
+    <h2 class="vt">Terms of use</h2>
+    <div class="set">
+      <div id="termsText" class="notice">
+        <p>These terms are between you and Coach Breeze Kobola (Apex by Breeze). Please read them before you start.</p>
+        <h3>1. Your health comes first</h3>
+        <ul><li>Answer the health check and your coach's questions honestly, and tell your coach straight away about any injury, illness, medication, pregnancy or other change in your health.</li>
+        <li>If the health check says to see a doctor, get their go-ahead before you start training.</li></ul>
+        <h3>2. Stop if something feels wrong</h3>
+        <p>Stop straight away and tell your coach if you feel chest pain, dizziness, faintness, unusual shortness of breath or sharp pain. Get medical help if you need it.</p>
+        <h3>3. Not medical advice</h3>
+        <p>Your coach is a personal trainer, not a doctor or physiotherapist. Your plan and this app are training guidance. They are not medical advice, diagnosis or treatment.</p>
+        <h3>4. You train at your own risk</h3>
+        <ul><li>All exercise carries some risk of injury. You choose the weights you lift, and you train within your own ability.</li>
+        <li>Warm up, follow the written steps, use equipment safely and follow the rules of your gym.</li>
+        <li>The demos are drawings. Follow the written steps, and ask your coach if you are not sure.</li></ul>
+        <h3>5. Numbers are estimates</h3>
+        <p>Estimated 1-rep maxes, suggested weights, VO2max, body fat and calories burnt are worked out from formulas. They are a guide, not exact.</p>
+        <h3>6. Responsibility</h3>
+        <p><b>As far as the law allows, Coach Breeze Kobola (Apex by Breeze) is not responsible for any injury, illness, loss or damage that comes from your training or from using this app, unless it is caused by the coach's gross negligence.</b></p>
+        <h3>7. Your account</h3>
+        <p>Keep your password to yourself. Your plan is made for you: don't share it or your log-in with anyone else.</p>
+        <h3>8. Changes and leaving</h3>
+        <ul><li>Your coach may change your plan and this app. If these terms change, you will be asked to agree again.</li>
+        <li>You can stop at any time. To have your information deleted, see Privacy.</li></ul>
+        <h3>Questions</h3>
+        <p>Ask your coach, or email <a href="mailto:breezethept@gmail.com">breezethept@gmail.com</a>.</p>
+      </div>
+      <p class="note" id="termsState"></p>
+    </div>
   </section>
   <section id="v-privacy" hidden>
     <h2 class="vt">Privacy</h2>

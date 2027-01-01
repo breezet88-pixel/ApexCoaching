@@ -1,6 +1,8 @@
 // Apex Coaching app: log in, follow your plan in order, log every set, see your progress.
 // The coach also gets a Clients tab: create accounts, reset passwords, look at each client's log.
 import { workout as planWorkout, planWorkouts, fieldsFor, blockLength, blockStart, cyclesPerBlock, testEvery, phaseOf, DEFAULT_NOTES, vo2max, e1rm, suggestKg, TEST_LIFTS, TEST_MOVES, TEST_GUIDE, SKINFOLD_SITES, bodyFat, ageOn, stampDone, asDone, planMoves, swapEverywhere } from './plan.js';
+import { PACKAGES, pkgLine, normPhone, phoneShow } from './packages.js';
+import { MSG, ASK, TILE_MSGS, waTo, packagesList } from './messages.js';
 
 // ---------- small helpers ----------
 const $ = (id) => document.getElementById(id);
@@ -29,6 +31,7 @@ async function call(method, path, data) {
 
 // ---------- state ----------
 let me = null;                                   // who is logged in
+let coachPhone = null;                           // the coach's WhatsApp number (Message Breeze), from the server
 let S = { plan: null, w: {}, readOnly: false, who: null }; // the plan on screen: your own, or a client's (coach, read only)
 let mine = null;                                 // your own, kept while the coach looks at a client
 let tempPw = '';                                 // the temporary password just typed, for choosing a new one
@@ -82,7 +85,7 @@ document.addEventListener('click', (e) => { if (!$('menu').hidden && (!e.target.
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('menu').hidden) { menuOpen(false); $('who').focus(); } });
 
 // ---------- screens ----------
-function show(screen) { for (const s of ['login', 'forgot', 'code', 'change', 'consent', 'app']) $(`s-${s}`).hidden = s !== screen; }
+function show(screen) { for (const s of ['login', 'forgot', 'code', 'change', 'consent', 'join', 'app']) $(`s-${s}`).hidden = s !== screen; }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-show]');
   if (b) { const i = $(b.dataset.show); i.type = i.type === 'password' ? 'text' : 'password'; b.textContent = i.type === 'password' ? 'Show' : 'Hide'; }
@@ -177,7 +180,7 @@ async function start(user) {
     return;
   }
   const data = await call('GET', '/api/me');
-  me = data.user;
+  me = data.user; coachPhone = data.coachPhone || null;
   if (needsConsent(data)) return askConsent(data);
   S = { plan: data.plan, w: data.workouts || {}, readOnly: false, who: me, body: data.body || EMPTY_BODY, consent: data.consent, intake: data.intake };
   await flushPending();
@@ -207,6 +210,65 @@ document.addEventListener('click', (e) => {
   const end = e.target.closest('[data-pend]'); if (end) { if (confirm('End the pause now? Your plan carries on from today.')) pauseCall('PATCH', `/api/pauses/${end.dataset.pend}`); return; }
   const del = e.target.closest('[data-pdel]'); if (del && confirm('Delete this pause? Those days count as normal days again.')) pauseCall('DELETE', `/api/pauses/${del.dataset.pdel}`);
 });
+// ---------- the sign-up link (#join): choose a package, WhatsApp number, the questions, the privacy boxes ----------
+const LOGO = '<img src="icons/apex-logo.jpg" alt="Apex by Breeze logo" width="56" height="51">';
+async function showJoin() {
+  show('join'); scrollTo({ top: 0 });
+  const box = $('joinBox');
+  box.innerHTML = `<div class="logo">${LOGO}<h1>Sign up for Apex Coaching</h1></div><p>Loading…</p>`;
+  let info;
+  try { info = await call('GET', '/api/join'); }
+  catch { box.innerHTML = `<div class="logo">${LOGO}<h1>Sign up for Apex Coaching</h1></div><p class="err">Could not reach the server. Check your connection.</p><button type="button" class="btn" id="jRetry">Try again</button>`; $('jRetry').onclick = showJoin; return; }
+  box.innerHTML = `<div class="logo">${LOGO}<h1>Sign up for Apex Coaching</h1></div>
+    <p>Coach Breeze builds your own training program from your answers, and you follow it in this app. It takes about 10 minutes.</p>
+    <form id="joinForm" class="qform">
+      <h3 class="jh">1. Choose your package</h3>
+      <div class="pkgs">${Object.entries(PACKAGES).map(([k, p]) => `<label class="pkg"><input type="radio" name="package" value="${k}" required><span><b>Option ${p.n}: ${esc(p.name)}</b><span class="price">${esc(p.price)}</span><ul>${p.what.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></span></label>`).join('')}</div>
+      <h3 class="jh">2. About you</h3>
+      <div class="xadd">
+        <label class="field">Full name<input class="inp" name="name" required minlength="2" maxlength="80" autocomplete="name"></label>
+        <label class="field">WhatsApp number<input class="inp" name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="e.g. 082 123 4567"></label>
+      </div>
+      <h3 class="jh">3. Your goals, training and health</h3>
+      ${intakeFields({})}
+      <h3 class="jh">4. Privacy and terms</h3>
+      <details class="set"><summary><b>Privacy notice</b> (tap to read)</summary>${$('privacyText').innerHTML}</details>
+      <label class="check"><input type="checkbox" name="agree"> I have read the privacy notice and agree that Apex Coaching keeps my information as described.</label>
+      <details class="set"><summary><b>Terms of use</b> (tap to read)</summary>${$('termsText').innerHTML}</details>
+      <label class="check"><input type="checkbox" name="terms"> I have read and agree to the terms of use. I understand that I train at my own risk, and I will tell my coach about any change in my health.</label>
+      <label class="check"><input type="checkbox" name="healthOk"> I agree that my coach can use my health information (injuries, medical notes and body fat) to plan my training.</label>
+      <label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
+      <p class="note">Only you and Coach Breeze see your answers.</p>
+      <p class="err" id="jErr" role="alert"></p>
+      <button class="btn wide" id="jBtn">Send my answers to Coach Breeze</button>
+      <p class="note">Already have a log-in? <a href="./">Log in here</a></p>
+    </form>`;
+  $('joinForm').onsubmit = async (e) => {
+    e.preventDefault(); const f = e.target; $('jErr').textContent = '';
+    const d = formAnswers(f);
+    for (const k of ['agree', 'terms', 'healthOk']) d[k] = f.elements[k].checked;
+    if (!d.agree || !d.terms || !d.healthOk) { $('jErr').textContent = 'Tick all three boxes to carry on.'; return; }
+    if (!normPhone(d.phone)) { $('jErr').textContent = 'Check your WhatsApp number, for example 082 123 4567.'; f.elements.phone.focus(); return; }
+    d.version = info.privacyVersion; $('jBtn').disabled = true;
+    try { const r = await call('POST', '/api/signup', d); joinDone(d, r.coachPhone); }
+    catch (err) { $('jErr').textContent = err.message || 'Could not send. Check your connection.'; }
+    finally { if ($('jBtn')) $('jBtn').disabled = false; }
+  };
+}
+function joinDone(d, phone) {
+  const name = d.name.trim().replace(/\s+/g, ' ');
+  $('joinBox').innerHTML = `<div class="logo">${LOGO}<h1>Thank you, ${esc(firstName(name))}!</h1></div>
+    <p>Coach Breeze has your answers.</p>
+    ${healthYes(d).length ? '<div class="flag bad"><b>Please see your doctor before you start.</b> You answered yes to a health question. Tell your coach what your doctor says.</div>' : ''}
+    <div class="set"><h3>Last step: message Coach Breeze</h3>
+      <p>Tap the button to tell him the package you chose and ask for the banking details. WhatsApp opens with the message ready: just tap send.</p>
+      <a class="btn wide wa" href="${esc(waTo(phone, ASK.bank({ name, pkg: d.package })))}" target="_blank" rel="noopener">💬 Message Breeze</a>
+      <p class="note">${phone ? '' : 'Pick Coach Breeze\'s chat when WhatsApp opens. '}He will also WhatsApp you on ${esc(phoneShow(normPhone(d.phone)))}.</p></div>
+    <h3 class="jh">What happens next</h3>
+    <ol class="next"><li>Coach Breeze sends you the banking details and your log-in for this app.</li><li>Once payment is made, your program takes about 7 days to be ready.</li><li>Log in, and your program is there, ready to start.</li></ol>`;
+  scrollTo({ top: 0 });
+}
+
 // ---------- the new-client questions ----------
 const YEARS = { new: 'New to training', under1: 'Less than 1 year', '1to3': '1 to 3 years', over3: 'More than 3 years' };
 const WHERE = { gym: 'Gym', home: 'Home', both: 'Both' };
@@ -220,9 +282,20 @@ const HEALTH = ['Has a doctor ever said you have a heart problem or high blood p
   'Are you pregnant, or have you had a baby in the last 6 months?'];
 const healthYes = (a) => (a?.health || []).map((x, i) => (x === 'yes' ? HEALTH[i] : null)).filter(Boolean);
 const GOALS = ['Lose fat', 'Build muscle', 'Get stronger', 'Get fitter', 'Tone up', 'Better health', 'Sport performance'];
+const pkgPhoneFields = (a) => `<div class="xadd">
+      <label class="field">Your WhatsApp number<input class="inp" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="e.g. 082 123 4567" value="${esc(a.phone ? phoneShow(a.phone) : '')}"></label>
+      <label class="field">Package<select class="inp" name="package"><option value="">Not chosen yet</option>${Object.keys(PACKAGES).map((k) => `<option value="${k}" ${a.package === k ? 'selected' : ''}>${esc(pkgLine(k))}</option>`).join('')}</select></label>
+    </div>`;
 function intakeForm(a = {}) {
+  return `<form class="set qform" id="qForm">${pkgPhoneFields(a)}${intakeFields(a)}
+    <p class="note">Only you and your coach see these answers.</p>
+    <p class="err" id="qErr" role="alert"></p>
+    <button class="btn wide">${a.at ? 'Save my answers' : 'Send my answers to my coach'}</button>
+  </form>`;
+}
+function intakeFields(a = {}) {
   const p = (S.body || EMPTY_BODY).profile, val = (k, d = '') => esc(a[k] ?? d), opt = (o, cur) => Object.entries(o).map(([k, v]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${esc(v)}</option>`).join('');
-  return `<form class="set qform" id="qForm">
+  return `
     <label class="field">Your main goal<select class="inp" name="goal" required><option value="">Choose</option>${GOALS.map((g) => `<option ${a.goal === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
     <label class="field">More about your goal (optional)<textarea class="inp" name="goalMore" maxlength="300" placeholder="e.g. Fit into my suit by June, run 5 km">${val('goalMore')}</textarea></label>
     <div class="xadd">
@@ -243,24 +316,20 @@ function intakeForm(a = {}) {
     <label class="field">Injuries, or anything that hurts<textarea class="inp" name="injuries" maxlength="600" placeholder="e.g. Left knee aches on stairs. Write None if nothing.">${val('injuries')}</textarea></label>
     <label class="field">Medical: conditions, medicine, pregnancy, anything your coach should know<textarea class="inp" name="medical" maxlength="600" placeholder="Write None if nothing.">${val('medical')}</textarea></label>
     <label class="field">Moves or training you like or don't like (optional)<textarea class="inp" name="likes" maxlength="400">${val('likes')}</textarea></label>
-    <label class="field">When would you like to start? (optional)<input class="inp" type="date" name="start" value="${val('start')}" min="${today()}"></label>
-    <p class="note">Only you and your coach see these answers.</p>
-    <p class="err" id="qErr" role="alert"></p>
-    <button class="btn wide">${a.at ? 'Save my answers' : 'Send my answers to my coach'}</button>
-  </form>`;
+    <label class="field">When would you like to start? (optional)<input class="inp" type="date" name="start" value="${val('start')}" min="${today()}"></label>`;
 }
+const formAnswers = (f) => { const d = Object.fromEntries(new FormData(f)); d.health = HEALTH.map((_, i) => d['h' + i] || ''); for (let i = 0; i < HEALTH.length; i++) delete d['h' + i]; return d; };
 function bindIntake(done) {
   const f = $('qForm'); if (!f) return;
   f.onsubmit = async (e) => {
     e.preventDefault(); $('qErr').textContent = '';
-    const data = Object.fromEntries(new FormData(f)); data.health = HEALTH.map((_, i) => data['h' + i] || ''); for (let i = 0; i < HEALTH.length; i++) delete data['h' + i];
-    try { const r = await call('POST', '/api/intake', data); S.intake = r.intake; S.body = { ...S.body, ...r.body }; saveCache(); fillBodyForm(); done(); }
+    try { const r = await call('POST', '/api/intake', formAnswers(f)); S.intake = r.intake; S.body = { ...S.body, ...r.body }; saveCache(); fillBodyForm(); done(); }
     catch (err) { $('qErr').textContent = err.message || 'Could not save. Check your connection.'; }
   };
 }
 function answersList(a) {
   if (!a) return '';
-  const rows = [['Goal', `${a.goal}${a.goalMore ? `: ${a.goalMore}` : ''}`], ['Date of birth', a.dob ? long(a.dob) : ''], ['Sex', a.sex === 'male' ? 'Male' : a.sex === 'female' ? 'Female' : ''], ['Height', a.heightCm ? `${a.heightCm} cm` : ''], ['Weight', a.weightKg ? `${a.weightKg} kg` : ''],
+  const rows = [['Package', pkgLine(a.package)], ['WhatsApp', phoneShow(a.phone)], ['Goal', `${a.goal}${a.goalMore ? `: ${a.goalMore}` : ''}`], ['Date of birth', a.dob ? long(a.dob) : ''], ['Sex', a.sex === 'male' ? 'Male' : a.sex === 'female' ? 'Female' : ''], ['Height', a.heightCm ? `${a.heightCm} cm` : ''], ['Weight', a.weightKg ? `${a.weightKg} kg` : ''],
     ['Training', YEARS[a.years] || ''], ['Days a week', a.days || ''], ['Session', a.mins ? `${a.mins} min` : ''], ['Where', WHERE[a.where] || ''], ['Home kit', a.kit], ['Injuries', a.injuries], ['Medical', a.medical], ['Likes / dislikes', a.likes], ['Start', a.start ? long(a.start) : '']];
   const yes = healthYes(a);
   const hx = a.health ? (yes.length ? `<div class="flag bad"><b>Health check: ${yes.length} yes</b><ul>${yes.map((q) => `<li>${esc(q)}</li>`).join('')}</ul>Ask for a doctor's go-ahead before they start.</div>` : '<p class="flag good">Health check: no to every question.</p>') : '';
@@ -270,7 +339,10 @@ function renderNoPlan() {
   const box = $('noplanBox'), a = S.intake;
   if (S.readOnly) { box.innerHTML = `<div class="nop"><h2>${esc(firstName(S.who.name))} has no plan yet</h2>${a ? `<p class="note">Their answers are in: send them to Claude to build the plan.</p>${answersList(a)}` : '<p class="note">They have not answered the questions yet.</p>'}</div>`; return; }
   if (!a) { box.innerHTML = `<div class="nop"><h2>A few questions first</h2><p class="note">Your coach builds your personal plan from these answers. It takes about 5 minutes.</p></div>${intakeForm()}`; bindIntake(renderNoPlan); return; }
-  box.innerHTML = `<div class="nop"><h2>Your plan is on its way</h2><p class="note">Thanks for answering your questions! Coach Breeze will send you a WhatsApp message about payment: reply to it and the banking details will be sent to you. Your program takes about 7 days to be ready once payment is made, and it appears here as soon as it's ready.</p></div>
+  const breeze = (k) => esc(waTo(coachPhone, ASK[k]({ name: me?.name || S.who?.name || '', pkg: a.package })));
+  box.innerHTML = `<div class="nop"><h2>Your plan is on its way</h2><p class="note">${a.via === 'signup' ? 'Thanks for signing up! The banking details are in Coach Breeze\'s WhatsApp message with your log-in.' : 'Thanks for answering your questions! Tap <b>Ask for the banking details</b> to tell Coach Breeze which package you would like.'} Once payment is made, your program takes about 7 days to be ready, and it appears here as soon as it's ready.</p>
+    <div class="acts breeze">${a.via === 'signup' ? `<a class="btn wa" href="${breeze('paid')}" target="_blank" rel="noopener">💬 I've paid</a><a class="btn ghost wa" href="${breeze('hello')}" target="_blank" rel="noopener">💬 Message Breeze</a>` : `<a class="btn wa" href="${breeze('bank')}" target="_blank" rel="noopener">💬 Ask for the banking details</a><a class="btn ghost wa" href="${breeze('paid')}" target="_blank" rel="noopener">💬 I've paid</a>`}</div>
+    <p class="note">WhatsApp opens with a message to Coach Breeze, ready to send.</p></div>
     ${healthYes(a).length ? '<div class="flag bad"><b>Please see your doctor before you start.</b> You answered yes to a health question. Tell your coach what your doctor says.</div>' : ''}
     <details class="set"><summary><b>My answers</b> (change them if something changes)</summary>${answersList(a)}${intakeForm(a)}</details>`;
   bindIntake(renderNoPlan);
@@ -279,8 +351,8 @@ function showMyData() {
   renderPauses();
   const ia = $('myAnswers'); if (ia) { ia.hidden = !S.intake || me?.role === 'coach'; if (S.intake) { ia.innerHTML = `<h3>My answers</h3><p class="note">What you told your coach when you started.</p>${answersList(S.intake)}<details><summary class="linkish">Change my answers</summary>${intakeForm(S.intake)}</details>`; bindIntake(showMyData); } }
   const c = S.consent, coachMe = me?.role === 'coach';
-  $('termsState').textContent = coachMe ? 'Clients agree to these terms the first time they log in.' : c?.at && c.version >= 2 ? `You agreed to these terms on ${long(c.at.slice(0, 10))}.` : '';
-  $('consentState').textContent = coachMe ? 'Clients agree to this notice the first time they log in.' : c?.at ? `You agreed to this on ${long(c.at.slice(0, 10))}.` : '';
+  $('termsState').textContent = coachMe ? 'Clients agree to these terms when they sign up or first log in.' : c?.at && c.version >= 2 ? `You agreed to these terms on ${long(c.at.slice(0, 10))}.` : '';
+  $('consentState').textContent = coachMe ? 'Clients agree to this notice when they sign up or first log in.' : c?.at ? `You agreed to this on ${long(c.at.slice(0, 10))}.` : '';
   $('delAsk').hidden = coachMe; $('delState').hidden = coachMe;
   $('delState').textContent = c?.deleteAsked ? `You asked for your account to be deleted on ${long(c.deleteAsked.slice(0, 10))}. Your coach will delete it and everything in it.` : 'Asking to delete also takes back your permission. Your coach then deletes your account and everything in it.';
   $('delAsk').textContent = c?.deleteAsked ? 'Cancel my request' : 'Ask to delete my account';
@@ -372,7 +444,7 @@ function renderHome() {
       <li><span>Workouts left</span><span>${left ? `${left} of ${total}` : 'Plan finished'}</span></li>
     </ul><p class="note">The end date assumes one workout a day from today. It moves if you miss a day or pause.</p></div>
     <div class="qlinks">
-      <a class="btn ghost" href="#week">This week</a><a class="btn ghost" href="#progress">Progress</a><a class="btn ghost" href="#activity">${S.readOnly ? 'Activity' : 'My activity'}</a><a class="btn ghost" href="#library">Exercises</a>
+      <a class="btn ghost" href="#week">This week</a><a class="btn ghost" href="#progress">Progress</a><a class="btn ghost" href="#activity">${S.readOnly ? 'Activity' : 'My activity'}</a><a class="btn ghost" href="#library">Exercises</a>${S.readOnly || me?.role === 'coach' ? '' : `<a class="btn ghost wa" href="${esc(waTo(coachPhone, ASK.hello({ name: me.name })))}" target="_blank" rel="noopener">💬 Message Breeze</a>`}
     </div>`;
   for (const x of $('homeBox').querySelectorAll('[data-hday]')) x.onclick = () => {
     const e = entryOn(x.dataset.hday)[0];
@@ -910,7 +982,7 @@ $('wNext').onclick = () => { weekRef = addDays(weekRef, 7); renderWeek(); };
 const moveMonth = (k) => { const [y, m] = monthRef.split('-').map(Number); monthRef = iso(new Date(y, m - 1 + k, 1)).slice(0, 7); renderMonth(); };
 $('mPrev').onclick = () => moveMonth(-1);
 $('mNext').onclick = () => moveMonth(1);
-addEventListener('hashchange', () => { if (me && !$('s-app').hidden) refresh(false); });
+addEventListener('hashchange', () => { if (me && !$('s-app').hidden) refresh(false); else if (location.hash === '#join') showJoin(); else if (!$('s-join').hidden) show('login'); });
 document.addEventListener('keydown', (e) => {
   if (e.target.closest('input,textarea,select') || !S.plan) return;
   if (view() === 'week' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { weekRef = addDays(weekRef, e.key === 'ArrowLeft' ? -7 : 7); renderWeek(); }
@@ -1375,52 +1447,23 @@ function drawChart(wrap, pts, key, kind) {
 }
 
 // ---------- coach: clients ----------
-const waText = (c, pw, fresh = true) => (fresh ? `Hi ${firstName(c.name)}! Welcome to Apex Coaching 💪 This is where your personal training plan lives.
-
-*1. Open the app*
-${location.origin}
-
-*2. Log in*
-Username: ${c.username}
-Temporary password: ${pw}
-
-*3. Choose your own password*
-Exactly 4 letters and 2 numbers, with at least 1 capital letter (for example Gymx24). Capitals matter.
-
-*4. Put it on your home screen*
-iPhone: open the link in Safari, tap Share (the square with the arrow), then "Add to Home Screen".
-Android: open the link in Chrome, tap ⋮ (top right), then "Install app" or "Add to Home screen".
-
-*5. Answer the questions*
-Read and agree to the privacy notice, then answer the questions about your goals, training and health (about 5 minutes). I build your plan from your answers.
-
-Each day: warm up, do the exercises in order, cool down, then tap Finish. Questions? Just WhatsApp me.
-Coach Breeze` : `Hi ${firstName(c.name)}! Here's a new password for Apex Coaching.
-
-App: ${location.origin}
-Username: ${c.username}
-Temporary password: ${pw}
-
-Log in and choose your own password: exactly 4 letters and 2 numbers, with at least 1 capital letter.
-Coach Breeze`);
-// once the questions are answered: the payment welcome. The coach sends it with one tap (the app never sends messages itself)
-const payText = (c) => `Hi ${firstName(c.name)}! Thanks for answering your questions 💪
-
-Coach Breeze is now building your personal Apex Coaching program. It takes about 7 days to be ready once payment is made.
-
-To make payment, please reply to this message and the banking details will be sent to you.
-
-Your program will show in the app as soon as it's ready.`;
-const waHref = (text) => `https://wa.me/?text=${encodeURIComponent(text)}`;
-function showCred(c, pw, what) {
-  const text = waText(c, pw, what === 'Account created');
+// the WhatsApp messages are in public/messages.js; this fills them in for one client
+let coachSet = { phone: null, bank: '' }; // the coach's settings (Clients tab)
+const lastClients = new Map();            // the client list on screen, by id
+const dLong = (d) => fmt(d, { weekday: 'long', day: 'numeric', month: 'long' });
+const msgCtx = (c, x = {}) => { const s = c.summary || {}, a = x.intake || c.intake || {};
+  return { first: firstName(c.name), name: c.name, username: c.username, pw: x.pw, url: location.origin, pkg: a.package, bank: coachSet.bank || '',
+    week: c.planAt ? (s.week ?? 0) : null, nextTest: s.nextTest ? dLong(s.nextTest) : '', planEnds: s.planEnds ? dLong(s.planEnds) : '', readyBy: dLong(addDays(today(), 7)) }; };
+const phoneOf = (c) => c.intake?.phone || null;
+function showCred(c, pw, what, intake) {
+  const phone = intake?.phone || null, text = MSG[what === 'Profile created' ? 'profileReady' : what === 'Account created' ? 'welcome' : 'newPassword'](msgCtx(c, { pw, intake }));
   $('cred').innerHTML = `<div class="newcred"><b>${esc(what)}: ${esc(c.name)}</b>
     <span>Username <code>${esc(c.username)}</code></span><span>Temporary password <code>${esc(pw)}</code></span>
     <span class="note">This password is shown only now. Send it to them; they choose their own when they log in.</span>
     <details class="msg"><summary>See the message</summary><pre>${esc(text)}</pre></details>
-    <div class="acts"><a class="btn" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">Send on WhatsApp</a> <button type="button" class="btn ghost" id="copyCred">Copy message</button></div></div>`;
+    <div class="acts"><a class="btn" href="${esc(waTo(phone, text))}" target="_blank" rel="noopener">💬 Send ${phone ? `to ${esc(phoneShow(phone))} ` : ''}on WhatsApp</a> <button type="button" class="btn ghost" id="copyCred">Copy message</button></div></div>`;
   $('copyCred').onclick = async () => { try { await navigator.clipboard.writeText(text); $('copyCred').textContent = 'Copied'; } catch { $('copyCred').textContent = 'Copy did not work: select the text instead'; } };
-  $('cred').scrollIntoView({ block: 'nearest' });
+  $('cred').scrollIntoView({ block: 'center' });
 }
 
 // ---- Dashboard charts (coach only). Colours: on track green, need you red, paused grey, not started amber:
@@ -1445,7 +1488,7 @@ function todoFor(txt) {
   const r = [[/^Forgot their password/, 'tap New password on their tile and send it to them'],
     [/^Asked to delete/, 'confirm with them, then tap Delete on their tile'],
     [/^Health check/, "ask for a doctor's go-ahead before they train (see their answers)"],
-    [/^Send the welcome message/, 'tap Send on WhatsApp, pick their chat and send it; when they reply, send the banking details'],
+    [/^Send the payment details/, 'tap Send on WhatsApp and send it: their package, your banking details and the 7 days'],
     [/^Answers in/, 'build their plan from their answers'],
     [/^Plan finished/, 'build the next block'],
     [/^Plan ends/, 'start on the next block'],
@@ -1539,11 +1582,58 @@ function animateDash(chartsOnly) {
     tip.style.left = `${Math.min(Math.max((e.clientX || r.left + r.width / 2) - w.left, 90), w.width - 90)}px`; tip.style.top = `${(e.clientY || r.top) - w.top - 12}px`; };
   $('dash').onpointermove = show; $('dash').onpointerdown = show; $('dash').onpointerleave = () => { tip.hidden = true; };
 }
+// which messages suit a client's package (no package chosen: all of them)
+const msgFits = (k, pkg) => !pkg || (k === 'checkin' ? pkg !== 'once6' : k === 'monthly' ? pkg === 'months3' : true);
+const contactRows = (c) => `${c.intake?.phone ? `<li><span>WhatsApp</span><span><a href="${esc(waTo(c.intake.phone, `Hi ${firstName(c.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(c.intake.phone))}</a></span></li>` : ''}${c.intake?.package ? `<li><span>Package</span><span>${esc(pkgLine(c.intake.package))}</span></li>` : ''}`;
+function waMenu(c) {
+  const ctx = msgCtx(c), phone = phoneOf(c);
+  return `<details class="cpause wam"><summary>💬 WhatsApp messages</summary>
+    <p class="note">Tap one: WhatsApp opens with the message ready${phone ? ` for ${esc(phoneShow(phone))}` : ' (pick their chat)'}. Check it, then send.${coachSet.bank ? '' : ' Add your banking details below (Sign-ups, packages and payments) so the payment messages include them.'}</p>
+    <div class="acts">${TILE_MSGS.filter(([k]) => msgFits(k, c.intake?.package)).map(([k, label]) => `<a class="wa" href="${esc(waTo(phone, MSG[k](ctx)))}" target="_blank" rel="noopener">${esc(label)}</a>`).join('')}</div>
+  </details>`;
+}
+function renderSettings() {
+  const url = `${location.origin}/#join`, f = $('setForm');
+  $('joinUrl').textContent = url; $('openJoin').href = url; $('shareJoin').href = waTo(null, MSG.packages({ url: location.origin }));
+  $('pkgList').innerHTML = `<pre class="pkgtxt">${esc(packagesList().replace(/\*/g, ''))}</pre>`;
+  if (!f.dataset.filled) { f.dataset.filled = 1; $('stPhone').value = phoneShow(coachSet.phone); $('stBank').value = coachSet.bank || ''; }
+  $('stState').textContent = coachSet.phone ? '' : 'Add your WhatsApp number so the Message Breeze button reaches you.';
+}
+$('copyJoin').onclick = async () => { try { await navigator.clipboard.writeText(`${location.origin}/#join`); $('copyJoin').textContent = 'Copied'; } catch { $('copyJoin').textContent = 'Copy did not work: select the link instead'; } };
+$('setForm').onsubmit = async (e) => {
+  e.preventDefault(); $('stErr').textContent = ''; $('stState').textContent = '';
+  try { const { settings } = await call('PUT', '/api/coach/settings', { phone: $('stPhone').value, bank: $('stBank').value }); coachSet = settings; $('setForm').dataset.filled = ''; renderSettings(); $('stState').textContent = 'Saved.'; renderClients(); }
+  catch (err) { $('stErr').textContent = err.message; }
+};
+function renderSignups(list) {
+  const box = $('signups');
+  if (!list.length) { box.innerHTML = ''; return; }
+  const day = (at) => fmt(at.slice(0, 10), { day: 'numeric', month: 'short' });
+  box.innerHTML = `<div class="set signups"><h3>New sign-ups (${list.length})</h3><p class="meta">From your sign-up link. Create their profile, then send them their log-in with the payment details on WhatsApp.</p>
+    ${list.map((x) => { const a = x.intake, hy = healthYes(a).length;
+      return `<details class="su"><summary><b>${esc(x.name)}</b> · ${esc(PACKAGES[a.package] ? `Option ${PACKAGES[a.package].n}` : 'No package')} · ${esc(day(x.at))}${hy ? ' <span class="pill bad">Health check</span>' : ''}</summary>
+        <ul class="info dsum"><li><span>WhatsApp</span><span><a href="${esc(waTo(x.phone, `Hi ${firstName(x.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(x.phone))}</a></span></li><li><span>Package</span><span>${esc(pkgLine(a.package))}</span></li><li><span>Signed up</span><span>${esc(long(x.at.slice(0, 10)))}</span></li></ul>
+        <details class="cpause"><summary>Their answers</summary>${answersList(a)}</details>
+        <div class="xadd"><label class="field">Username (optional: made from the name)<input class="inp" data-suu maxlength="30" autocapitalize="none" spellcheck="false" autocomplete="off"></label>
+          <button type="button" class="btn" data-sucreate="${x.id}">Create profile</button><button type="button" class="btn ghost" data-sudel="${x.id}" data-name="${esc(x.name)}">Remove</button></div>
+        <p class="err" role="alert"></p></details>`; }).join('')}</div>`;
+  for (const b of box.querySelectorAll('[data-sucreate]')) b.onclick = async () => {
+    const d = b.closest('details'), err = d.querySelector('.err'); err.textContent = ''; b.disabled = true;
+    try { const r = await call('POST', `/api/coach/signups/${b.dataset.sucreate}/create`, { username: d.querySelector('[data-suu]').value }); await renderClients(); showCred(r.client, r.tempPassword, 'Profile created', r.intake); }
+    catch (e) { err.textContent = e.message; b.disabled = false; }
+  };
+  for (const b of box.querySelectorAll('[data-sudel]')) b.onclick = async () => {
+    if (!confirm(`Remove ${b.dataset.name}'s sign-up and answers? This cannot be undone.`)) return;
+    try { await call('DELETE', `/api/coach/signups/${b.dataset.sudel}`); renderClients(); } catch (e) { alert(e.message); }
+  };
+}
 async function renderClients() {
   const list = $('clientList');
   if (!list.dataset.t) { list.dataset.t = 1; list.addEventListener('toggle', (e) => { const d = e.target; if (!d.dataset?.cid) return; d.open ? cOpen.add(d.dataset.cid) : cOpen.delete(d.dataset.cid); }, true); }
   try {
-    const { clients, privacyVersion } = await call('GET', '/api/coach/clients');
+    const [{ clients, privacyVersion }, { signups }, { settings }] = await Promise.all([call('GET', '/api/coach/clients'), call('GET', '/api/coach/signups'), call('GET', '/api/coach/settings')]);
+    coachSet = settings; lastClients.clear(); for (const c of clients) lastClients.set(c.id, c);
+    renderSettings(); renderSignups(signups);
     const t = today(), ago = (d) => { const n = Math.round((parse(t) - parse(d)) / 864e5); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; };
     // what needs the coach: most urgent first
     const rawFlags = (c) => {
@@ -1556,7 +1646,7 @@ async function renderClients() {
       else if (!c.consent?.version || c.consent.version < privacyVersion) f.push(['warn', 'Has not agreed to the privacy notice and terms yet', 2]);
       if (s.pause) f.push(['off', `⏸️ Paused until ${fmt(s.pause.to, { day: 'numeric', month: 'short' })} (${REASON[s.pause.reason].toLowerCase()})`, 8]);
       if (healthYes(c.intake).length) f.push(['bad', `Health check: ${healthYes(c.intake).length} yes: get a doctor's go-ahead`, 0]);
-      if (!c.planAt && c.intake) f.push(['bad', 'Send the welcome message: payment and banking details', 1]);
+      if (!c.planAt && c.intake && c.intake.via !== 'signup') f.push(['bad', 'Send the payment details: package and banking details', 1]);
       if (!c.planAt) f.push(c.intake ? ['bad', 'Answers in: ready for their plan', 1] : ['warn', 'No plan yet: waiting for their answers', 5]);
       else if (s.planLeft != null && s.planLeft <= 0) f.push(['bad', 'Plan finished: build the next block', 1]);
       else if (s.planLeft != null && s.planLeft <= 14) f.push(['warn', `Plan ends ${fmt(s.planEnds, { day: 'numeric', month: 'short' })} (${s.planLeft} workout${s.planLeft === 1 ? '' : 's'} left)`, 3]);
@@ -1570,7 +1660,7 @@ async function renderClients() {
     };
     // the coach can mark a To do item Resolved; it comes back by itself if the situation changes
     const fkey = (c, [, txt]) => { const kind = txt.split(': ')[0].split(' (')[0].replace(/^Plan ends.*/, 'Plan ends').replace(/^Skipped.*/, 'Skipped').replace(/^Test day moved.*/, 'Test day moved'), s = c.summary || {};
-      const anchor = { 'Forgot their password': c.resetAsked, 'Asked to delete their account': c.consent?.deleteAsked, 'Health check': c.intake?.at, 'Answers in': c.intake?.at, 'Send the welcome message': c.intake?.at,
+      const anchor = { 'Forgot their password': c.resetAsked, 'Asked to delete their account': c.consent?.deleteAsked, 'Health check': c.intake?.at, 'Answers in': c.intake?.at, 'Send the payment details': c.intake?.at,
         'Plan finished': s.planEnds, 'Plan ends': s.planEnds, Quiet: s.last || 'none', 'Low consistency': mondayOf(t), Skipped: s.skips?.[0]?.date, 'Test day moved': s.moved?.to, 'Has not agreed to the privacy notice and terms yet': privacyVersion }[kind] || '';
       return `${c.id}|${kind}|${anchor}`; };
     const flags = (c) => rawFlags(c).filter((x) => x[0] === 'off' || !resolved.has(fkey(c, x)));
@@ -1588,7 +1678,7 @@ async function renderClients() {
         <div><b>${tested.length}</b><span>Test day within 7 days</span></div>
         ${pausedNow.length ? `<div><b>${pausedNow.length}</b><span>Paused now</span></div>` : ''}
       </div>
-      ${attention.length ? `<div class="set todo" id="todo"><h3>To do (${attention.length} client${attention.length === 1 ? '' : 's'})</h3><p class="meta">Most urgent first. Tap a name to open their tile.</p><ul>${[...attention].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => `<li><a href="#clients" data-goto="${c.id}">${esc(c.name)}</a>${flags(c).filter((x) => x[0] !== 'off').map(([k, txt]) => `<span class="tdo ${k}${/^Send the welcome message/.test(txt) ? ' two' : ''}"><span><b>${esc(/^(Skipped|Test day moved)/.test(txt) ? txt : txt.split(': ')[0].split(' (')[0])}</b>${todoFor(txt) ? ` <em>→ ${esc(todoFor(txt))}</em>` : ''}</span>${/^Send the welcome message/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waHref(payText(c)))}" target="_blank" rel="noopener" data-wasent="${esc(fkey(c, [k, txt]))}">💬 Send on WhatsApp</a><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : `<button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button>`}</span>`).join('')}</li>`).join('')}</ul>${resolvedList(resolvedNow)}</div>` : people.length ? `<p class="flag good">Everyone is on track.</p>${resolvedNow.length ? `<div class="set todo">${resolvedList(resolvedNow)}</div>` : ''}` : ''}
+      ${attention.length ? `<div class="set todo" id="todo"><h3>To do (${attention.length} client${attention.length === 1 ? '' : 's'})</h3><p class="meta">Most urgent first. Tap a name to open their tile.</p><ul>${[...attention].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => `<li><a href="#clients" data-goto="${c.id}">${esc(c.name)}</a>${flags(c).filter((x) => x[0] !== 'off').map(([k, txt]) => `<span class="tdo ${k}${/^Send the payment details/.test(txt) ? ' two' : ''}"><span><b>${esc(/^(Skipped|Test day moved)/.test(txt) ? txt : txt.split(': ')[0].split(' (')[0])}</b>${todoFor(txt) ? ` <em>→ ${esc(todoFor(txt))}</em>` : ''}</span>${/^Send the payment details/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.payment(msgCtx(c))))}" target="_blank" rel="noopener" data-wasent="${esc(fkey(c, [k, txt]))}">💬 Send on WhatsApp</a><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : `<button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button>`}</span>`).join('')}</li>`).join('')}</ul>${resolvedList(resolvedNow)}</div>` : people.length ? `<p class="flag good">Everyone is on track.</p>${resolvedNow.length ? `<div class="set todo">${resolvedList(resolvedNow)}</div>` : ''}` : ''}
       ${people.length ? `<div id="dashCharts">${dashView(people, { onTrack, attention, pausedNow })}</div>` : ''}`;
     list.innerHTML = sorted.map((c) => { const s = c.summary || {}, fl = flags(c);
       return `<details class="client tile${fl.some((x) => x[0] === 'bad') ? ' needs' : ''}" data-cid="${c.id}"${cOpen.has(String(c.id)) ? ' open' : ''}>
@@ -1610,9 +1700,10 @@ async function renderClients() {
         ${s.skips?.length ? `<li><span>Skipped (14 days)</span><span>${s.skips.map((x) => `${esc(fmt(x.date, { day: 'numeric', month: 'short' }))}: ${esc(skipWhy(x))}`).join('<br>')}</span></li>` : ''}
         ${s.moved ? `<li><span>Test day moved</span><span>to ${esc(fmt(s.moved.to, { weekday: 'short', day: 'numeric', month: 'short' }))}: ${esc(skipWhy(s.moved))}</span></li>` : ''}
         ${s.nextTest ? `<li><span>Next test day</span><span>${esc(fmt(s.nextTest, { weekday: 'short', day: 'numeric', month: 'short' }))}${s.nextTest === t ? ' (today)' : ''}</span></li>` : ''}
-        <li><span>Username</span><span>${esc(c.username)}</span></li>
-      </ul>` : `<ul class="info dsum"><li><span>Username</span><span>${esc(c.username)}</span></li></ul>`}
-      <div class="acts">${c.planAt ? `<button type="button" data-edit="${c.id}">✏️ ${c.role === 'coach' ? 'Edit my plan' : 'Edit plan'}</button>` : ''}${c.role === 'coach' ? '' : `<button type="button" data-view="${c.id}">View their plan</button>${c.intake && !c.planAt ? `<a class="wa" href="${esc(waHref(payText(c)))}" target="_blank" rel="noopener">💬 Send welcome on WhatsApp</a>` : ''}<button type="button" data-reset="${c.id}">New password</button><button type="button" data-off="${c.id}" data-now="${c.disabled ? 1 : 0}">${c.disabled ? 'Switch on' : 'Switch off'}</button><button type="button" class="danger" data-del="${c.id}" data-name="${esc(c.name)}">Delete</button>`}</div>
+        <li><span>Username</span><span>${esc(c.username)}</span></li>${contactRows(c)}
+      </ul>` : `<ul class="info dsum"><li><span>Username</span><span>${esc(c.username)}</span></li>${contactRows(c)}</ul>`}
+      <div class="acts">${c.planAt ? `<button type="button" data-edit="${c.id}">✏️ ${c.role === 'coach' ? 'Edit my plan' : 'Edit plan'}</button>` : ''}${c.role === 'coach' ? '' : `<button type="button" data-view="${c.id}">View their plan</button><button type="button" data-reset="${c.id}">New password</button><button type="button" data-off="${c.id}" data-now="${c.disabled ? 1 : 0}">${c.disabled ? 'Switch on' : 'Switch off'}</button><button type="button" class="danger" data-del="${c.id}" data-name="${esc(c.name)}">Delete</button>`}</div>
+      ${c.role === 'coach' ? '' : waMenu(c)}
       ${c.intake ? `<details class="cpause"><summary>Their answers (${esc(fmt(c.intake.at.slice(0, 10), { day: 'numeric', month: 'short' }))})</summary>${answersList(c.intake)}</details>` : ''}
       ${c.role === 'coach' ? '' : `<details class="cpause"><summary>Add a pause (holiday, illness, injury)</summary><div class="xadd">
         <label class="field">First day<input class="inp" type="date" data-pf value="${t}"></label><label class="field">Last day<input class="inp" type="date" data-pt value="${addDays(t, 6)}"></label>
@@ -1658,7 +1749,7 @@ document.addEventListener('click', async (e) => {
   try {
     if (b.dataset.view) return viewClient(+b.dataset.view);
     if (b.dataset.edit) return openEdit(+b.dataset.edit);
-    if (b.dataset.reset) { if (!confirm('Make a new temporary password? Their old password stops working.')) return; const r = await call('POST', `/api/coach/clients/${b.dataset.reset}/reset`); showCred(r.client, r.tempPassword, 'New password'); }
+    if (b.dataset.reset) { if (!confirm('Make a new temporary password? Their old password stops working.')) return; const r = await call('POST', `/api/coach/clients/${b.dataset.reset}/reset`); showCred(r.client, r.tempPassword, 'New password', lastClients.get(+b.dataset.reset)?.intake); }
     if (b.dataset.off) await call('POST', `/api/coach/clients/${b.dataset.off}/disable`, { disabled: b.dataset.now !== '1' });
     if (b.dataset.del) { if (!confirm(`Delete ${b.dataset.name} and everything they logged? This cannot be undone.`)) return; await call('DELETE', `/api/coach/clients/${b.dataset.del}`); $('cred').innerHTML = ''; }
     renderClients();
@@ -1895,8 +1986,10 @@ function refresh(detail) {
 (async () => {
   $('offline').hidden = navigator.onLine;
   try {
+    if (location.hash === '#join') return showJoin(); // the sign-up link, logged in or not
     const data = await call('GET', '/api/me');
     if (data.user.mustChange) return start(data.user);
+    coachPhone = data.coachPhone || null;
     if (needsConsent(data)) { me = data.user; return askConsent(data); }
     me = data.user; S = { plan: data.plan, w: data.workouts || {}, readOnly: false, who: me, body: data.body || EMPTY_BODY, consent: data.consent, intake: data.intake };
     await flushPending(); openApp();

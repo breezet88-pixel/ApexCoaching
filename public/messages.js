@@ -1,0 +1,128 @@
+// The WhatsApp messages. The app never sends anything itself: the coach taps a button and WhatsApp opens with the
+// message ready (wa.me), and clients message the coach the same way (Message Breeze). Plain English, no diet talk.
+import { PACKAGES, pkgLine } from './packages.js';
+
+export const waTo = (phone, text) => `https://wa.me/${phone || ''}?text=${encodeURIComponent(text)}`;
+const SIGN = 'Coach Breeze';
+const s = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+export const packagesList = () => Object.values(PACKAGES).map((p) => `*Option ${p.n}: ${p.name}*: ${p.price}\n${p.what.map((w) => `• ${w}`).join('\n')}`).join('\n\n');
+const bankBlock = ({ bank, name }) => (bank ? `${bank.trim()}\nReference: ${name}` : 'Reply to this message and I will send you the banking details.');
+const payBlock = (c) => {
+  const p = PACKAGES[c.pkg];
+  return `${p ? `*Your package*\n${pkgLine(c.pkg)}\n${p.what.map((w) => `• ${w}`).join('\n')}` : `*Packages*\n${packagesList()}\n\nReply with the option you'd like.`}
+
+*Payment*
+${bankBlock(c)}
+Please send me the proof of payment here. Your program takes about 7 days to be ready once payment is made, and it will show in the app.`;
+};
+const homeScreen = `iPhone: open the link in Safari, tap Share (the square with the arrow), then "Add to Home Screen".
+Android: open the link in Chrome, tap ⋮ (top right), then "Install app" or "Add to Home screen".`;
+const pwRule = 'Exactly 4 letters and 2 numbers, with at least 1 capital letter (for example Gymx24). Capitals matter.';
+
+// ---- from the coach to a client (c: first, name, username, pw, url, pkg, bank, week, nextTest, planEnds, readyBy) ----
+export const MSG = {
+  // a new account the coach made himself: log-in, then the questions
+  welcome: (c) => `Hi ${c.first}! Welcome to Apex Coaching 💪 This is where your personal training plan lives.
+
+*1. Open the app*
+${c.url}
+
+*2. Log in*
+Username: ${c.username}
+Temporary password: ${c.pw}
+
+*3. Choose your own password*
+${pwRule}
+
+*4. Put it on your home screen*
+${homeScreen}
+
+*5. Answer the questions*
+Read and agree to the privacy notice, then answer the questions about your goals, training and health (about 5 minutes). I build your plan from your answers.
+
+Each day: warm up, do the exercises in order, cool down, then tap Finish. Questions? Just WhatsApp me.
+${SIGN}`,
+  newPassword: (c) => `Hi ${c.first}! Here's a new password for Apex Coaching.
+
+App: ${c.url}
+Username: ${c.username}
+Temporary password: ${c.pw}
+
+Log in and choose your own password: exactly 4 letters and 2 numbers, with at least 1 capital letter.
+${SIGN}`,
+  // a profile made from a sign-up: log-in, their package and the banking details
+  profileReady: (c) => `Hi ${c.first}! Welcome to Apex Coaching 💪 Your profile is ready.
+
+*1. Open the app*
+${c.url}
+
+*2. Log in*
+Username: ${c.username}
+Temporary password: ${c.pw}
+Then choose your own password. ${pwRule}
+
+*3. Put it on your home screen*
+${homeScreen}
+
+${payBlock(c)}
+
+Questions? Just WhatsApp me.
+${SIGN}`,
+  payment: (c) => `Hi ${c.first}! Thanks for answering your questions 💪
+
+${payBlock(c)}
+${SIGN}`,
+  paid: (c) => `Hi ${c.first}, thank you, your payment is in ✅
+
+I'm building your personal program now. It will be ready in the app in about 7 days${c.readyBy ? ` (by ${c.readyBy})` : ''}, and I'll let you know as soon as it's there.
+${SIGN}`,
+  ready: (c) => `Hi ${c.first}! Your Apex Coaching program is ready 💪
+
+Open the app and log in: ${c.url}
+Start on My dashboard. Each day: warm up, do the exercises in order, cool down, then tap Finish. Start light while you find your working weights.
+
+Questions? Just WhatsApp me.
+${SIGN}`,
+  checkin: (c) => `Hi ${c.first}, time for your weekly check-in 💪
+${c.week != null ? `\nThis week in the app: ${s(c.week, 'workout')} done.\n` : ''}
+Please reply with:
+1. How did the workouts feel: easy, just right or hard?
+2. Any pain or niggles?
+3. How are your energy and sleep?
+4. Anything that got in the way, or anything you'd like to change?
+${SIGN}`,
+  followUp: (c) => `Hi ${c.first}! Well done on reaching the end of your 6 weeks 🎉
+
+Time for your follow-up. Please do your test day in the app${c.nextTest ? ` (it's set for ${c.nextTest})` : ''}, so we can see how far you've come.${c.pkg === 'months3' ? ' We will also do your body fat test.' : ''} Then I'll send you your results and we'll chat about what's next.
+${SIGN}`,
+  renew: (c) => `Hi ${c.first}! Your Apex Coaching program ends ${c.planEnds ? `on ${c.planEnds}` : 'soon'}. You've put in great work 💪
+
+Would you like to carry on? Here are the options:
+
+${packagesList()}
+
+Reply with the option you'd like and I'll build your next program.
+${SIGN}`,
+  monthly: (c) => `Hi ${c.first}! A friendly reminder that this month's payment for your 3-month program (${PACKAGES.months3.price.replace(' a month', '')}) is due.
+
+${bankBlock(c)}
+Please send me the proof of payment here. Thank you!
+${SIGN}`,
+  // to anyone: the packages and the sign-up link
+  packages: (c) => `Apex Coaching by Coach Breeze 💪 Your own training program in an app, built for you.
+
+${packagesList()}
+
+To sign up, answer the questions here (about 10 minutes): ${c.url}/#join`,
+};
+// the templates on a client's tile, in the order the coach needs them
+export const TILE_MSGS = [['payment', 'Payment details'], ['paid', 'Payment received'], ['ready', 'Program ready'], ['checkin', 'Weekly check-in'], ['followUp', '6-week follow-up and tests'], ['renew', 'Program ending: carry on?'], ['monthly', 'Monthly payment reminder']];
+
+// ---- from a client to the coach (Message Breeze) ----
+const pick = (k) => { const p = PACKAGES[k]; return p ? `option ${p.n}: ${p.name} (${p.price})` : ''; };
+export const ASK = {
+  bank: (c) => `Hi Breeze! It's ${c.name}. I've answered the Apex Coaching questions and I'd like ${pick(c.pkg) || 'to hear about the packages'}. Please send me the banking details.`,
+  paid: (c) => `Hi Breeze! It's ${c.name}. I've made the payment${pick(c.pkg) ? ` for ${pick(c.pkg)}` : ''}. Here is my proof of payment:`,
+  hello: (c) => `Hi Breeze! It's ${c.name}. `,
+};

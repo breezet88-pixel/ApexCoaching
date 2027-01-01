@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import worker, { goodPassword, tempPassword, BACKUP_KEEP } from '../worker/index.js';
+import worker, { goodPassword, tempPassword, BACKUP_KEEP, PRIVACY_VERSION, cleanSignups } from '../worker/index.js';
 import { d1 } from '../tools/d1.mjs';
 
 const plan = JSON.parse(readFileSync(new URL('./fixtures/plan.json', import.meta.url)));
@@ -243,19 +243,19 @@ test('privacy: consent needs all three boxes (privacy, terms of use, health), ex
   const made = await newClient(env, c, 'Pat Client');
   const s = await loginAndSet(env, made.client.username, made.tempPassword, 'Patc12', '5.6.7.12');
   const me = (await s('GET', '/api/me')).body;
-  assert.equal(me.consent, null); assert.equal(me.privacyVersion, 2);
-  assert.equal((await s('POST', '/api/consent', { version: 2, agree: true })).status, 400);
-  assert.equal((await s('POST', '/api/consent', { version: 2, agree: true, health: true })).status, 400); // no terms
+  assert.equal(me.consent, null); assert.equal(me.privacyVersion, PRIVACY_VERSION);
+  assert.equal((await s('POST', '/api/consent', { version: PRIVACY_VERSION, agree: true })).status, 400);
+  assert.equal((await s('POST', '/api/consent', { version: PRIVACY_VERSION, agree: true, health: true })).status, 400); // no terms
   assert.equal((await s('POST', '/api/consent', { version: 1, agree: true, terms: true, health: true })).status, 400); // old version
-  const ok = await s('POST', '/api/consent', { version: 2, agree: true, terms: true, health: true });
-  assert.equal(ok.status, 200); assert.equal(ok.body.consent.version, 2); assert.ok(ok.body.consent.at);
+  const ok = await s('POST', '/api/consent', { version: PRIVACY_VERSION, agree: true, terms: true, health: true });
+  assert.equal(ok.status, 200); assert.equal(ok.body.consent.version, PRIVACY_VERSION); assert.ok(ok.body.consent.at);
   await s('POST', '/api/activities', { date: '2026-12-30', what: 'Yoga', mins: 45 });
   const ex = await s('GET', '/api/export');
   assert.equal(ex.status, 200); assert.equal(ex.body.account.username, made.client.username); assert.equal(ex.body.body.activities.length, 1);
   assert.ok(!JSON.stringify(ex.body).includes('pass_hash') && !JSON.stringify(ex.body).includes('salt'));
   assert.ok((await s('POST', '/api/delete-request', {})).body.consent.deleteAsked);
   const list = (await c('GET', '/api/coach/clients')).body.clients, pat = list.find((x) => x.id === made.client.id);
-  assert.ok(pat.consent.deleteAsked); assert.equal(pat.consent.version, 2);
+  assert.ok(pat.consent.deleteAsked); assert.equal(pat.consent.version, PRIVACY_VERSION);
   assert.equal((await s('POST', '/api/delete-request', { cancel: true })).body.consent.deleteAsked, null);
 });
 
@@ -449,4 +449,67 @@ test('skip a workout and move a test day: with a reason; the coach sees it; skip
   assert.deepEqual(row.summary.skips, [{ date: day, reason: 'notime', note: 'work' }]);
   assert.equal(row.summary.moved, null); // done now
   assert.equal(row.summary.next, 'Rest');
+});
+
+// ---------- the sign-up link ----------
+const ANSWERS = { goal: 'Build muscle', dob: '1990-05-01', sex: 'female', heightCm: 165, weightKg: 62.5, years: '1to3', days: 4, where: 'gym', health: Array(8).fill('no') };
+const SIGNUP = { name: 'Lindi  Dube', phone: '+27 82 555 1234', package: 'support6', ...ANSWERS, agree: true, terms: true, healthOk: true };
+
+test('sign-up link: no account needed; WhatsApp number, package and the privacy boxes are required; the coach makes the profile from it', async () => {
+  const env = fresh(), c = await coach(env), pub = client(env, '9.9.9.1'), base = { ...SIGNUP, version: PRIVACY_VERSION };
+  // the coach's WhatsApp number is public (Message Breeze); the banking details never leave the coach's screens
+  assert.equal((await c('PUT', '/api/coach/settings', { phone: '12', bank: '' })).status, 400);
+  const st = await c('PUT', '/api/coach/settings', { phone: '071 234 5678', bank: 'Bank: Test Bank\nAccount: 123' });
+  assert.equal(st.status, 200); assert.equal(st.body.settings.phone, '27712345678');
+  assert.equal((await c('GET', '/api/coach/settings')).body.settings.bank, 'Bank: Test Bank\nAccount: 123');
+  const join = await pub('GET', '/api/join');
+  assert.equal(join.status, 200); assert.equal(join.body.coachPhone, '27712345678'); assert.equal(join.body.privacyVersion, PRIVACY_VERSION);
+  assert.ok(!JSON.stringify(join.body).includes('Test Bank'));
+  for (const [k, v, err] of [['phone', '', 'phone'], ['phone', '12345', 'phone'], ['package', 'gold', 'package'], ['package', '', 'package'], ['healthOk', false, 'consent'], ['terms', false, 'consent'], ['version', 1, 'consent'], ['name', 'L', 'name'], ['health', ['no'], 'health']]) {
+    const r = await pub('POST', '/api/signup', { ...base, [k]: v }); assert.equal(r.status, 400, k); assert.equal(r.body.error, err, k);
+  }
+  // a robot fills in the hidden box: nothing is kept
+  assert.equal((await pub('POST', '/api/signup', { ...base, website: 'x' })).status, 201);
+  assert.equal((await c('GET', '/api/coach/signups')).body.signups.length, 0);
+  const ok = await pub('POST', '/api/signup', base);
+  assert.equal(ok.status, 201); assert.equal(ok.body.coachPhone, '27712345678');
+  await pub('POST', '/api/signup', { ...base, package: 'months3' }); // the same number again replaces the first
+  let list = (await c('GET', '/api/coach/signups')).body.signups;
+  assert.equal(list.length, 1); assert.equal(list[0].name, 'Lindi Dube'); assert.equal(list[0].phone, '27825551234');
+  assert.equal(list[0].intake.package, 'months3'); assert.equal(list[0].intake.health.length, 8);
+  // 3 sign-ups from one place in 15 minutes, then wait
+  assert.equal((await pub('POST', '/api/signup', { ...base, name: 'Sam Two', phone: '082 555 0001' })).status, 201);
+  assert.equal((await pub('POST', '/api/signup', { ...base, phone: '082 555 0002' })).status, 429);
+  // clients can't see sign-ups, but they get the coach's number
+  const made = await newClient(env, c, 'Other Client'), o = await loginAndSet(env, made.client.username, made.tempPassword, 'Othr12', '5.5.5.5');
+  assert.equal((await o('GET', '/api/coach/signups')).status, 403);
+  assert.equal((await o('GET', '/api/me')).body.coachPhone, '27712345678');
+  // create the profile: the answers, body details and privacy agreement move across
+  list = (await c('GET', '/api/coach/signups')).body.signups; const id = list.find((x) => x.name === 'Lindi Dube').id;
+  const cr = await c('POST', `/api/coach/signups/${id}/create`, {});
+  assert.equal(cr.status, 201); assert.equal(cr.body.client.username, 'lindi'); assert.ok(goodPassword(cr.body.tempPassword));
+  assert.equal(cr.body.intake.via, 'signup'); assert.equal(cr.body.intake.phone, '27825551234');
+  assert.equal((await c('POST', `/api/coach/signups/${id}/create`, {})).status, 404);
+  const l = await loginAndSet(env, 'lindi', cr.body.tempPassword, 'Lind12', '5.5.5.6');
+  const me = (await l('GET', '/api/me')).body;
+  assert.equal(me.consent.version, PRIVACY_VERSION); assert.equal(me.intake.package, 'months3');
+  assert.equal(me.body.profile.heightCm, 165); assert.equal(me.body.weights.length, 1);
+  const again = await l('POST', '/api/intake', { ...ANSWERS, phone: '082 555 1234', package: 'months3' }); // changing their answers keeps where they came from
+  assert.equal(again.status, 200); assert.equal(again.body.intake.via, 'signup');
+  assert.equal((await l('POST', '/api/intake', { ...ANSWERS, phone: 'abc' })).body.error, 'phone');
+  // remove a sign-up
+  const other = (await c('GET', '/api/coach/signups')).body.signups;
+  assert.equal(other.length, 1);
+  assert.equal((await c('DELETE', `/api/coach/signups/${other[0].id}`)).status, 200);
+  assert.equal((await c('GET', '/api/coach/signups')).body.signups.length, 0);
+});
+
+test('sign-ups: old ones are deleted, and they are never in a backup', async () => {
+  const env = fresh(), c = await coach(env), pub = client(env, '9.9.9.2');
+  assert.equal((await pub('POST', '/api/signup', { ...SIGNUP, version: PRIVACY_VERSION })).status, 201);
+  const copy = (await c('GET', '/api/coach/backup')).body;
+  assert.equal(copy.tables.signups, undefined);
+  await env.DB.prepare("UPDATE signups SET at = '2020-01-01T00:00:00.000Z'").run();
+  await cleanSignups(env);
+  assert.equal((await c('GET', '/api/coach/signups')).body.signups.length, 0);
 });

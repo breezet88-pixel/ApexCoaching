@@ -5,9 +5,10 @@
 // Each client can only read and write their own plan and workouts; only the coach sees everyone.
 
 import { workout, planWorkouts } from '../public/plan.js';
+import { PACKAGES, normPhone } from '../public/packages.js';
 
 // the privacy notice version: raise it when the notice changes, and clients are asked again
-export const PRIVACY_VERSION = 2; // 2: the terms of use were added
+export const PRIVACY_VERSION = 3; // 2: the terms of use were added; 3: signing up, WhatsApp number and package
 const enc = new TextEncoder();
 const ITER = 100000; // PBKDF2 rounds (the most Workers allow)
 const SESSION_DAYS = 60;
@@ -70,6 +71,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS skinfolds (user_id INTEGER NOT NULL, date TEXT NOT NULL, sites TEXT NOT NULL, PRIMARY KEY (user_id, date))`,
   `CREATE TABLE IF NOT EXISTS recovery (user_id INTEGER PRIMARY KEY, salt TEXT NOT NULL, hash TEXT NOT NULL, at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS reset_requests (user_id INTEGER PRIMARY KEY, at TEXT NOT NULL)`,
+  // sign-ups from the public sign-up link, until the coach makes their profile (or removes them; gone after SIGNUP_DAYS)
+  `CREATE TABLE IF NOT EXISTS signups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, phone TEXT NOT NULL, data TEXT NOT NULL, consent INTEGER NOT NULL, at TEXT NOT NULL)`,
 ];
 const ready = new WeakMap(); // once per database, per Worker instance
 function setup(env) {
@@ -258,7 +261,9 @@ const INTAKE = {
   goal: { req: true, max: 60 }, goalMore: { max: 300 }, dob: { req: true, date: true }, sex: { req: true, one: ['male', 'female'] }, heightCm: { req: true, num: [100, 250] }, weightKg: { req: true, num: [20, 400] },
   years: { req: true, one: ['new', 'under1', '1to3', 'over3'] }, days: { req: true, num: [1, 7] }, mins: { num: [15, 180] }, where: { req: true, one: ['gym', 'home', 'both'] },
   kit: { max: 400 }, injuries: { max: 600 }, medical: { max: 600 }, likes: { max: 400 }, start: { date: true },
+  phone: { phone: true }, package: { one: Object.keys(PACKAGES) },
 };
+const intakeMsg = (k) => ({ ...{ goal: 'Choose your goal.', dob: 'Check your date of birth.', sex: 'Choose male or female.', heightCm: 'Height in cm: 100 to 250.', weightKg: 'Weight in kg: 20 to 400.', years: 'Choose how long you have been training.', days: 'Days a week: 1 to 7.', mins: 'Minutes a session: 15 to 180.', where: 'Choose gym, home or both.', health: 'Answer every health question, yes or no.' }, phone: 'Check your WhatsApp number, for example 082 123 4567.', package: 'Choose a package.' })[k] || 'Keep the answers shorter.';
 const HEALTH_QS = 8; // the health screening: yes/no each, all required (the questions are in public/app.js)
 function checkIntake(b) {
   const out = {};
@@ -267,6 +272,7 @@ function checkIntake(b) {
     if (!v) { if (r.req) return [k, null]; continue; }
     if (r.num) { const n = Number(v); if (!(n >= r.num[0] && n <= r.num[1])) return [k, null]; out[k] = Math.round(n * 10) / 10; continue; }
     if (r.date) { if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return [k, null]; out[k] = v; continue; }
+    if (r.phone) { const d = normPhone(v); if (!d) return [k, null]; out[k] = d; continue; }
     if (r.one && !r.one.includes(v)) return [k, null];
     if (r.max && v.length > r.max) return [k, null];
     out[k] = v;
@@ -284,6 +290,13 @@ async function consentOf(env, userId) {
   const c = await env.DB.prepare('SELECT version, at, delete_asked FROM consents WHERE user_id = ?').bind(userId).first();
   return c ? { version: c.version, at: c.version ? c.at : null, deleteAsked: c.delete_asked || null } : null;
 }
+// the coach's settings (meta 'settings'): his WhatsApp number (shown to clients for Message Breeze) and his banking
+// details (only for the coach's WhatsApp messages). They live only here, never in the code.
+async function settingsOf(env) { const r = await env.DB.prepare("SELECT v FROM meta WHERE k = 'settings'").first(); return r ? JSON.parse(r.v) : {}; }
+// sign-ups wait for the coach; one not taken on is deleted after SIGNUP_DAYS (the privacy notice says within 60 days;
+// the weekly clean-up can be a week late)
+const SIGNUP_DAYS = 53, SIGNUP_MAX = 100;
+export async function cleanSignups(env) { await setup(env); await env.DB.prepare('DELETE FROM signups WHERE at < ?').bind(new Date(now() - SIGNUP_DAYS * 864e5).toISOString()).run(); }
 // South African dates (UTC+2, no daylight saving)
 const saDay = (ms = now()) => new Date(ms + 2 * 3600e3).toISOString().slice(0, 10);
 const dayAdd = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
@@ -330,6 +343,19 @@ async function summaryOf(env, userId) {
 async function planOf(env, userId) {
   const p = await env.DB.prepare('SELECT plan, updated_at FROM plans WHERE user_id = ?').bind(userId).first();
   return p ? { ...JSON.parse(p.plan), updatedAt: p.updated_at } : null;
+}
+async function makeClient(env, rawName, rawUser) {
+  const name = String(rawName || '').trim().replace(/\s+/g, ' ');
+  if (name.length < 2 || name.length > 80) return [fail(400, 'name', { message: 'Type the client\'s name (2 to 80 characters).' })];
+  let username = String(rawUser || '').trim().toLowerCase();
+  if (username) {
+    if (!USERNAME.test(username)) return [fail(400, 'username', { message: 'Usernames use 3 to 30 small letters, numbers, dots, dashes or underscores.' })];
+    if (await env.DB.prepare('SELECT 1 FROM users WHERE username = ?').bind(username).first()) return [fail(409, 'taken', { message: 'That username is taken. Try another.' })];
+  } else username = await usernameFor(env, name);
+  const temp = tempPassword(), { salt, hash } = await hashPassword(temp);
+  const r = await env.DB.prepare("INSERT INTO users (username, name, role, pass_hash, salt, must_change, created_at) VALUES (?, ?, 'client', ?, ?, 1, ?)")
+    .bind(username, name, hash, salt, isoNow()).run();
+  return [null, { client: { id: r.meta.last_row_id, username, name }, tempPassword: temp }];
 }
 async function usernameFor(env, name) {
   const base = (name.trim().split(/\s+/)[0] || 'client').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '').slice(0, 20).padEnd(3, '0');
@@ -408,13 +434,37 @@ async function api(req, env, url) {
     return json({ ok: true }, 200, { 'set-cookie': sessionCookie('x'.repeat(20), 0) });
   }
 
+  // ---------- the public sign-up link (#join): no account yet. The coach makes the profile from it. ----------
+  if (path === '/api/join' && method === 'GET') return json({ privacyVersion: PRIVACY_VERSION, coachPhone: (await settingsOf(env)).phone || null });
+  if (path === '/api/signup' && method === 'POST') {
+    const b = await body(req), ip = req.headers.get('cf-connecting-ip') || 'local', keys = [`su:${ip}`, 'su:all'];
+    if (await limited(env, keys, [3, 30])) return fail(429, 'too_many', { message: 'Too many sign-ups right now. Wait 15 minutes and try again, or WhatsApp Coach Breeze.' });
+    const coachPhone = (await settingsOf(env)).phone || null;
+    if (b?.website) return json({ ok: true, coachPhone }, 201); // the hidden box that only robots fill in: nothing is kept
+    const name = String(b?.name || '').trim().replace(/\s+/g, ' ');
+    if (name.length < 2 || name.length > 80) return fail(400, 'name', { message: 'Type your full name.' });
+    const [bad, out] = checkIntake(b);
+    if (bad) return fail(400, bad, { message: intakeMsg(bad) });
+    for (const k of ['package', 'phone']) if (!out[k]) return fail(400, k, { message: intakeMsg(k) });
+    if (b?.version !== PRIVACY_VERSION || b?.agree !== true || b?.terms !== true || b?.healthOk !== true) return fail(400, 'consent', { message: 'Tick all three boxes to carry on.' });
+    await cleanSignups(env);
+    const same = await env.DB.prepare('SELECT id FROM signups WHERE phone = ?').bind(out.phone).first(); // signing up again replaces the first one
+    if (same) await env.DB.prepare('UPDATE signups SET name = ?, data = ?, consent = ?, at = ? WHERE id = ?').bind(name, JSON.stringify(out), PRIVACY_VERSION, isoNow(), same.id).run();
+    else {
+      if ((await env.DB.prepare('SELECT COUNT(*) AS n FROM signups').first()).n >= SIGNUP_MAX) return fail(503, 'full', { message: 'Sign-ups are full right now. Please WhatsApp Coach Breeze.' });
+      await env.DB.prepare('INSERT INTO signups (name, phone, data, consent, at) VALUES (?, ?, ?, ?, ?)').bind(name, out.phone, JSON.stringify(out), PRIVACY_VERSION, isoNow()).run();
+    }
+    await addFail(env, keys); // counts sign-ups for the limit above
+    return json({ ok: true, coachPhone }, 201);
+  }
+
   const me = await whoIs(req, env);
   if (!me) return fail(401, 'signed_out');
 
   if (path === '/api/me' && method === 'GET') {
     const renew = cookieOf(req) ? { 'set-cookie': sessionCookie(cookieOf(req), SESSION_DAYS * 86400) } : {}; // the phone keeps the cookie as long as the server does
     if (me.must_change) return json({ user: publicUser(me) }, 200, renew);
-    return json({ user: publicUser(me), consent: await consentOf(env, me.id), privacyVersion: PRIVACY_VERSION, intake: await intakeOf(env, me.id), plan: await planOf(env, me.id), workouts: await workoutsOf(env, me.id), body: await bodyOf(env, me.id) }, 200, renew);
+    return json({ user: publicUser(me), consent: await consentOf(env, me.id), privacyVersion: PRIVACY_VERSION, coachPhone: (await settingsOf(env)).phone || null, intake: await intakeOf(env, me.id), plan: await planOf(env, me.id), workouts: await workoutsOf(env, me.id), body: await bodyOf(env, me.id) }, 200, renew);
   }
 
   if (path === '/api/password' && method === 'POST') {
@@ -478,7 +528,8 @@ async function api(req, env, url) {
   // ---------- privacy: consent, a copy of everything, asking for deletion ----------
   if (path === '/api/intake' && method === 'POST') {
     const [bad, out] = checkIntake(await body(req));
-    if (bad) return fail(400, bad, { message: { goal: 'Choose your goal.', dob: 'Check your date of birth.', sex: 'Choose male or female.', heightCm: 'Height in cm: 100 to 250.', weightKg: 'Weight in kg: 20 to 400.', years: 'Choose how long you have been training.', days: 'Days a week: 1 to 7.', mins: 'Minutes a session: 15 to 180.', where: 'Choose gym, home or both.', health: 'Answer every health question, yes or no.' }[bad] || 'Keep the answers shorter.' });
+    if (bad) return fail(400, bad, { message: intakeMsg(bad) });
+    const prev = await intakeOf(env, me.id); if (prev?.via) out.via = prev.via;
     await env.DB.prepare('INSERT INTO intakes (user_id, data, at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, at = excluded.at').bind(me.id, JSON.stringify(out), isoNow()).run();
     // the answers fill in the profile (what is not set yet) and today's weigh-in
     const p = await env.DB.prepare('SELECT data FROM profiles WHERE user_id = ?').bind(me.id).first(), cur = p ? JSON.parse(p.data) : {};
@@ -582,18 +633,41 @@ async function api(req, env, url) {
   }
 
   if (path === '/api/coach/clients' && method === 'POST') {
-    const b = await body(req);
-    const name = String(b?.name || '').trim().replace(/\s+/g, ' ');
-    if (name.length < 2 || name.length > 80) return fail(400, 'name', { message: 'Type the client\'s name (2 to 80 characters).' });
-    let username = String(b?.username || '').trim().toLowerCase();
-    if (username) {
-      if (!USERNAME.test(username)) return fail(400, 'username', { message: 'Usernames use 3 to 30 small letters, numbers, dots, dashes or underscores.' });
-      if (await env.DB.prepare('SELECT 1 FROM users WHERE username = ?').bind(username).first()) return fail(409, 'taken', { message: 'That username is taken. Try another.' });
-    } else username = await usernameFor(env, name);
-    const temp = tempPassword(), { salt, hash } = await hashPassword(temp);
-    const r = await env.DB.prepare("INSERT INTO users (username, name, role, pass_hash, salt, must_change, created_at) VALUES (?, ?, 'client', ?, ?, 1, ?)")
-      .bind(username, name, hash, salt, isoNow()).run();
-    return json({ client: { id: r.meta.last_row_id, username, name }, tempPassword: temp }, 201);
+    const b = await body(req), [err, made] = await makeClient(env, b?.name, b?.username);
+    return err || json(made, 201);
+  }
+  // settings: the coach's WhatsApp number and banking details
+  if (path === '/api/coach/settings' && method === 'GET') { const st = await settingsOf(env); return json({ settings: { phone: st.phone || null, bank: st.bank || '' } }); }
+  if (path === '/api/coach/settings' && method === 'PUT') {
+    const b = await body(req), phone = String(b?.phone ?? '').trim(), bank = String(b?.bank ?? '').replace(/\r/g, '').trim(), d = phone ? normPhone(phone) : null;
+    if (phone && !d) return fail(400, 'phone', { message: 'Check the WhatsApp number, for example 082 123 4567.' });
+    if (bank.length > 400) return fail(400, 'bank', { message: 'Keep the banking details under 400 characters.' });
+    const st = { phone: d, bank };
+    await env.DB.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind('settings', JSON.stringify(st)).run();
+    return json({ settings: st });
+  }
+  // sign-ups: list, remove, or make the profile (the answers, body details and privacy agreement move across)
+  if (path === '/api/coach/signups' && method === 'GET') {
+    await cleanSignups(env);
+    const { results } = await env.DB.prepare('SELECT id, name, phone, data, consent, at FROM signups ORDER BY at DESC').all();
+    return json({ signups: results.map((r) => ({ id: r.id, name: r.name, phone: r.phone, at: r.at, intake: { ...JSON.parse(r.data), at: r.at } })) });
+  }
+  const su = path.match(/^\/api\/coach\/signups\/(\d+)(\/create)?$/);
+  if (su && method === 'DELETE' && !su[2]) { await env.DB.prepare('DELETE FROM signups WHERE id = ?').bind(+su[1]).run(); return json({ ok: true }); }
+  if (su && method === 'POST' && su[2]) {
+    const row = await env.DB.prepare('SELECT * FROM signups WHERE id = ?').bind(+su[1]).first();
+    if (!row) return fail(404, 'not_found', { message: 'That sign-up is gone. Refresh the page.' });
+    const [err, made] = await makeClient(env, row.name, (await body(req))?.username);
+    if (err) return err;
+    const id = made.client.id, a = JSON.parse(row.data);
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO intakes (user_id, data, at) VALUES (?, ?, ?)').bind(id, JSON.stringify({ ...a, via: 'signup' }), row.at),
+      env.DB.prepare('INSERT INTO profiles (user_id, data, updated_at) VALUES (?, ?, ?)').bind(id, JSON.stringify({ heightCm: a.heightCm, dob: a.dob, sex: a.sex }), isoNow()),
+      env.DB.prepare('INSERT INTO weights (user_id, date, kg) VALUES (?, ?, ?)').bind(id, saDay(Date.parse(row.at)), a.weightKg),
+      env.DB.prepare('INSERT INTO consents (user_id, version, at) VALUES (?, ?, ?)').bind(id, row.consent, row.at),
+      env.DB.prepare('DELETE FROM signups WHERE id = ?').bind(row.id),
+    ]);
+    return json({ ...made, intake: await intakeOf(env, id) }, 201);
   }
 
   const cm = path.match(/^\/api\/coach\/clients\/(\d+)\/measures\/(\d{4}-\d{2}-\d{2})$/);
@@ -688,7 +762,7 @@ async function api(req, env, url) {
 // Every Monday night (the cron in wrangler.toml) a copy of every table goes into a second, private D1 database
 // (BACKUP); the last 52 (a year) are kept. The coach can also download a copy. Log-in sessions, failed log-ins and the
 // key for Claude are left out; a downloaded copy also leaves out password hashes.
-const BACKUP_SKIP = new Set(['sessions', 'attempts', 'api_keys', 'reset_requests']);
+const BACKUP_SKIP = new Set(['sessions', 'attempts', 'api_keys', 'reset_requests', 'signups']); // sign-ups are short-lived: not kept in backups
 export const BACKUP_KEEP = 52; const BACKUP_PART = 500000;
 async function dumpAll(env, forDownload) {
   await setup(env);
@@ -721,5 +795,5 @@ export default {
     if (!url.pathname.startsWith('/api/')) return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Not found', { status: 404 });
     try { return await api(req, env, url); } catch (e) { console.error(e); return fail(500, 'server', { message: 'Something went wrong on the server. Please try again.' }); }
   },
-  async scheduled(event, env, ctx) { ctx.waitUntil(backupNow(env).catch((e) => console.error('backup failed', e))); },
+  async scheduled(event, env, ctx) { ctx.waitUntil(backupNow(env).catch((e) => console.error('backup failed', e))); ctx.waitUntil(cleanSignups(env).catch((e) => console.error('sign-up clean-up failed', e))); },
 };

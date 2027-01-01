@@ -417,3 +417,25 @@ input,select,textarea{font-size:16px}
 .skipbox{margin-top:14px}.skipbox summary{cursor:pointer;font-weight:700}.skipbox .acts{display:flex;flex-wrap:wrap;gap:8px}
 .ok.skip{color:var(--mut)}
 .edskip{display:grid;gap:6px;margin:8px 0}.edskip .chk{display:flex;gap:8px;align-items:center}
+/* the sign-up page (#join) */
+.panel p.join{margin:14px 0 0;color:var(--ink);font-weight:600}.panel p.join a{color:var(--redink)}
+#joinBox h3.jh{margin:20px 0 8px;font-size:17px}
+.pkgs{display:grid;gap:10px}
+.pkg{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--bg);cursor:pointer}
+.pkg input{width:22px;height:22px;flex:none;margin-top:2px;accent-color:var(--red)}
+.pkg:has(input:checked){border-color:var(--red);box-shadow:0 0 0 2px var(--soft)}
+.pkg b{display:block}.pkg .price{display:inline-block;margin:4px 0 2px;font-weight:800;color:var(--redink)}
+.pkg ul{margin:4px 0 0 18px;padding:0;color:var(--mut);font-size:14px}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+ol.next{margin:6px 0 0 20px;padding:0;line-height:1.5}
+.btn.wa{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.acts.breeze{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px}
+/* the coach: sign-ups, settings, WhatsApp messages */
+.signups{margin-bottom:14px;border-left:4px solid var(--red)}
+.signups details.su{border-top:1px solid var(--line);padding:10px 0}.signups details.su>summary{cursor:pointer;font-size:15px}
+.signups .xadd{align-items:flex-end}
+.wam .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+#setCard .acts{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}#setCard .acts .btn{text-decoration:none;display:inline-flex;align-items:center}
+.linkrow code{word-break:break-all}
+pre.pkgtxt{white-space:pre-wrap;font:inherit;font-size:14px;margin:6px 0}
+.dsum a{color:var(--redink);font-weight:700}

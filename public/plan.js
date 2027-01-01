@@ -7,7 +7,8 @@
 //   cycleTips: ['…one per cycle'], flags: { knee: '…' }, range: ['…one per cycle'], rangeMatch: 'lunge|split squat',
 //   notes: { big: '…', P: '…' },
 //   tests: { squat: 'Hack squat, to parallel', chest: 'Flat dumbbell press', chestNote: '…', deadlift: '…', pullup: '…', from: 0 },
-//          // a test day replaces the first workout of each block (from block `from`, counting from 0)
+//          // a test day is added before the first workout of each block (from block `from`, counting from 0),
+//          // so day 1 and everything after it move along one day in that block
 //   demos: { 'Plan move name': ['Library move (public/demos/library.json)', 'optional note'] },   // moves named like the library need no entry
 //   days: [{ k, name, tiny, focus, c, t, where, flag, kind: 'lift'|'cardio'|'free'|'rest',
 //            versions: [[['Move', 'C'|'A'|'P'|'3 × 12']]],   // lift: swap every block; cardio: swap every cycle
@@ -34,7 +35,7 @@ export function fieldsFor(target) {
 // ---------- the test day: estimated 1-rep maxes, max pull-ups and VO2max ----------
 export const VO2_TARGET = 'Your VO2max test';
 export const TEST_LIFTS = [['squat', 'Squat'], ['chest', 'Chest press'], ['deadlift', 'Deadlift']];
-export const isTestDay = (plan, block, inBlock, day) => !!plan.tests && inBlock === 0 && day === 0 && block >= (plan.tests.from || 0);
+export const hasTest = (plan, block) => !!plan.tests && block >= (plan.tests.from || 0);
 function testDay(plan) {
   const t = plan.tests, first = plan.days[0] || {};
   const type = { k: 'test', name: 'Test day', tiny: 'Test', kind: 'test', c: '#2b2b2b', t: '#fff', where: t.where ?? first.where ?? '',
@@ -64,13 +65,18 @@ export const e1rm = (kg, reps) => kg * (1 + Math.min(reps, 15) / 30); // estimat
 
 export const cycleLength = (plan) => plan.days.length;
 export const cyclesPerBlock = (plan) => Math.max(1, plan.cycles || 6);
-export const blockLength = (plan) => cycleLength(plan) * cyclesPerBlock(plan);
+export const blockLength = (plan, block = 0) => cycleLength(plan) * cyclesPerBlock(plan) + (hasTest(plan, block) ? 1 : 0);
+// the number of the first workout of a block
+export function blockStart(plan, block) { let n = 0; for (let b = 0; b < block; b++) n += blockLength(plan, b); return n; }
 export const phaseOf = (plan, block) => plan.phases[block % plan.phases.length];
 
 export function workout(plan, n) {
   const len = cycleLength(plan), cycles = cyclesPerBlock(plan);
-  const cycle = Math.floor(n / len), day = n % len, block = Math.floor(cycle / cycles), inBlock = cycle % cycles;
-  const P = phaseOf(plan, block), test = isTestDay(plan, block, inBlock, day) ? testDay(plan) : null, type = test ? test.type : plan.days[day];
+  let block = 0, k = n; while (k >= blockLength(plan, block)) k -= blockLength(plan, block++);
+  const test = hasTest(plan, block) && k === 0 ? testDay(plan) : null;
+  if (hasTest(plan, block) && !test) k -= 1;
+  const inBlock = test ? 0 : Math.floor(k / len), day = test ? -1 : k % len, cycle = block * cycles + inBlock; // day -1: the test day
+  const P = phaseOf(plan, block), type = test ? test.type : plan.days[day];
   const deload = cycles > 1 && inBlock === cycles - 1 && type.kind !== 'rest';
   const target = (k) => {
     if (k !== 'C' && k !== 'A' && k !== 'P') return k;

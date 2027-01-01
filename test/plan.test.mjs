@@ -48,7 +48,7 @@ test('lunge depth by cycle, warm-ups and cool-downs, rest info', () => {
   assert.equal(workout(plan, 3).info[0][0], 'Sleep');
 });
 
-test('a test day replaces the first workout of each block, from block `from`', async () => {
+test('a test day is added before day 1 of each block, from block `from`', async () => {
   const { vo2max, e1rm } = await import('../public/plan.js');
   const p = { ...plan, tests: { squat: 'Back squat', chest: 'Bench press', deadlift: 'Deadlift', pullup: 'strict' } };
   const w = workout(p, 0);
@@ -58,10 +58,18 @@ test('a test day replaces the first workout of each block, from block `from`', a
   assert.deepEqual(fieldsFor(w.list[3].target), { kind: 'reps', count: 1, noKg: true });
   assert.equal(fieldsFor(w.list[4].target).kind, 'vo2');
   assert.ok(w.warm && w.cool, 'warm-up and cool-down from the first day');
-  assert.equal(workout(p, 1).type.name, 'Lower');
-  assert.equal(workout(p, blockLength(p)).type.kind, 'test'); // next block
-  assert.equal(workout(p, 4).type.name, 'Upper'); // a later cycle in the block: normal
-  assert.equal(workout({ ...p, tests: { ...p.tests, from: 1 } }, 0).type.name, 'Upper');
+  assert.deepEqual([1, 2, 3, 4, 5].map((n) => workout(p, n).type.name), ['Upper', 'Lower', 'Cardio', 'Rest', 'Upper']); // day 1 moves along one
+  assert.equal(blockLength(p), 13);
+  assert.equal(workout(p, 11).deload, true); // the last cycle of block 1 is still the deload
+  assert.equal(workout(p, 12).type.name, 'Rest');
+  assert.equal(workout(p, 13).type.kind, 'test'); // block 2 starts with a test
+  assert.equal(workout(p, 14).type.name, 'Upper');
+  assert.equal(workout(p, 14).block, 1);
+  assert.equal(workout(p, 14).phase.name, 'Strength');
+  const later = { ...p, tests: { ...p.tests, from: 1 } };
+  assert.equal(workout(later, 0).type.name, 'Upper');
+  assert.equal(workout(later, 12).type.kind, 'test'); // block 1 has no test, so block 2 starts at 12
+  assert.equal(workout(later, 13).type.name, 'Upper');
   // VO2max: watch as typed; Cooper 12-minute run; 2 km row needs time, weight and sex
   assert.equal(vo2max({ method: 'watch', value: '48' }), 48);
   assert.equal(Math.round(vo2max({ method: 'run', metres: 2600 }) * 10) / 10, 46.8);

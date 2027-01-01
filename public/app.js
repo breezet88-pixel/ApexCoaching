@@ -1,6 +1,6 @@
 // Apex Coaching app: log in, follow your plan in order, log every set, see your progress.
 // The coach also gets a Clients tab: create accounts, reset passwords, look at each client's log.
-import { workout as planWorkout, fieldsFor, blockLength, cyclesPerBlock, phaseOf, DEFAULT_NOTES, vo2max, e1rm, TEST_LIFTS } from './plan.js';
+import { workout as planWorkout, fieldsFor, blockLength, blockStart, cyclesPerBlock, phaseOf, DEFAULT_NOTES, vo2max, e1rm, TEST_LIFTS } from './plan.js';
 
 // ---------- small helpers ----------
 const $ = (id) => document.getElementById(id);
@@ -182,7 +182,7 @@ function renderHeader() {
   }
   const cur = T.cur, w = workout(cur), rec = S.w[cur];
   $('title').textContent = S.plan.title ? `${owner} plan` : `${owner} training plan`;
-  $('sub').textContent = `${S.plan.title ? `${S.plan.title}. ` : ''}Workout ${cur + 1} is up next · cycle ${w.cycle + 1}, day ${w.day + 1} of ${w.len} · ${w.phase.name} block ${w.block + 1}, cycle ${w.inBlock + 1} of ${w.cycles}${w.deload ? ' (deload)' : ''}.`;
+  $('sub').textContent = `${S.plan.title ? `${S.plan.title}. ` : ''}Workout ${cur + 1} is up next · cycle ${w.cycle + 1}, ${w.day < 0 ? 'test day' : `day ${w.day + 1} of ${w.len}`} · ${w.phase.name} block ${w.block + 1}, cycle ${w.inBlock + 1} of ${w.cycles}${w.deload ? ' (deload)' : ''}.`;
   const wk = finished().filter((x) => x.date >= mondayOf(today())).length;
   $('nums').innerHTML = `<div><b>${finished().length}</b>workouts done</div><div><b>${wk}</b>this week</div><div><b>${w.cycle + 1}</b>cycle</div>`;
   const items = w.list.map((e, i) => `<li class="${rec?.items?.[i]?.done ? 'did' : ''}"><span>${esc(e.name)}</span><span>${esc(e.target)}</span></li>`).join('');
@@ -232,9 +232,9 @@ function renderMonth() {
 }
 function renderYear() {
   const cur = T.cur, B = blockLength(S.plan), start = S.plan.start || today(), len = S.plan.days.length;
-  $('yearNote').textContent = `Each block is ${cyclesPerBlock(S.plan)} cycles of ${len} days (about ${Math.round(B / 7)} weeks)${cyclesPerBlock(S.plan) > 1 ? ', ending with a lighter deload cycle' : ''}. Dates ahead move along if you miss days.`;
-  const blocks = [...Array(12)].map((_, b) => ({ b, from: T.dateOf[b * B], to: T.dateOf[b * B + B - 1], P: phaseOf(S.plan, b) })).filter((x) => x.from && x.from <= addDays(start, 364));
-  $('blocks').innerHTML = blocks.map(({ b, from, to, P }) => `<div class="${Math.floor(cur / B) === b ? 'on' : ''}"><h3>Block ${b + 1}: ${esc(P.name)}</h3>
+  $('yearNote').textContent = `Each block is ${cyclesPerBlock(S.plan)} cycles of ${len} days (about ${Math.round(B / 7)} weeks)${cyclesPerBlock(S.plan) > 1 ? ', ending with a lighter deload cycle' : ''}${S.plan.tests ? ', with a test day at the start' : ''}. Dates ahead move along if you miss days.`;
+  const blocks = [...Array(12)].map((_, b) => { const a = blockStart(S.plan, b), z = a + blockLength(S.plan, b) - 1; return { b, from: T.dateOf[a], to: T.dateOf[z], P: phaseOf(S.plan, b), on: cur >= a && cur <= z }; }).filter((x) => x.from && x.from <= addDays(start, 364));
+  $('blocks').innerHTML = blocks.map(({ b, from, to, P, on }) => `<div class="${on ? 'on' : ''}"><h3>Block ${b + 1}: ${esc(P.name)}</h3>
     <p class="when">${esc(fmt(from, { day: 'numeric', month: 'short' }))} to ${esc(fmt(to || from, { day: 'numeric', month: 'short' }))}</p><p>${P.C ? `Big lifts ${esc(P.C)}. ` : ''}${esc(P.text || '')}</p></div>`).join('');
   $('split').style.setProperty('--cols', Math.min(len, 8));
   $('split').innerHTML = S.plan.days.map((t, i) => `<div style="background:${esc(t.c)};color:${esc(t.t)}"><b>Day ${i + 1}</b>${esc(t.name)}${where(t) ? `<br><small>${esc(where(t))}</small>` : ''}</div>`).join('');
@@ -376,7 +376,7 @@ function renderDetail() {
   const training = w.type.kind !== 'rest';
   const flag = w.type.flag && S.plan.flags?.[w.type.flag];
   box.innerHTML = `<p class="meta">Workout ${n + 1} · ${esc(status === 'done' ? long(r.date) : date === t ? 'planned for today' : date < t ? 'waiting' : `planned for ${long(date)}`)}</p>
-    <span class="chip" style="background:${esc(w.type.c)};color:${esc(w.type.t)}">Day ${w.day + 1} of ${w.len}</span>
+    <span class="chip" style="background:${esc(w.type.c)};color:${esc(w.type.t)}">${w.day < 0 ? `Test day · block ${w.block + 1}` : `Day ${w.day + 1} of ${w.len}`}</span>
     <h2>${esc(w.type.name)}${w.extra ? `: ${esc(w.extra.title)}` : ''}</h2>
     <p class="meta">${where(w.type) ? `<b>${esc(where(w.type))}</b> · ` : ''}${esc(w.type.focus || '')} ${esc(w.phase.name)} block ${w.block + 1}, cycle ${w.inBlock + 1} of ${w.cycles}.</p>
     ${flag ? `<p class="flag">⚠️ ${esc(flag)}</p>` : ''}
@@ -624,8 +624,8 @@ function renderTests() {
   const box = $('testBox'); $('testTitle').textContent = `${who()} tests`;
   if (!S.plan?.tests) { box.innerHTML = `<div class="empty"><p>No test days in this plan yet.</p></div>`; return; }
   const ts = testData();
-  let next = ''; if (T) { for (let n = T.cur; n < T.cur + blockLength(S.plan) + 1; n++) if (workout(n).type.kind === 'test') { next = `The next test is workout ${n + 1}${T.dateOf[n] ? `, planned for ${long(T.dateOf[n])}` : ''}.`; break; } }
-  if (!ts.length) { box.innerHTML = `<div class="empty"><h3>No tests yet</h3><p>The test replaces the first workout of each block: an estimated 1-rep max on squat, chest press and deadlift, max pull-ups and your VO2max test. ${esc(next)}</p></div>`; return; }
+  let next = ''; if (T) { for (let n = T.cur; n < T.cur + blockLength(S.plan, 99) + 1; n++) if (workout(n).type.kind === 'test') { next = `The next test is workout ${n + 1}${T.dateOf[n] ? `, planned for ${long(T.dateOf[n])}` : ''}.`; break; } }
+  if (!ts.length) { box.innerHTML = `<div class="empty"><h3>No tests yet</h3><p>A test day starts each block, before day 1: an estimated 1-rep max on squat, chest press and deadlift, max pull-ups and your VO2max test. ${esc(next)}</p></div>`; return; }
   const series = (k, f) => ts.filter((t) => t[k] != null).map((t) => ({ date: t.date, v: f(t[k]), t }));
   const tile = (pts, label, fmtv) => { if (!pts.length) return `<div><b>–</b><span>${label}</span></div>`; const a = pts[0].v, z = pts.at(-1).v; return `<div><b>${esc(fmtv(z))}</b><span>${label}${pts.length > 1 ? ` · <span class="${z > a ? 'up' : ''}">${esc(signed(z - a, ''))} since ${esc(dm(pts[0].date))}</span>` : ''}</span></div>`; };
   const lifts = TEST_LIFTS.map(([k, label]) => ({ k, label, pts: series(k, (x) => x.e1) }));

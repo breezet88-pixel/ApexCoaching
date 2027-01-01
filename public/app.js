@@ -1310,6 +1310,77 @@ function showCred(c, pw, what) {
   $('copyCred').onclick = async () => { try { await navigator.clipboard.writeText(text); $('copyCred').textContent = 'Copied'; } catch { $('copyCred').textContent = 'Copy did not work: select the text instead'; } };
   $('cred').scrollIntoView({ block: 'nearest' });
 }
+
+// ---- Dashboard charts (coach only). Colours: on track green, need you red, paused grey, not started amber:
+// each shown with its name and number, never colour alone. Bars and rings grow in (skipped if the phone asks for less motion).
+const DASH_COL = { ok: 'var(--ok)', need: 'var(--redink)', paused: '#8a8a8a', wait: '#b7791f' };
+function weekStarts() { const t = today(), mon = addDays(t, -((parse(t).getDay() + 6) % 7)); return [...Array(8)].map((_, i) => addDays(mon, -7 * (7 - i))); }
+function donut(parts, total, label) {
+  const R = 52, C = 2 * Math.PI * R, live = parts.filter((p) => p.n > 0); let off = 0;
+  const arcs = live.map((p) => { const len = (p.n / total) * C, gap = live.length > 1 ? 2 : 0;
+    const a = `<circle class="arc" r="${R}" cx="70" cy="70" fill="none" stroke="${p.col}" stroke-width="18" style="--len:${Math.max(0, len - gap)};--C:${C}" stroke-dashoffset="${-off}" data-tip="${esc(`${p.label}: ${p.n} of ${total}`)}"/>`;
+    off += len; return a; }).join('');
+  return `<svg viewBox="0 0 140 140" class="donut" role="img" aria-label="${esc(parts.map((p) => `${p.label} ${p.n}`).join(', '))}">
+    <circle r="${R}" cx="70" cy="70" fill="none" stroke="var(--soft)" stroke-width="18"/><g transform="rotate(-90 70 70)">${arcs}</g>
+    <text x="70" y="70" text-anchor="middle" class="dn" data-count="${total}">${total}</text><text x="70" y="90" text-anchor="middle" class="dl">${esc(label)}</text></svg>`;
+}
+function dashCharts(people, g) {
+  const notStarted = people.filter((c) => !c.planAt), need = g.attention.filter((c) => !c.summary?.pause && c.planAt);
+  const parts = [
+    { label: 'On track', n: g.onTrack.length, col: DASH_COL.ok },
+    { label: 'Need you', n: need.length, col: DASH_COL.need },
+    { label: 'Paused', n: g.pausedNow.length, col: DASH_COL.paused },
+    { label: 'Not started', n: notStarted.length, col: DASH_COL.wait },
+  ];
+  const total = parts.reduce((a, p) => a + p.n, 0) || 1;
+  const ws = weekStarts(), wk = ws.map((_, i) => people.reduce((a, c) => a + (c.summary?.weeks?.[i] || 0), 0));
+  const top = Math.max(...wk, 1), best = wk.indexOf(Math.max(...wk));
+  const bars = wk.map((v, i) => `<div class="vb${i === 7 ? ' now' : ''}" data-tip="${esc(`${v} workout${v === 1 ? '' : 's'} · week of ${fmt(ws[i], { day: 'numeric', month: 'short' })}${i === 7 ? ' (so far)' : ''}`)}">
+      <span class="vv">${i === 7 || (i === best && v) ? v : ''}</span><i style="--h:${(v / top) * 100}%"></i><span class="vl">${i === 7 ? 'This wk' : esc(fmt(ws[i], { day: 'numeric', month: 'short' }))}</span></div>`).join('');
+  const withPlan = people.filter((c) => c.planAt && c.summary?.pct14 != null).sort((a, b) => b.summary.pct14 - a.summary.pct14);
+  const rows = withPlan.map((c) => { const v = c.summary.pct14, col = v >= 80 ? DASH_COL.ok : v >= 60 ? DASH_COL.wait : DASH_COL.need;
+    return `<div class="hb" data-tip="${esc(`${c.name}: ${c.summary.done14} of ${c.summary.days14} days`)}"><span class="hn">${esc(firstName(c.name))}</span><span class="ht"><i style="--w:${v}%;background:${col}"></i></span><b>${v}%</b></div>`; }).join('');
+  const thisWeek = wk[7], lastWeek = wk[6], diff = thisWeek - lastWeek;
+  return `<div class="dgrid">
+    <div class="chart dcard"><h3>Your clients</h3><p>Where everyone stands today. Each client is counted once${notStarted.some((c) => g.attention.includes(c)) ? ', so anyone not started shows there, not under Need you' : ''}.</p>
+      <div class="dwrap">${donut(parts, total, total === 1 ? 'client' : 'clients')}
+      <ul class="dleg">${parts.map((p) => `<li${p.n ? '' : ' class="zero"'}><i style="background:${p.col}"></i><span>${p.label}</span><b>${p.n}</b><small>${Math.round((p.n / total) * 100)}%</small></li>`).join('')}</ul></div></div>
+    <div class="chart dcard"><h3>Workouts done</h3><p>All clients, week by week. This week: <b>${thisWeek}</b>${lastWeek || thisWeek ? ` (${diff > 0 ? `<span class="up">▲ ${diff}</span>` : diff < 0 ? `<span class="down">▼ ${-diff}</span>` : 'same as'} ${diff ? 'on' : ''} last week)` : ''}.</p>
+      <div class="vbars" role="img" aria-label="${esc(wk.map((v, i) => `${fmt(ws[i], { day: 'numeric', month: 'short' })}: ${v}`).join(', '))}">${bars}</div></div>
+    ${rows ? `<div class="chart dcard wide"><h3>Consistency, last 14 days</h3><p>Days trained out of days on the plan (paused days left out). Green 80% and up, amber 60 to 79%, red under 60%.</p><div class="hbars">${rows}</div></div>` : ''}
+  </div>`;
+}
+function clientViz(s) {
+  const v = s.pct14, R = 22, C = 2 * Math.PI * R, col = v == null ? 'var(--line)' : v >= 80 ? DASH_COL.ok : v >= 60 ? DASH_COL.wait : DASH_COL.need;
+  const ws = weekStarts(), top = Math.max(...s.weeks, 1);
+  const strip = [...(s.strip || '')].map((k, i) => { const d = addDays(today(), i - 13);
+    return `<i class="sd ${k === 'd' ? 'on' : k === 'p' ? 'pz' : ''}" title="${esc(`${fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })}: ${k === 'd' ? 'workout done' : k === 'p' ? 'paused' : 'no workout'}`)}"></i>`; }).join('');
+  return `<div class="cviz">
+    <div class="ring" title="Last 14 days: ${v == null ? 'not started' : `${v}%`}"><svg viewBox="0 0 56 56"><circle r="${R}" cx="28" cy="28" fill="none" stroke="var(--soft)" stroke-width="6"/>
+      <circle class="arc" r="${R}" cx="28" cy="28" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round" transform="rotate(-90 28 28)" style="--len:${((v || 0) / 100) * C};--C:${C}"/>
+      <text x="28" y="32" text-anchor="middle">${v == null ? '–' : `${v}%`}</text></svg><small>14 days</small></div>
+    <div class="spark"><div class="sb">${s.weeks.map((n, i) => `<i style="--h:${(n / top) * 100}%" title="${esc(`Week of ${fmt(ws[i], { day: 'numeric', month: 'short' })}: ${n} workout${n === 1 ? '' : 's'}`)}"></i>`).join('')}</div><small>Workouts a week, last 8 weeks</small></div>
+    <div class="cstrip"><div>${strip}</div><small>Last 14 days: <i class="sd on"></i> done <i class="sd pz"></i> paused</small></div>
+  </div>`;
+}
+function animateDash() {
+  const box = $('v-clients'); box.classList.remove('go');
+  requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add('go')));
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  for (const el of box.querySelectorAll('.stats b, [data-count]')) {
+    const to = +(el.dataset.count ?? el.textContent); if (!Number.isFinite(to) || calm || to < 2) continue;
+    const t0 = performance.now(), run = (now) => { const k = Math.min(1, (now - t0) / 700); el.textContent = Math.round(to * (1 - (1 - k) ** 3)); if (k < 1) requestAnimationFrame(run); };
+    el.textContent = '0'; requestAnimationFrame(run);
+  }
+  // tap or hover a bar, slice or row to see its number
+  let tip = $('dash').querySelector(':scope > .tip');
+  if (!tip) { tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; $('dash').appendChild(tip); }
+  const show = (e) => { const el = e.target.closest('#dash [data-tip]'); if (!el) { tip.hidden = true; return; }
+    const r = el.getBoundingClientRect(), w = $('dash').getBoundingClientRect();
+    tip.textContent = el.dataset.tip; tip.hidden = false;
+    tip.style.left = `${Math.min(Math.max((e.clientX || r.left + r.width / 2) - w.left, 90), w.width - 90)}px`; tip.style.top = `${(e.clientY || r.top) - w.top - 12}px`; };
+  $('dash').onpointermove = show; $('dash').onpointerdown = show; $('dash').onpointerleave = () => { tip.hidden = true; };
+}
 async function renderClients() {
   const list = $('clientList');
   try {
@@ -1347,11 +1418,13 @@ async function renderClients() {
         <div><b>${tested.length}</b><span>Test day within 7 days</span></div>
         ${pausedNow.length ? `<div><b>${pausedNow.length}</b><span>Paused now</span></div>` : ''}
       </div>
-      ${attention.length ? `<p class="flag">Start with: ${attention.map((c) => `<b>${esc(firstName(c.name))}</b> (${esc(flags(c)[0][1].split(':')[0].split(' (')[0].toLowerCase())})`).join(', ')}.</p>` : people.length ? '<p class="flag good">Everyone is on track.</p>' : ''}`;
+      ${attention.length ? `<p class="flag">Start with: ${attention.map((c) => `<b>${esc(firstName(c.name))}</b> (${esc(flags(c)[0][1].split(':')[0].split(' (')[0].toLowerCase())})`).join(', ')}.</p>` : people.length ? '<p class="flag good">Everyone is on track.</p>' : ''}
+      ${people.length ? dashCharts(people, { onTrack, attention, pausedNow }) : ''}`;
     list.innerHTML = sorted.map((c) => { const s = c.summary || {}, fl = flags(c);
       return `<div class="client${fl.some((x) => x[0] === 'bad') ? ' needs' : ''}">
       <div class="top"><span><b>${esc(c.name)}</b> <small>${esc(c.username)}${c.role === 'coach' ? ' · you' : ''}</small></span><small>${c.done} workouts done</small></div>
       ${fl.length ? `<div>${fl.map(([k, txt]) => `<span class="pill ${k}">${esc(txt)}</span>`).join('')}</div>` : c.planAt ? '<div><span class="pill ok">On track</span></div>' : ''}
+      ${c.planAt && s.weeks ? clientViz(s) : ''}
       ${c.planAt ? `<ul class="info dsum">
         <li><span>Last workout</span><span>${s.last ? `${esc(ago(s.last))} · ${esc(fmt(s.last, { weekday: 'short', day: 'numeric', month: 'short' }))}` : 'None yet'}</span></li>
         <li><span>This week</span><span>${s.week} of 7 days${s.pausedWeek ? ` (${s.pausedWeek} paused)` : ''}${s.activitiesWeek ? ` · ${s.activitiesWeek} own activit${s.activitiesWeek > 1 ? 'ies' : 'y'}` : ''}</span></li>
@@ -1368,6 +1441,7 @@ async function renderClients() {
         <label class="field">Note (optional)<input class="inp" data-pn maxlength="120"></label>
         <button type="button" class="btn ghost" data-cpause="${c.id}">Pause ${esc(firstName(c.name))}'s plan</button></div><p class="err" role="alert"></p></details>`}
     </div>`; }).join('');
+    animateDash();
     for (const b of list.querySelectorAll('[data-cpause]')) b.onclick = async () => {
       const box = b.closest('details'), v = (q) => box.querySelector(q).value, err = box.querySelector('.err');
       if (!v('[data-pw]')) { err.textContent = 'Choose a reason.'; return; }

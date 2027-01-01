@@ -304,7 +304,11 @@ async function summaryOf(env, userId) {
   let week = 0; for (const d of dates) if (d >= monday && d <= t) week++;
   let streak = 0; for (let d = end, k = 0; k < 800 && (dates.has(d) || paused(d)); d = dayAdd(d, -1), k++) if (dates.has(d)) streak++; // a pause doesn't break it
   const acts = await env.DB.prepare('SELECT COUNT(*) AS n FROM activities WHERE user_id = ? AND date >= ?').bind(userId, monday).first();
-  const out = { pause: pauseNow ? { to: pauseNow.to_d, reason: pauseNow.reason } : null, pausedWeek: [...Array(7)].filter((_, i) => dayAdd(monday, i) <= t && paused(dayAdd(monday, i))).length, last, quietDays: null, pct14: span ? Math.round((in14 / span) * 100) : null, days14: span, done14: in14, week, streak, activitiesWeek: acts?.n || 0, next: null, nextTest: null };
+  // for the dashboard charts: workouts per week for the last 8 weeks (oldest first, this week last)
+  // and the last 14 days, one letter a day: d = workout done, p = paused, - = nothing
+  const weeks = [...Array(8)].map((_, i) => { const a = dayAdd(monday, -7 * (7 - i)), b = dayAdd(a, 6); return done.filter((x) => x.date >= a && x.date <= b).length; });
+  let strip = ''; for (let i = 13; i >= 0; i--) { const d = dayAdd(t, -i); strip += dates.has(d) ? 'd' : paused(d) ? 'p' : '-'; }
+  const out = { pause: pauseNow ? { to: pauseNow.to_d, reason: pauseNow.reason } : null, pausedWeek: [...Array(7)].filter((_, i) => dayAdd(monday, i) <= t && paused(dayAdd(monday, i))).length, last, quietDays: null, pct14: span ? Math.round((in14 / span) * 100) : null, days14: span, done14: in14, week, streak, activitiesWeek: acts?.n || 0, weeks, strip, next: null, nextTest: null };
   if (!plan || !Array.isArray(plan.days) || !plan.days.length) return out;
   let cur = 0; while (w[cur]?.finished) cur++;
   const first = dates.has(t) ? dayAdd(t, 1) : t < plan.start ? plan.start : t; // the day the next workout is due

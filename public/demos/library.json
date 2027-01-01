@@ -130,6 +130,16 @@
    "muscles": "Quads, glutes, core",
    "image": "demos/apex-barbell-back-squat.webp"
   },
+  "Barbell bench press": {
+   "how": "Lie on a flat bench, lower the bar to your mid-chest, then press it straight back up.",
+   "points": [
+    "Feet flat, shoulder blades back",
+    "Lower with control to the mid-chest",
+    "Elbows a little in from the shoulders"
+   ],
+   "muscles": "Chest, front shoulders, triceps",
+   "image": "demos/apex-barbell-bench-press.webp"
+  },
   "Barbell bent-over row": {
    "how": "Hinge forwards with a flat back and row the bar to your stomach.",
    "points": [
@@ -199,6 +209,16 @@
    ],
    "muscles": "Shoulders, chest, core",
    "image": "demos/apex-barbell-landmine-press.webp"
+  },
+  "Barbell Pendlay row": {
+   "how": "Bend over until your back is nearly flat, row the bar from the floor to your lower chest, then put it back down on the floor each rep.",
+   "points": [
+    "Back flat, nearly level with the floor",
+    "Pull fast, elbows back",
+    "Bar touches the floor every rep"
+   ],
+   "muscles": "Upper back (lats, rhomboids), rear shoulders, biceps",
+   "image": "demos/apex-barbell-pendlay-row.webp"
   },
   "Barbell power clean": {
    "how": "From the floor, drive through your legs, pull the bar up close to your body and catch it on your shoulders in a quarter squat.",
@@ -450,6 +470,16 @@
    "muscles": "Spine, back (mobility)",
    "image": "demos/apex-cat-cow.webp"
   },
+  "Chest-supported T-bar row": {
+   "how": "Lie chest-down on the T-bar pad and row the handles up towards your chest, then lower slowly.",
+   "points": [
+    "Chest stays on the pad",
+    "Squeeze your shoulder blades",
+    "Lower slowly"
+   ],
+   "muscles": "Upper back (lats, rhomboids), rear shoulders, biceps",
+   "image": "demos/apex-chest-supported-t-bar-row.webp"
+  },
   "Child's pose": {
    "how": "Kneel on the mat, sit back towards your heels and walk your hands forward until your forehead is near the mat. Relax and breathe.",
    "points": [
@@ -489,6 +519,16 @@
    ],
    "muscles": "Biceps",
    "image": "demos/apex-concentration-curl.webp"
+  },
+  "Cossack squat": {
+   "how": "Stand with feet very wide, sit down over one leg while the other stays straight with toes up, then move across to the other side.",
+   "points": [
+    "Heel of the bent leg stays down",
+    "Chest up",
+    "Only go as low as is comfortable"
+   ],
+   "muscles": "Quads, glutes, inner thighs",
+   "image": "demos/apex-cossack-squat.webp"
   },
   "Cross-body shoulder stretch": {
    "how": "Bring one arm straight across your chest and hold it there with the other hand, just above the elbow.",
@@ -960,6 +1000,16 @@
    "muscles": "Outer hips (glute medius)",
    "image": "demos/apex-hip-abduction.webp"
   },
+  "Hip adduction": {
+   "how": "Sit in the machine with the pads inside your knees and squeeze your legs together, then open slowly.",
+   "points": [
+    "Sit tall",
+    "Squeeze and pause",
+    "Control the way back"
+   ],
+   "muscles": "Inner thighs (adductors)",
+   "image": "demos/apex-hip-adduction.webp"
+  },
   "Hollow rock": {
    "how": "Lie on your back, lift your arms and legs into a banana shape and rock gently.",
    "points": [
@@ -969,6 +1019,16 @@
    ],
    "muscles": "Abs",
    "image": "demos/apex-hollow-rock.webp"
+  },
+  "Incline barbell bench press": {
+   "how": "Lie on an incline bench, lower the bar to your upper chest, then press it up over your shoulders.",
+   "points": [
+    "Shoulder blades pulled back",
+    "Bar touches the upper chest",
+    "Wrists straight over elbows"
+   ],
+   "muscles": "Upper chest, front shoulders, triceps",
+   "image": "demos/apex-incline-barbell-bench-press.webp"
   },
   "Incline dumbbell curl": {
    "how": "Sit back on an incline bench, arms hanging, and curl the dumbbells up.",
@@ -1029,6 +1089,16 @@
    ],
    "muscles": "Legs, glutes, heart and lungs",
    "image": "demos/apex-incline-treadmill-walk.webp"
+  },
+  "JM press": {
+   "how": "Lie on a flat bench with a close grip, bend your elbows to bring the bar down towards your upper chest and chin, then press it back up.",
+   "points": [
+    "Close grip, hands shoulder-width",
+    "Elbows point to your feet",
+    "Use a light weight to start"
+   ],
+   "muscles": "Triceps, chest",
+   "image": "demos/apex-jm-press.webp"
   },
   "Jumping jack": {
    "how": "Jump your feet apart while lifting your arms overhead, then jump back to the start.",
@@ -1230,6 +1300,16 @@
    "muscles": "Hamstrings",
    "image": "demos/apex-lying-leg-curl.webp"
   },
+  "Machine chest press": {
+   "how": "Sit in the machine with the handles at chest height and press forward until your arms are straight, then return slowly.",
+   "points": [
+    "Back flat on the pad",
+    "Handles at mid-chest height",
+    "Don't lock your elbows hard"
+   ],
+   "muscles": "Chest, front shoulders, triceps",
+   "image": "demos/apex-machine-chest-press.webp"
+  },
   "Man maker": {
    "how": "With hands on dumbbells: push-up, row each side, jump feet in, clean the dumbbells and press them overhead.",
    "points": [
@@ -1249,6 +1329,16 @@
    ],
    "muscles": "Whole body, core, shoulders",
    "image": "demos/apex-medicine-ball-slam.webp"
+  },
+  "Nordic hamstring curl": {
+   "how": "Kneel with your ankles held down and lower your body forward as slowly as you can, then push back up with your hands if needed.",
+   "points": [
+    "Hips straight, don't bend at the waist",
+    "Lower as slowly as you can",
+    "Catch yourself with your hands"
+   ],
+   "muscles": "Hamstrings",
+   "image": "demos/apex-nordic-hamstring-curl.webp"
   },
   "Overhead squat": {
    "how": "Hold a bar overhead with a wide grip and squat down and up, keeping the bar over your heels.",
@@ -1289,6 +1379,16 @@
    ],
    "muscles": "Core, obliques (anti-twist)",
    "image": "demos/apex-pallof-press.webp"
+  },
+  "Pec deck fly": {
+   "how": "Sit in the pec deck with arms wide and bring the handles together in front of your chest, then open slowly.",
+   "points": [
+    "Slight bend in the elbows",
+    "Squeeze your chest at the middle",
+    "Open slowly, don't let the stack bang"
+   ],
+   "muscles": "Chest, front shoulders",
+   "image": "demos/apex-pec-deck-fly.webp"
   },
   "Plank": {
    "how": "On your forearms and toes, hold your body in a straight line from head to heels and brace your core.",
@@ -1429,6 +1529,16 @@
    ],
    "muscles": "Serratus, shoulders",
    "image": "demos/apex-scapular-push-up.webp"
+  },
+  "Seated cable row": {
+   "how": "Sit tall at the cable row and pull the handle to your stomach, then let your arms straighten slowly.",
+   "points": [
+    "Sit tall, don't lean back",
+    "Elbows close to your sides",
+    "Squeeze your back at the end"
+   ],
+   "muscles": "Upper back (lats, rhomboids), biceps",
+   "image": "demos/apex-seated-cable-row.webp"
   },
   "Seated calf raise": {
    "how": "Sit in the calf machine with pads on your thighs, lower your heels, then push up onto your toes.",

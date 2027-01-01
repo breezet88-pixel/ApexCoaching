@@ -1476,17 +1476,25 @@ async function renderClients() {
       ${people.length ? `<div id="dashCharts">${dashView(people, { onTrack, attention, pausedNow })}</div>` : ''}`;
     list.innerHTML = sorted.map((c) => { const s = c.summary || {}, fl = flags(c);
       return `<div class="client${fl.some((x) => x[0] === 'bad') ? ' needs' : ''}">
-      <div class="top"><span><b>${esc(c.name)}</b> <small>${esc(c.username)}${c.role === 'coach' ? ' · you' : ''}</small></span><small>${c.done} workouts done</small></div>
+      <div class="top"><span><b>${esc(c.name)}</b>${c.role === 'coach' ? ' <small>you</small>' : ''}</span>${fl.some((x) => x[0] === 'bad') ? '<span class="pill bad">Needs you</span>' : ''}</div>
+      ${c.planAt ? `<ul class="info dsum basic">
+        <li><span>Workouts this week</span><span>${s.week ?? 0}</span></li>
+        <li><span>Streak</span><span>${s.streak ? `${s.streak} day${s.streak === 1 ? '' : 's'}` : '0'}</span></li>
+        <li><span>Start</span><span>${s.start ? esc(fmt(s.start, { day: 'numeric', month: 'short', year: 'numeric' })) : '–'}</span></li>
+        <li><span>End</span><span>${s.planEnds ? esc(fmt(s.planEnds, { day: 'numeric', month: 'short', year: 'numeric' })) : '–'}</span></li>
+      </ul>` : '<p class="note">No plan yet.</p>'}
+      <details class="cpause"><summary>More details</summary>
       ${fl.length ? `<div>${fl.map(([k, txt]) => `<span class="pill ${k}">${esc(txt)}</span>`).join('')}</div>` : c.planAt ? '<div><span class="pill ok">On track</span></div>' : ''}
       ${c.planAt && s.weeks ? clientViz(s) : ''}
       ${c.planAt ? `<ul class="info dsum">
+        <li><span>Workouts done</span><span>${c.done}</span></li>
         <li><span>Last workout</span><span>${s.last ? `${esc(ago(s.last))} · ${esc(fmt(s.last, { weekday: 'short', day: 'numeric', month: 'short' }))}` : 'None yet'}</span></li>
-        <li><span>This week</span><span>${s.week} of 7 days${s.pausedWeek ? ` (${s.pausedWeek} paused)` : ''}${s.activitiesWeek ? ` · ${s.activitiesWeek} own activit${s.activitiesWeek > 1 ? 'ies' : 'y'}` : ''}</span></li>
-        <li><span>Last 14 days</span><span>${s.pct14 == null ? '–' : `${s.pct14}% (${s.done14} of ${s.days14} days)`}${s.streak > 1 ? ` · ${s.streak}-day streak` : ''}</span></li>
+        <li><span>Last 14 days</span><span>${s.pct14 == null ? '–' : `${s.pct14}% (${s.done14} of ${s.days14} days)`}</span></li>
         ${s.next ? `<li><span>Up next</span><span>${esc(s.next)}</span></li>` : ''}
-        ${s.planEnds ? `<li><span>Plan ends</span><span>${s.planLeft > 0 ? esc(fmt(s.planEnds, { day: 'numeric', month: 'short', year: 'numeric' })) : 'Finished: repeating'}</span></li>` : ''}
         ${s.nextTest ? `<li><span>Next test day</span><span>${esc(fmt(s.nextTest, { weekday: 'short', day: 'numeric', month: 'short' }))}${s.nextTest === t ? ' (today)' : ''}</span></li>` : ''}
-      </ul>` : ''}
+        <li><span>Username</span><span>${esc(c.username)}</span></li>
+      </ul>` : `<ul class="info dsum"><li><span>Username</span><span>${esc(c.username)}</span></li></ul>`}
+      </details>
       <div class="acts">${c.planAt ? `<button type="button" data-edit="${c.id}">✏️ ${c.role === 'coach' ? 'Edit my plan' : 'Edit plan'}</button>` : ''}${c.role === 'coach' ? '' : `<button type="button" data-view="${c.id}">View their plan</button><button type="button" data-reset="${c.id}">New password</button><button type="button" data-off="${c.id}" data-now="${c.disabled ? 1 : 0}">${c.disabled ? 'Switch on' : 'Switch off'}</button><button type="button" class="danger" data-del="${c.id}" data-name="${esc(c.name)}">Delete</button>`}</div>
       ${c.intake ? `<details class="cpause"><summary>Their answers (${esc(fmt(c.intake.at.slice(0, 10), { day: 'numeric', month: 'short' }))})</summary>${answersList(c.intake)}</details>` : ''}
       ${c.role === 'coach' ? '' : `<details class="cpause"><summary>Add a pause (holiday, illness, injury)</summary><div class="xadd">

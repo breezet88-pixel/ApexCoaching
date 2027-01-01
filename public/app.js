@@ -1,6 +1,6 @@
 // Apex Coaching app: log in, follow your plan in order, log every set, see your progress.
 // The coach also gets a Clients tab: create accounts, reset passwords, look at each client's log.
-import { workout as planWorkout, planWorkouts, fieldsFor, blockLength, blockStart, cyclesPerBlock, testEvery, phaseOf, DEFAULT_NOTES, vo2max, e1rm, suggestKg, TEST_LIFTS, TEST_GUIDE, SKINFOLD_SITES, bodyFat, ageOn, stampDone, asDone, planMoves, swapEverywhere } from './plan.js';
+import { workout as planWorkout, planWorkouts, fieldsFor, blockLength, blockStart, cyclesPerBlock, testEvery, phaseOf, DEFAULT_NOTES, vo2max, e1rm, suggestKg, TEST_LIFTS, TEST_MOVES, TEST_GUIDE, SKINFOLD_SITES, bodyFat, ageOn, stampDone, asDone, planMoves, swapEverywhere } from './plan.js';
 
 // ---------- small helpers ----------
 const $ = (id) => document.getElementById(id);
@@ -580,7 +580,7 @@ function vo2Fields(i, it, dis) {
 function suggestion(e, w) {
   const t = S.plan?.tests; if (!t || e.test || fieldsFor(e.target).kind !== 'reps') return '';
   let rel = t.relate?.[e.name];
-  if (!rel) { const k = TEST_LIFTS.map(([x]) => x).find((x) => t[x] === e.name); if (k) rel = [k, 1, /dumbbell/i.test(e.name) ? 'pair' : '']; }
+  if (!rel) { const k = TEST_LIFTS.map(([x]) => x).find((x) => TEST_MOVES[x][0] === e.name); if (k) rel = [k, 1, '']; }
   if (!rel) return '';
   const [k, ratio = 1, kind = ''] = rel, last = [...testData()].reverse().find((x) => x[k]);
   if (!last) return '';

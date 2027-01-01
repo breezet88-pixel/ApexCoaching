@@ -8,8 +8,9 @@
 //   // C: main lift (heavier, lower reps), B: big-muscle accessory (legs, back, chest: one more set), A: accessory, P: pull-up
 //   cycleTips: ['…one per cycle'], flags: { knee: '…' }, range: ['…one per cycle'], rangeMatch: 'lunge|split squat',
 //   notes: { big: '…', P: '…' },
-//   tests: { every: 5 (cycles; default once a block), skinfold: false (to leave it out), squat: 'Hack squat, to parallel', chest: 'Flat dumbbell press', chestNote: '…', deadlift: '…', pullup: '…', from: 0,
-//            relate: { 'Incline dumbbell press': ['chest', 0.85, 'pair'] } },   // suggested weights from the last test; 'pair' = two dumbbells
+//   tests: { every: 5 (cycles; default once a block), skinfold: false (to leave it out), pullup: '…', from: 0,
+//            relate: { 'Incline dumbbell press': ['chest', 0.7, 'pair'] } },   // suggested weights from the last test; 'pair' = two dumbbells (both added)
+//          // the three lifts are the same for everyone (the coach's decision): TEST_MOVES, not set in the plan
 //          // a test day is added before the first workout of each block (from block `from`, counting from 0),
 //          // so day 1 and everything after it move along one day in that block
 //   demos: { 'Plan move name': ['Library move (public/demos/library.json)', 'optional note'] },   // moves named like the library need no entry
@@ -38,7 +39,9 @@ export function fieldsFor(target) {
 
 // ---------- the test day: estimated 1-rep maxes, max pull-ups and VO2max ----------
 export const VO2_TARGET = 'Your VO2max test';
-export const TEST_LIFTS = [['squat', 'Squat'], ['chest', 'Chest press'], ['deadlift', 'Deadlift']];
+export const TEST_LIFTS = [['squat', 'Squat'], ['chest', 'Bench press'], ['deadlift', 'Deadlift']];
+// the tested lifts are the same for every client (the coach's decision), so results always compare: [library move, how it reads]
+export const TEST_MOVES = { squat: ['Barbell back squat', 'barbell back squat'], chest: ['Barbell bench press', 'flat barbell bench press'], deadlift: ['Barbell deadlift', 'barbell deadlift'] };
 export const SKIN_TARGET = '7 sites, in mm';
 // a test day comes before cycle c (so straight after the rest day that ends the cycle before):
 // every tests.every cycles (default: once a block), starting at cycle tests.from (default 0)
@@ -58,7 +61,7 @@ function testDay(plan) {
     warm: t.warm || first.warm || null, cool: t.cool || first.cool || null };
   const list = [
     ...(t.skinfold === false ? [] : [{ name: 'Body fat: 7-site skinfold', target: SKIN_TARGET, test: 'skin' }]),
-    ...TEST_LIFTS.map(([k, label]) => ({ name: `${label} test: ${t[k] || label}`, move: t[k] || label, target: '1 × 3–5', test: k, note: t[`${k}Note`] || '' })),
+    ...TEST_LIFTS.map(([k, label]) => ({ name: `${label} test: ${TEST_MOVES[k][1]}`, move: TEST_MOVES[k][0], target: '1 × 3–5', test: k, note: '' })),
     { name: `Pull-up test: ${t.pullup || 'strict pull-ups'}`, move: 'Pull-up', target: '1 × max reps', test: 'pullup', note: t.pullupNote || '' },
     { name: 'VO2max test', target: VO2_TARGET, test: 'vo2' },
   ];
@@ -95,9 +98,9 @@ export const TEST_GUIDE = {
   ]],
   safety: 'Stop straight away if anything hurts (not just hard work). A clean rep is full range, controlled, no bouncing and no help.',
   lifts: {
-    squat: ['Squat', ['Feet shoulder-width on the platform, back flat against the pad.', 'Set the safety stops before you start.', 'Go down under control to parallel, then drive up. Keep your knees in line with your toes.', 'Breathe in and brace before each rep.']],
-    chest: ['Chest press', ['Sit on the bench with the dumbbells on your knees, then kick them up one at a time as you lie back.', 'Lower to chest level with elbows about 45° from your body, then press up. No bouncing.', 'Ask someone to spot your wrists on the heavy sets.', 'To finish, bring the dumbbells to your chest and sit up with them. Never drop them over your face.', 'Log the total of both dumbbells as the weight.']],
-    deadlift: ['Deadlift', ['Stand in the middle of the trap bar (or with the barbell over your mid-foot).', 'Hips back, chest up, back flat. Grip, take the slack out of the bar, then stand up.', 'Lock out by standing tall. Do not lean back.', 'Lower under control. Reset on every rep: no bouncing off the floor.', 'Stop the test if your back rounds.']],
+    squat: ['Barbell back squat', ['In a squat rack: set the safety bars just below the bottom of your squat before you start.', 'Bar on your upper back (not your neck), feet about shoulder-width, toes turned out a little.', 'Breathe in and brace, then sit down under control to at least parallel and drive up. Knees follow your toes.', 'If a rep fails, lower the bar onto the safety bars. Never squat heavy without them.']],
+    chest: ['Flat barbell bench press', ['Lie on a flat bench with your eyes under the bar, feet flat on the floor, shoulder blades squeezed together.', 'Hands a little wider than shoulder-width. Unrack with straight arms.', 'Lower the bar to your lower chest with elbows about 45° from your body, touch, then press up. No bouncing off the chest.', 'Use a spotter or safety arms on the heavy sets. Never test alone without them.', 'Log the total weight: the bar (usually 20 kg) plus the plates.']],
+    deadlift: ['Barbell deadlift', ['Stand with the barbell over your mid-foot, feet about hip-width.', 'Hips back, chest up, back flat. Grip, take the slack out of the bar, then stand up.', 'Lock out by standing tall. Do not lean back.', 'Lower under control. Reset on every rep: no bouncing off the floor.', 'Stop the test if your back rounds.']],
     pullup: ['Pull-up', ['Start from a dead hang with straight arms, hands just wider than your shoulders.', 'Pull until your chin is over the bar, then lower all the way to straight arms.', 'No swinging or kicking. A rep that is not full range does not count.', 'One set only: as many as you can. Log the number.']],
   },
 };

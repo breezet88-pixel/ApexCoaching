@@ -146,3 +146,14 @@ test('the plan editor: swapping a move changes the plan, but finished workouts k
   assert.equal(asDone(after, { ...rec, finished: false }), after);             // not finished: the new plan
   assert.equal(asDone(after, { finished: true, items: [{}] }), after);          // old logs without names: unchanged
 });
+
+test('test days use the same three barbell lifts for everyone, whatever the plan names', async () => {
+  const { workout } = await import('../public/plan.js');
+  const p = { start: '2027-01-04', cycles: 2, phases: [{ name: 'A' }], days: [{ name: 'Lift', kind: 'lift', versions: [[['Squat', 'C']]] }, { name: 'Rest', kind: 'rest' }],
+    tests: { squat: 'Hack squat', chest: 'Flat dumbbell press', chestNote: 'Both dumbbells', deadlift: 'Trap bar deadlift', every: 1 } };
+  const w = workout(p, 0); assert.equal(w.type.kind, 'test');
+  const lifts = w.list.filter((e) => ['squat', 'chest', 'deadlift'].includes(e.test));
+  assert.deepEqual(lifts.map((e) => e.move), ['Barbell back squat', 'Barbell bench press', 'Barbell deadlift']);
+  assert.deepEqual(lifts.map((e) => e.name), ['Squat test: barbell back squat', 'Bench press test: flat barbell bench press', 'Deadlift test: barbell deadlift']);
+  assert.ok(lifts.every((e) => e.note === ''));
+});

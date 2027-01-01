@@ -13,6 +13,7 @@ Apex Coaching: personal training plans with log-ins for Coach Breeze's clients. 
 - **Nothing about eating or diet** (the coach's decision): no food, meals, protein, calories eaten or diet advice anywhere (calories burnt in exercise are fine) in the app or in plans.
 - **No push notifications or WhatsApp messages** (the coach's decision): the app does not send reminders or messages to phones.
 - **Demos are Coach Breeze's own drawings** (the coach's decision): never add demos from Apex Training. New drawings go in `public/demos/apex-*.webp` with a `library.json` entry.
+- **Tests are universal** (the coach's decision): every test day uses barbell back squat, flat barbell bench press and barbell deadlift (`TEST_MOVES` in `public/plan.js`). Plans don't set their own test lifts; `tests.relate` ratios are against these barbell lifts.
 - **The order rule stays:** warm-up → exercises in order → cool-down → finish → next workout unlocks.
 - **Copy:** English, plain, for South African users. The coach prefers one question at a time, in chat, with lettered options. "If not sure, ask."
 - **Look:** light grey background and cards (no white), light red highlights, dull black header and text; the Apex logo exactly as supplied (`public/icons/apex-logo.jpg`).

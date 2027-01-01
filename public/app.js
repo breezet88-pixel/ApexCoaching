@@ -1363,6 +1363,7 @@ async function renderClients() {
       catch (e) { err.textContent = e.message; }
     };
   } catch (err) { list.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+  renderBackups();
   try { const { key } = await call('GET', '/api/coach/key'); $('keyState').textContent = key ? `A key was made on ${fmt(key.createdAt.slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' })}.` : 'No key yet.'; } catch { /* */ }
 }
 $('newClient').onsubmit = async (e) => {
@@ -1408,6 +1409,30 @@ $('keyNew').onclick = async () => {
   } catch (err) { alert(err.message); }
 };
 $('keyDel').onclick = async () => { if (!confirm('Remove the key? Claude can no longer load plans until you make a new one.')) return; await call('DELETE', '/api/coach/key'); $('keyOut').innerHTML = ''; renderClients(); };
+
+// ---------- backups (coach) ----------
+async function renderBackups() {
+  try {
+    const { automatic, last, list } = await call('GET', '/api/coach/backups');
+    const when = (t) => `${fmt(t.slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' })}, ${new Date(t).toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' })}`;
+    $('bkState').textContent = !automatic ? 'Weekly backups are not switched on yet.'
+      : last ? `Last backup: ${when(last)}. ${list.length} saved.` : 'No backup yet: the first one runs on Monday night.';
+    $('bkNow').hidden = !automatic;
+  } catch { $('bkState').textContent = ''; }
+}
+$('bkNow').onclick = async () => {
+  $('bkNow').disabled = true;
+  try { await call('POST', '/api/coach/backups'); await renderBackups(); } catch (err) { alert(err.message); }
+  $('bkNow').disabled = false;
+};
+$('bkGet').onclick = async () => {
+  try {
+    const r = await fetch('/api/coach/backup', { credentials: 'same-origin' }); if (!r.ok) throw new Error('Could not make the copy. Please try again.');
+    const url = URL.createObjectURL(await r.blob()), a = document.createElement('a');
+    a.href = url; a.download = `apex-coaching-backup-${new Date().toISOString().slice(0, 10)}.json`; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  } catch (err) { alert(err.message); }
+};
 
 // ---------- install ----------
 let installEvt = null;

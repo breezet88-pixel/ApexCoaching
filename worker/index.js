@@ -567,6 +567,22 @@ async function api(req, env, url) {
     }
   }
 
+  if (path === '/api/coach/backup' && method === 'GET') { // download a copy of everything
+    const d = await dumpAll(env, true);
+    return json(d, 200, { 'content-disposition': `attachment; filename="apex-coaching-backup-${d.at.slice(0, 10)}.json"` });
+  }
+  if (path === '/api/coach/backups' && method === 'GET') {
+    const last = await env.DB.prepare('SELECT v FROM meta WHERE k = ?').bind('last_backup').first();
+    let list = [];
+    if (env.BACKUP) {
+      try { list = (await env.BACKUP.prepare('SELECT at, SUM(LENGTH(data)) AS bytes FROM backups GROUP BY at ORDER BY at DESC').all()).results; } catch { list = []; }
+    }
+    return json({ automatic: !!env.BACKUP, last: last?.v || null, list });
+  }
+  if (path === '/api/coach/backups' && method === 'POST') { // take one now
+    const r = await backupNow(env);
+    return r ? json(r) : fail(400, 'no_backup_db', { message: 'The backup database is not set up yet.' });
+  }
   if (path === '/api/coach/key' && method === 'POST') { // a new key for Claude replaces the old one
     const key = `ak_${hex(rand(24))}`;
     await env.DB.batch([
@@ -586,10 +602,40 @@ async function api(req, env, url) {
   return fail(404, 'not_found');
 }
 
+// ---------- backups ----------
+// Every Monday night (the cron in wrangler.toml) a copy of every table goes into a second, private D1 database
+// (BACKUP); the last 12 are kept. The coach can also download a copy. Log-in sessions, failed log-ins and the
+// key for Claude are left out; a downloaded copy also leaves out password hashes.
+const BACKUP_SKIP = new Set(['sessions', 'attempts', 'api_keys']);
+const BACKUP_KEEP = 12, BACKUP_PART = 500000;
+async function dumpAll(env, forDownload) {
+  await setup(env);
+  const { results } = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\' AND name NOT LIKE 'd1\\_%' ESCAPE '\\' ORDER BY name").all();
+  const tables = {};
+  for (const { name } of results) {
+    if (BACKUP_SKIP.has(name)) continue;
+    let rows = (await env.DB.prepare(`SELECT * FROM "${name}"`).all()).results;
+    if (forDownload && name === 'users') rows = rows.map(({ pass_hash, salt, ...u }) => u);
+    tables[name] = rows;
+  }
+  return { app: 'apex-coaching', version: 1, at: isoNow(), passwords: !forDownload, tables };
+}
+export async function backupNow(env) {
+  if (!env.BACKUP) return null;
+  const d = await dumpAll(env, false), text = JSON.stringify(d), B = env.BACKUP;
+  await B.prepare('CREATE TABLE IF NOT EXISTS backups (at TEXT NOT NULL, part INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (at, part))').run();
+  const parts = []; for (let i = 0; i < text.length; i += BACKUP_PART) parts.push(text.slice(i, i + BACKUP_PART));
+  await B.batch(parts.map((p, i) => B.prepare('INSERT OR REPLACE INTO backups (at, part, data) VALUES (?, ?, ?)').bind(d.at, i, p)));
+  await B.prepare('DELETE FROM backups WHERE at NOT IN (SELECT DISTINCT at FROM backups ORDER BY at DESC LIMIT ?)').bind(BACKUP_KEEP).run();
+  await env.DB.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind('last_backup', d.at).run();
+  return { at: d.at, bytes: text.length };
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Not found', { status: 404 });
     try { return await api(req, env, url); } catch (e) { console.error(e); return fail(500, 'server', { message: 'Something went wrong on the server. Please try again.' }); }
   },
+  async scheduled(event, env, ctx) { ctx.waitUntil(backupNow(env).catch((e) => console.error('backup failed', e))); },
 };

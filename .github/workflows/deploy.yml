@@ -52,6 +52,12 @@ jobs:
           if [ -z "$ID" ]; then npx -y wrangler@4 d1 create apex-coaching; ID=$(find_id); fi
           test -n "$ID"
           sed -i "s/DATABASE_ID/$ID/" wrangler.toml
+          # the private backup database (see Backups in README.md)
+          find_b() { npx -y wrangler@4 d1 list --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const d=JSON.parse(s).find(x=>x.name==="apex-coaching-backup");process.stdout.write(d?d.uuid:"")})'; }
+          BID=$(find_b)
+          if [ -z "$BID" ]; then npx -y wrangler@4 d1 create apex-coaching-backup; BID=$(find_b); fi
+          test -n "$BID"
+          sed -i "s/BACKUP_ID/$BID/" wrangler.toml
       - name: Deploy
         if: steps.ready.outputs.go == '1'
         run: npx -y wrangler@4 deploy

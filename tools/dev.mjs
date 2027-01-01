@@ -7,7 +7,7 @@ import worker from '../worker/index.js';
 import { d1 } from './d1.mjs';
 
 const PORT = +process.env.PORT || 8788;
-const env = { DB: d1(process.env.DB_PATH || 'dev.sqlite'), COACH_PASSWORD: process.env.COACH_PASSWORD || 'Dev4me12', COACH_USERNAME: 'coach', COACH_NAME: 'Coach Breeze' };
+const env = { DB: d1(process.env.DB_PATH || 'dev.sqlite'), BACKUP: d1(process.env.BACKUP_PATH || (process.env.DB_PATH || 'dev.sqlite').replace(/(\.sqlite)?$/, '-backup.sqlite')), COACH_PASSWORD: process.env.COACH_PASSWORD || 'Dev4me12', COACH_USERNAME: 'coach', COACH_NAME: 'Coach Breeze' };
 const root = new URL('../public/', import.meta.url).pathname;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
 

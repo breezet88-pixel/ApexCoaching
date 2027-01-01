@@ -348,3 +348,33 @@ test('new-client questions: required answers checked; they fill the profile and 
   assert.equal((await c('GET', `/api/coach/clients/${made.client.id}`)).body.intake.health[5], 'yes');
   assert.ok((await c('GET', '/api/coach/clients')).body.clients.find((x) => x.id === made.client.id).intake.at);
 });
+
+test('backups: weekly copy to the backup database, coach-only download without password hashes', async () => {
+  const env = fresh({ BACKUP: d1() }), c = await coach(env);
+  const { client: nc, tempPassword: temp } = await newClient(env, c, 'Back Up');
+  assert.equal((await c('PUT', `/api/coach/clients/${nc.id}/plan`, { plan })).status, 200);
+  let r = await c('GET', '/api/coach/backups');
+  assert.equal(r.body.automatic, true); assert.equal(r.body.last, null);
+  // the Monday cron
+  let wait; await worker.scheduled({}, env, { waitUntil: (p) => { wait = p; } }); await wait;
+  r = await c('GET', '/api/coach/backups'); assert.ok(r.body.last); assert.equal(r.body.list.length, 1);
+  const saved = JSON.parse((await env.BACKUP.prepare('SELECT data FROM backups ORDER BY part').all()).results.map((x) => x.data).join(''));
+  assert.ok(saved.tables.users.some((u) => u.name === 'Back Up' && u.pass_hash));
+  assert.ok(saved.tables.plans.length >= 1); assert.equal(saved.tables.sessions, undefined); assert.equal(saved.tables.api_keys, undefined);
+  // the download leaves out password hashes
+  const d = await c('GET', '/api/coach/backup');
+  assert.equal(d.status, 200); assert.ok(d.body.tables.users.length >= 2);
+  for (const u of d.body.tables.users) { assert.equal(u.pass_hash, undefined); assert.equal(u.salt, undefined); }
+  // only 12 are kept
+  for (let i = 0; i < 14; i++) { await new Promise((ok) => setTimeout(ok, 2)); assert.equal((await c('POST', '/api/coach/backups')).status, 200); }
+  assert.equal((await c('GET', '/api/coach/backups')).body.list.length, 12);
+  // clients can't
+  const cl = await loginAndSet(env, nc.username, temp, 'Bkup12', '9.9.9.9');
+  assert.equal((await cl('GET', '/api/coach/backup')).status, 403);
+  assert.equal((await cl('GET', '/api/coach/backups')).status, 403);
+  // no backup database: download still works, the button says so
+  const e2 = fresh(), c2 = await coach(e2);
+  assert.equal((await c2('GET', '/api/coach/backups')).body.automatic, false);
+  assert.equal((await c2('POST', '/api/coach/backups')).status, 400);
+  assert.equal((await c2('GET', '/api/coach/backup')).status, 200);
+});

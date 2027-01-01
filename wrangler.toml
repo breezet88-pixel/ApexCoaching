@@ -19,3 +19,12 @@ COACH_NAME = "Coach Breeze"
 binding = "DB"
 database_name = "apex-coaching"
 database_id = "DATABASE_ID"
+
+# A private copy of everything, every Monday at 01:00 UTC (03:00 in South Africa). See "Backups" in README.md.
+[[d1_databases]]
+binding = "BACKUP"
+database_name = "apex-coaching-backup"
+database_id = "BACKUP_ID"
+
+[triggers]
+crons = ["0 1 * * 1"]

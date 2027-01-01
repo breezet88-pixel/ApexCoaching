@@ -73,3 +73,7 @@ My profile → Pause my plan (or the coach, from a client's card on the dashboar
 - **Welcome message:** when the coach adds a client, the card shows the full WhatsApp welcome (link, log-in, password rule, how to add the app to the home screen, privacy). New passwords get a short version.
 - **Plan end:** a plan runs `blocks` blocks (default: once through its phases). The dashboard warns when 14 or fewer workouts are left, and flags "Plan finished" when it is done, so the next block gets built in time.
 - **Contact:** the privacy notice gives the coach's email for questions and requests.
+
+## Backups
+
+Every Monday at 01:00 UTC (03:00 in South Africa) the Worker's cron copies every table into a second, private D1 database, `apex-coaching-backup` (binding `BACKUP`, created by the deploy workflow). The last 12 are kept. Log-in sessions, failed log-ins and the key for Claude are left out. The coach's Dashboard has a **Backups** box: when the last one ran, **Back up now**, and **Download a copy** (a JSON file of everything except password hashes; it holds health notes, so keep it private and never put it in this repo). Cloudflare's D1 Time Travel also lets you roll the main database back to any minute in the last 30 days.

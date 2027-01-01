@@ -75,7 +75,7 @@ document.addEventListener('click', (e) => { if (!$('menu').hidden && (!e.target.
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('menu').hidden) { menuOpen(false); $('who').focus(); } });
 
 // ---------- screens ----------
-function show(screen) { for (const s of ['login', 'change', 'consent', 'app']) $(`s-${s}`).hidden = s !== screen; }
+function show(screen) { for (const s of ['login', 'forgot', 'code', 'change', 'consent', 'app']) $(`s-${s}`).hidden = s !== screen; }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-show]');
   if (b) { const i = $(b.dataset.show); i.type = i.type === 'password' ? 'text' : 'password'; b.textContent = i.type === 'password' ? 'Show' : 'Hide'; }
@@ -99,9 +99,9 @@ $('changeForm').onsubmit = async (e) => {
   if (!goodPassword(a)) { $('cErr').textContent = PASSWORD_RULE; return; }
   if (a !== b) { $('cErr').textContent = 'The two new passwords are not the same.'; return; }
   try {
-    const { user } = await call('POST', '/api/password', { current: tempPw || $('cTemp').value, next: a });
+    const { user, recovery } = await call('POST', '/api/password', { current: tempPw || $('cTemp').value, next: a });
     tempPw = ''; $('cNew').value = $('cNew2').value = $('cTemp').value = '';
-    await start(user);
+    if (recovery) showCode(recovery, () => start(user)); else await start(user);
   } catch (err) { $('cErr').textContent = err.message; if (err.code === 'wrong_current') { tempPw = ''; $('cTempWrap').hidden = false; } }
 };
 function fillBodyForm() { const p = myBody().profile; $('bHeight').value = p.heightCm ?? ''; $('bDob').value = p.dob || ''; $('bDob').max = today(); $('bSex').value = p.sex || ''; $('bVo2').value = p.vo2Method || ''; }
@@ -130,7 +130,8 @@ $('pwForm').onsubmit = async (e) => {
   if (!goodPassword(a)) { $('pErr').textContent = PASSWORD_RULE; return; }
   if (a !== $('pNew2').value) { $('pErr').textContent = 'The two new passwords are not the same.'; return; }
   try {
-    await call('POST', '/api/password', { current: $('pCur').value, next: a });
+    const { recovery } = await call('POST', '/api/password', { current: $('pCur').value, next: a });
+    if (recovery) { $('recOut').innerHTML = `<div class="newcred"><b>Your recovery code (shown only now)</b><code>${esc(recovery)}</code><span class="note">Take a screenshot or write it down.</span></div>`; renderRecovery(); }
     $('pCur').value = $('pNew').value = $('pNew2').value = '';
     $('pErr').className = 'okmsg'; $('pErr').textContent = 'Password changed. Your other devices are logged out.';
   } catch (err) { $('pErr').textContent = err.message; }
@@ -1310,6 +1311,7 @@ async function renderClients() {
     const flags = (c) => {
       const f = [], s = c.summary || {};
       if (c.role === 'coach') return f;
+      if (c.resetAsked) f.push(['bad', `Forgot their password (${fmt(c.resetAsked.slice(0, 10), { day: 'numeric', month: 'short' })}): tap New password and send it to them`, 0]);
       if (c.consent?.deleteAsked) f.push(['bad', `Asked to delete their account (${fmt(c.consent.deleteAsked.slice(0, 10), { day: 'numeric', month: 'short' })})`, 0]);
       if (c.disabled) f.push(['off', 'Switched off', 9]);
       else if (c.mustChange) f.push(['warn', 'Has not logged in yet', 3]);
@@ -1412,6 +1414,54 @@ $('keyNew').onclick = async () => {
   } catch (err) { alert(err.message); }
 };
 $('keyDel').onclick = async () => { if (!confirm('Remove the key? Claude can no longer load plans until you make a new one.')) return; await call('DELETE', '/api/coach/key'); $('keyOut').innerHTML = ''; renderClients(); };
+
+// ---------- forgot password: the recovery code, or ask the coach ----------
+let afterCode = null;
+const CODE_INTRO = 'If you ever forget your password, this code lets you choose a new one yourself. <b>Save it now</b>: take a screenshot or write it down. It is shown only once.';
+function showCode(code, then, intro = CODE_INTRO) {
+  afterCode = then; $('s-code').querySelector('p').innerHTML = intro; $('rcode').textContent = code; $('rcSaved').checked = false; $('rcErr').textContent = ''; $('rcCopy').textContent = 'Copy the code';
+  show('code'); scrollTo({ top: 0 });
+}
+$('rcCopy').onclick = async () => { try { await navigator.clipboard.writeText($('rcode').textContent); $('rcCopy').textContent = 'Copied'; } catch { $('rcCopy').textContent = 'Copy did not work: write it down'; } };
+$('rcGo').onclick = async () => {
+  if (!$('rcSaved').checked) { $('rcErr').textContent = 'Save the code first, then tick the box.'; return; }
+  const go = afterCode; afterCode = null; $('rcode').textContent = ''; if (go) await go();
+};
+$('forgotBtn').onclick = () => { $('fUser').value = $('lUser').value.trim(); $('fErr').textContent = $('fAskMsg').textContent = ''; show('forgot'); scrollTo({ top: 0 }); };
+$('fBack').onclick = () => { show('login'); };
+$('forgotForm').onsubmit = async (e) => {
+  e.preventDefault(); $('fErr').textContent = '';
+  const a = $('fNew').value;
+  if (!$('fCode').value.trim()) { $('fErr').textContent = 'Type your recovery code, or tap "Ask my coach" below.'; return; }
+  if (!goodPassword(a)) { $('fErr').textContent = PASSWORD_RULE; return; }
+  if (a !== $('fNew2').value) { $('fErr').textContent = 'The two new passwords are not the same.'; return; }
+  try {
+    const { user, recovery } = await call('POST', '/api/recover', { username: $('fUser').value.trim(), code: $('fCode').value, next: a });
+    $('fCode').value = $('fNew').value = $('fNew2').value = '';
+    showCode(recovery, () => start(user), '<b>Your password is changed.</b> Your old recovery code is used up, so here is a new one. <b>Save it now</b>: take a screenshot or write it down. It is shown only once.');
+  } catch (err) { $('fErr').textContent = err.status ? err.message : 'Could not reach the server. Check your connection and try again.'; }
+};
+$('fAsk').onclick = async () => {
+  const u = $('fUser').value.trim(); $('fAskMsg').textContent = '';
+  if (!u) { $('fAskMsg').textContent = 'Type your username above first.'; return; }
+  try { await call('POST', '/api/forgot', { username: u }); $('fAskMsg').textContent = 'Done. Your coach will send you a new temporary password. Log in with it, then choose your own password.'; }
+  catch (err) { $('fAskMsg').textContent = err.status ? err.message : 'Could not reach the server. Check your connection and try again.'; }
+};
+async function renderRecovery() {
+  try {
+    const { recovery } = await call('GET', '/api/recovery');
+    $('recState').textContent = recovery ? `You have a recovery code (made on ${long(recovery.at.slice(0, 10))}). Lost it? Make a new one.` : 'You have no recovery code yet. Make one below and save it.';
+    $('recBox').querySelector('details').open = !recovery;
+  } catch { $('recState').textContent = ''; }
+}
+$('recNew').onclick = async () => {
+  $('recErr').textContent = '';
+  try {
+    const { code } = await call('POST', '/api/recovery', { password: $('recPw').value }); $('recPw').value = '';
+    $('recOut').innerHTML = `<div class="newcred"><b>Your new recovery code (shown only now)</b><code>${esc(code)}</code><span class="note">Take a screenshot or write it down.</span></div>`;
+    renderRecovery();
+  } catch (err) { $('recErr').textContent = err.message; }
+};
 
 // ---------- plan editor (coach): swap a move, change its sets and reps ----------
 let ED = null; // { id, name, plan (the draft), dirty, open: Set of open days }
@@ -1546,7 +1596,7 @@ function refresh(detail) {
   if (v === 'library') renderLibrary();
   if (v === 'clients') renderClients();
   if (v === 'edit') renderEdit();
-  if (v === 'profile') showMyData();
+  if (v === 'profile') { showMyData(); renderRecovery(); $('recOut').innerHTML = ''; }
   if (v === 'help') $('saveWhere').textContent = navigator.onLine ? 'Your log is saved online, so it is the same on every device you log in on.' : 'Offline: your log is kept on this phone until you are back online.';
   if (detail) renderDetail();
 }

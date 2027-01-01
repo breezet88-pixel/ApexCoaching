@@ -85,3 +85,7 @@ Every Monday at 01:00 UTC (03:00 in South Africa) the Worker's cron copies every
 ## Terms of use
 
 The **Terms of use** page (menu) says clients train at their own risk, must share health changes, that the plan isn't medical advice, and limits the coach's responsibility as far as the law allows. Clients tick three boxes before they start (privacy, terms, health information); the server refuses the consent without all three. `PRIVACY_VERSION` in `worker/index.js` is 2 since the terms were added: raise it whenever the privacy notice or terms change, and every client is asked to agree again. The wording is a plain draft: have it checked by a lawyer or your insurer.
+
+## Forgot password
+
+When a client chooses their own password they get a **recovery code** (12 letters and numbers, `ABCD-EFGH-JKLM`), shown once; only a hash is kept. **Forgot your password?** on the log-in page takes the username, the code and a new password: the client is logged in straight away, every other device is logged out, and the used code is swapped for a new one (shown once). Five wrong codes lock it for 15 minutes. A new code can be made in My profile (needs the password). No code? **Ask my coach** puts "Forgot their password" at the top of the coach's dashboard (the answer is the same for any username, so it doesn't show who has an account); **New password** there clears it. Recovery codes are never in the downloaded backup.

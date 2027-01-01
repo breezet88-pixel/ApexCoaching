@@ -67,6 +67,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS consents (user_id INTEGER PRIMARY KEY, version INTEGER NOT NULL, at TEXT NOT NULL, delete_asked TEXT)`,
   `CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, date TEXT NOT NULL, data TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS skinfolds (user_id INTEGER NOT NULL, date TEXT NOT NULL, sites TEXT NOT NULL, PRIMARY KEY (user_id, date))`,
+  `CREATE TABLE IF NOT EXISTS recovery (user_id INTEGER PRIMARY KEY, salt TEXT NOT NULL, hash TEXT NOT NULL, at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS reset_requests (user_id INTEGER PRIMARY KEY, at TEXT NOT NULL)`,
 ];
 const ready = new WeakMap(); // once per database, per Worker instance
 function setup(env) {
@@ -127,6 +129,16 @@ async function whoIs(req, env) {
   // in use: keep it going. Once a day at most, the 60 days start again (the cookie is renewed by /api/me)
   if (s.expires_at - now() < (SESSION_DAYS - 1) * 864e5) await env.DB.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?').bind(now() + SESSION_DAYS * 864e5, await sha256(token)).run();
   return env.DB.prepare('SELECT * FROM users WHERE id = ? AND disabled = 0').bind(s.user_id).first();
+}
+// ---------- recovery codes: the spare key for a forgotten password ----------
+// 12 letters and numbers (no look-alikes), shown once as ABCD-EFGH-JKLM, kept only as a hash; one use, then a new one.
+const CODE_SET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const cleanCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+async function newRecovery(env, userId) {
+  const b = rand(12), raw = [...b].map((x) => CODE_SET[x % CODE_SET.length]).join('');
+  const { salt, hash } = await hashPassword(raw);
+  await env.DB.prepare('INSERT INTO recovery (user_id, salt, hash, at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET salt = excluded.salt, hash = excluded.hash, at = excluded.at').bind(userId, salt, hash, isoNow()).run();
+  return raw.match(/.{4}/g).join('-');
 }
 const publicUser = (u) => ({ id: u.id, username: u.username, name: u.name, role: u.role, mustChange: !!u.must_change });
 
@@ -345,6 +357,41 @@ async function api(req, env, url) {
     return json({ user: publicUser(user) }, 200, { 'set-cookie': sessionCookie(token, SESSION_DAYS * 86400) });
   }
 
+  // forgotten password, with the recovery code: a new password straight away, and a new code
+  if (path === '/api/recover' && method === 'POST') {
+    const b = await body(req);
+    const username = String(b?.username || '').trim().toLowerCase(), code = cleanCode(b?.code), next = b?.next;
+    if (!username || !code) return fail(400, 'missing', { message: 'Type your username and your recovery code.' });
+    if (!goodPassword(next)) return fail(400, 'weak', { message: PASSWORD_RULE });
+    const ip = req.headers.get('cf-connecting-ip') || 'local', keys = [`r:${username}`, `ip:${ip}`];
+    if (await limited(env, keys, [5, 40])) return fail(429, 'too_many', { message: 'Too many wrong tries. Wait 15 minutes, or tap "Ask my coach".' });
+    const user = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
+    const rec = user ? await env.DB.prepare('SELECT salt, hash FROM recovery WHERE user_id = ?').bind(user.id).first() : null;
+    const ok = rec ? same((await hashPassword(code, rec.salt)).hash, rec.hash) : (await hashPassword(code), false);
+    if (!ok) { await addFail(env, keys); return fail(400, 'wrong_code', { message: 'That username and recovery code do not match.' }); }
+    if (user.disabled) return fail(403, 'disabled', { message: 'This account is switched off. Please contact your coach.' });
+    const { salt, hash } = await hashPassword(next);
+    await env.DB.batch([
+      env.DB.prepare('UPDATE users SET pass_hash = ?, salt = ?, must_change = 0 WHERE id = ?').bind(hash, salt, user.id),
+      env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id),
+      env.DB.prepare('DELETE FROM attempts WHERE k = ? OR k = ?').bind(`u:${username}`, `r:${username}`),
+      env.DB.prepare('DELETE FROM reset_requests WHERE user_id = ?').bind(user.id),
+    ]);
+    const recovery = await newRecovery(env, user.id), token = await newSession(env, user.id);
+    return json({ user: publicUser({ ...user, must_change: 0 }), recovery }, 200, { 'set-cookie': sessionCookie(token, SESSION_DAYS * 86400) });
+  }
+  // no code: ask the coach; the same answer whether or not the username exists
+  if (path === '/api/forgot' && method === 'POST') {
+    const b = await body(req), username = String(b?.username || '').trim().toLowerCase();
+    if (!username) return fail(400, 'missing', { message: 'Type your username first.' });
+    const ip = req.headers.get('cf-connecting-ip') || 'local';
+    if (await limited(env, [`f:${ip}`], [10])) return fail(429, 'too_many', { message: 'Please wait a few minutes and try again.' });
+    await addFail(env, [`f:${ip}`]);
+    const user = await env.DB.prepare("SELECT id FROM users WHERE username = ? AND role = 'client'").bind(username).first();
+    if (user) await env.DB.prepare('INSERT INTO reset_requests (user_id, at) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET at = excluded.at').bind(user.id, isoNow()).run();
+    return json({ ok: true });
+  }
+
   if (path === '/api/logout' && method === 'POST') {
     const token = cookieOf(req);
     if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(token)).run();
@@ -371,10 +418,23 @@ async function api(req, env, url) {
       env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(me.id), // signs out every other device
     ]);
     const token = await newSession(env, me.id);
-    return json({ user: publicUser({ ...me, must_change: 0 }) }, 200, { 'set-cookie': sessionCookie(token, SESSION_DAYS * 86400) });
+    // the first time: a recovery code for a forgotten password
+    const recovery = (await env.DB.prepare('SELECT 1 FROM recovery WHERE user_id = ?').bind(me.id).first()) ? undefined : await newRecovery(env, me.id);
+    await env.DB.prepare('DELETE FROM reset_requests WHERE user_id = ?').bind(me.id).run();
+    return json({ user: publicUser({ ...me, must_change: 0 }), recovery }, 200, { 'set-cookie': sessionCookie(token, SESSION_DAYS * 86400) });
   }
 
   if (me.must_change) return fail(403, 'must_change');
+
+  if (path === '/api/recovery' && method === 'GET') {
+    const r = await env.DB.prepare('SELECT at FROM recovery WHERE user_id = ?').bind(me.id).first();
+    return json({ recovery: r ? { at: r.at } : null });
+  }
+  if (path === '/api/recovery' && method === 'POST') { // a new code (the old one stops working); needs the password
+    const b = await body(req);
+    if (!(await checkPassword(String(b?.password || ''), me))) return fail(400, 'wrong_current', { message: 'Your password is not right.' });
+    return json({ code: await newRecovery(env, me.id) });
+  }
 
   if (path === '/api/profile' && method === 'POST') { // height, sex and VO2max test: only the fields sent change
     const b = await body(req) || {}, cur = (await bodyOf(env, me.id)).profile;
@@ -492,10 +552,11 @@ async function api(req, env, url) {
     const { results } = await env.DB.prepare(`SELECT u.id, u.username, u.name, u.role, u.must_change, u.disabled, u.created_at,
         (SELECT updated_at FROM plans p WHERE p.user_id = u.id) AS plan_at,
         (SELECT COUNT(*) FROM workouts w WHERE w.user_id = u.id AND json_extract(w.data, '$.finished') = 1) AS done,
-        (SELECT MAX(json_extract(w.data, '$.date')) FROM workouts w WHERE w.user_id = u.id AND json_extract(w.data, '$.finished') = 1) AS last
+        (SELECT MAX(json_extract(w.data, '$.date')) FROM workouts w WHERE w.user_id = u.id AND json_extract(w.data, '$.finished') = 1) AS last,
+        (SELECT at FROM reset_requests q WHERE q.user_id = u.id) AS reset_asked
       FROM users u ORDER BY u.role = 'coach' DESC, u.name COLLATE NOCASE`).all();
     const clients = [];
-    for (const r of results) clients.push({ id: r.id, username: r.username, name: r.name, role: r.role, mustChange: !!r.must_change, disabled: !!r.disabled, createdAt: r.created_at, planAt: r.plan_at, done: r.done || 0, last: r.last,
+    for (const r of results) clients.push({ id: r.id, username: r.username, name: r.name, role: r.role, mustChange: !!r.must_change, disabled: !!r.disabled, createdAt: r.created_at, planAt: r.plan_at, done: r.done || 0, last: r.last, resetAsked: r.reset_asked || null,
       consent: await consentOf(env, r.id), intake: await intakeOf(env, r.id), summary: await summaryOf(env, r.id) });
     return json({ clients, privacyVersion: PRIVACY_VERSION });
   }
@@ -550,7 +611,8 @@ async function api(req, env, url) {
       await env.DB.batch([
         env.DB.prepare('UPDATE users SET pass_hash = ?, salt = ?, must_change = 1 WHERE id = ?').bind(hash, salt, id),
         env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id),
-        env.DB.prepare('DELETE FROM attempts WHERE k = ?').bind(`u:${u.username}`),
+        env.DB.prepare('DELETE FROM attempts WHERE k = ? OR k = ?').bind(`u:${u.username}`, `r:${u.username}`),
+        env.DB.prepare('DELETE FROM reset_requests WHERE user_id = ?').bind(id),
       ]);
       return json({ client: { id, username: u.username, name: u.name }, tempPassword: temp });
     }
@@ -562,7 +624,7 @@ async function api(req, env, url) {
       return json({ ok: true });
     }
     if (!action && method === 'DELETE') {
-      await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'plans WHERE user_id', 'workouts WHERE user_id', 'profiles WHERE user_id', 'weights WHERE user_id', 'skinfolds WHERE user_id', 'activities WHERE user_id', 'consents WHERE user_id', 'pauses WHERE user_id', 'measures WHERE user_id', 'intakes WHERE user_id'].map((t) => env.DB.prepare(`DELETE FROM ${t} = ?`).bind(id)));
+      await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'plans WHERE user_id', 'workouts WHERE user_id', 'profiles WHERE user_id', 'weights WHERE user_id', 'skinfolds WHERE user_id', 'activities WHERE user_id', 'consents WHERE user_id', 'pauses WHERE user_id', 'measures WHERE user_id', 'intakes WHERE user_id', 'recovery WHERE user_id', 'reset_requests WHERE user_id'].map((t) => env.DB.prepare(`DELETE FROM ${t} = ?`).bind(id)));
       return json({ ok: true });
     }
   }
@@ -606,7 +668,7 @@ async function api(req, env, url) {
 // Every Monday night (the cron in wrangler.toml) a copy of every table goes into a second, private D1 database
 // (BACKUP); the last 52 (a year) are kept. The coach can also download a copy. Log-in sessions, failed log-ins and the
 // key for Claude are left out; a downloaded copy also leaves out password hashes.
-const BACKUP_SKIP = new Set(['sessions', 'attempts', 'api_keys']);
+const BACKUP_SKIP = new Set(['sessions', 'attempts', 'api_keys', 'reset_requests']);
 export const BACKUP_KEEP = 52; const BACKUP_PART = 500000;
 async function dumpAll(env, forDownload) {
   await setup(env);
@@ -616,6 +678,8 @@ async function dumpAll(env, forDownload) {
     if (BACKUP_SKIP.has(name)) continue;
     let rows = (await env.DB.prepare(`SELECT * FROM "${name}"`).all()).results;
     if (forDownload && name === 'users') rows = rows.map(({ pass_hash, salt, ...u }) => u);
+    if (forDownload && name === 'recovery') continue;
+    if (forDownload && name === 'meta') rows = rows.filter((r) => r.k !== 'coach_seed');
     tables[name] = rows;
   }
   return { app: 'apex-coaching', version: 1, at: isoNow(), passwords: !forDownload, tables };

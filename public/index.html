@@ -29,8 +29,39 @@
     <label class="field">Password<span class="pw"><input id="lPass" name="password" type="password" autocomplete="current-password" required><button type="button" data-show="lPass">Show</button></span></label>
     <p class="err" id="lErr" role="alert"></p>
     <button class="btn wide" id="lBtn">Log in</button>
-    <p class="note">Forgot your password? Ask your coach for a new one.</p>
+    <p><button type="button" class="linkish" id="forgotBtn">Forgot your password?</button></p>
   </form>
+</section>
+
+<!-- forgot password: the recovery code, or ask the coach -->
+<section id="s-forgot" class="screen" hidden>
+  <form class="panel" id="forgotForm">
+    <div class="logo"><img src="icons/apex-logo.jpg" alt="Apex by Breeze logo" width="56" height="51"><h1>Forgot your password?</h1></div>
+    <p>Use the recovery code you saved when you chose your password. It looks like <b>ABCD-EFGH-JKLM</b>.</p>
+    <label class="field">Username<input id="fUser" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+    <label class="field">Recovery code<input id="fCode" autocapitalize="characters" spellcheck="false" autocomplete="off" maxlength="20" placeholder="ABCD-EFGH-JKLM"></label>
+    <p class="note">New password: exactly 4 letters and 2 numbers, with at least 1 capital letter, for example <b>Brz4k7</b>.</p>
+    <label class="field">New password<span class="pw"><input id="fNew" type="password" autocomplete="new-password" maxlength="6"><button type="button" data-show="fNew">Show</button></span></label>
+    <label class="field">New password again<input id="fNew2" type="password" autocomplete="new-password" maxlength="6"></label>
+    <p class="err" id="fErr" role="alert"></p>
+    <button class="btn wide">Reset my password</button>
+    <div class="set" style="margin-top:14px"><h3>No recovery code?</h3><p class="note">Type your username above, then tap below. Your coach sees it in the app and sends you a new temporary password.</p>
+      <button type="button" class="btn ghost" id="fAsk">Ask my coach</button><p class="note" id="fAskMsg" role="status"></p></div>
+    <p><button type="button" class="linkish" id="fBack">← Back to log in</button></p>
+  </form>
+</section>
+
+<!-- the recovery code, shown once -->
+<section id="s-code" class="screen" hidden>
+  <div class="panel">
+    <div class="logo"><img src="icons/apex-logo.jpg" alt="Apex by Breeze logo" width="56" height="51"><h1>Your recovery code</h1></div>
+    <p>If you ever forget your password, this code lets you choose a new one yourself. <b>Save it now</b>: take a screenshot or write it down. It is shown only once.</p>
+    <p class="rcode" id="rcode"></p>
+    <button type="button" class="btn ghost wide" id="rcCopy">Copy the code</button>
+    <label class="check"><input type="checkbox" id="rcSaved"> I have saved my recovery code.</label>
+    <p class="err" id="rcErr" role="alert"></p>
+    <button type="button" class="btn wide" id="rcGo">Continue</button>
+  </div>
 </section>
 
 <!-- privacy consent (clients, once, and again when the notice changes) -->
@@ -193,6 +224,16 @@
       <p class="err" id="pErr" role="alert"></p>
       <button class="btn">Change password</button>
     </form>
+    <div class="set" id="recBox">
+      <h3>Recovery code</h3>
+      <p class="note">Your spare key: if you forget your password, tap "Forgot your password?" on the log-in page and use this code.</p>
+      <p class="note" id="recState"></p>
+      <div id="recOut"></div>
+      <details><summary class="linkish">Make a new recovery code</summary>
+        <p class="note">The old code stops working. Type your password to make a new one.</p>
+        <label class="field">Password<input class="inp" id="recPw" type="password" autocomplete="current-password"></label>
+        <button type="button" class="btn ghost" id="recNew">Make a new code</button><p class="err" id="recErr" role="alert"></p></details>
+    </div>
     <div class="set">
       <h3>Log out</h3>
       <p>Log out of Apex Coaching on this device.</p>

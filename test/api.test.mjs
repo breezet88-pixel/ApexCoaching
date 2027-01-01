@@ -381,3 +381,44 @@ test('backups: weekly copy to the backup database, coach-only download without p
   assert.equal((await c2('POST', '/api/coach/backups')).status, 400);
   assert.equal((await c2('GET', '/api/coach/backup')).status, 200);
 });
+
+test('forgot password: a recovery code resets it straight away (one use), or the client asks the coach', async () => {
+  const env = fresh(), c = await coach(env);
+  const { client: nc, tempPassword: temp } = await newClient(env, c, 'Forgot Me');
+  // choosing their own password gives a recovery code, once
+  const s = client(env, '5.5.5.5');
+  await s('POST', '/api/login', { username: nc.username, password: temp });
+  const first = await s('POST', '/api/password', { current: temp, next: 'Frgt12' });
+  assert.equal(first.status, 200); assert.match(first.body.recovery, /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  const code = first.body.recovery;
+  assert.equal((await s('POST', '/api/password', { current: 'Frgt12', next: 'Frgt34' })).body.recovery, undefined);
+  assert.ok((await s('GET', '/api/recovery')).body.recovery.at);
+  // wrong code, bad new password, unknown user: refused, and the same message for a wrong user as a wrong code
+  const anon = client(env, '6.6.6.6');
+  assert.equal((await anon('POST', '/api/recover', { username: nc.username, code: 'AAAA-BBBB-CCCC', next: 'Newp12' })).status, 400);
+  assert.equal((await anon('POST', '/api/recover', { username: nc.username, code, next: 'weak' })).status, 400);
+  const nobody = await anon('POST', '/api/recover', { username: 'nobody', code, next: 'Newp12' });
+  assert.equal(nobody.status, 400); assert.equal(nobody.body.error, 'wrong_code');
+  // the right code (typed in small letters, no dashes): new password, logged in, a new code; the old code is used up
+  const ok = await anon('POST', '/api/recover', { username: nc.username.toUpperCase(), code: code.toLowerCase().replace(/-/g, ''), next: 'Newp12' });
+  assert.equal(ok.status, 200); assert.ok(ok.setCookie); assert.ok(ok.body.recovery && ok.body.recovery !== code);
+  assert.equal((await anon('GET', '/api/me')).status, 200);
+  assert.equal((await s('GET', '/api/me')).status, 401); // other devices logged out
+  assert.equal((await client(env, '7.7.7.7')('POST', '/api/recover', { username: nc.username, code, next: 'Agan12' })).status, 400);
+  const l = client(env, '8.8.8.8'); assert.equal((await l('POST', '/api/login', { username: nc.username, password: 'Newp12' })).status, 200);
+  // a new code from the profile needs the password
+  assert.equal((await anon('POST', '/api/recovery', { password: 'nope' })).status, 400);
+  const again = await anon('POST', '/api/recovery', { password: 'Newp12' }); assert.equal(again.status, 200); assert.match(again.body.code, /-/);
+  // too many wrong codes: locked for a while
+  const bad = client(env, '9.9.9.1');
+  for (let i = 0; i < 5; i++) await bad('POST', '/api/recover', { username: nc.username, code: 'AAAA-AAAA-AAAA', next: 'Newp12' });
+  assert.equal((await bad('POST', '/api/recover', { username: nc.username, code: again.body.code, next: 'Newp12' })).status, 429);
+  // ask the coach: same answer for any username; only a real client shows on the dashboard; a reset clears it
+  assert.equal((await anon('POST', '/api/forgot', { username: 'nobody' })).status, 200);
+  assert.equal((await anon('POST', '/api/forgot', { username: nc.username })).status, 200);
+  let row = (await c('GET', '/api/coach/clients')).body.clients.find((x) => x.id === nc.id); assert.ok(row.resetAsked);
+  assert.equal((await c('POST', `/api/coach/clients/${nc.id}/reset`)).status, 200);
+  row = (await c('GET', '/api/coach/clients')).body.clients.find((x) => x.id === nc.id); assert.equal(row.resetAsked, null);
+  // the download never holds recovery codes
+  const d = await c('GET', '/api/coach/backup'); assert.equal(d.body.tables.recovery, undefined);
+});

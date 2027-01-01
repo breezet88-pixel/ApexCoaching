@@ -1280,6 +1280,16 @@
    "muscles": "Triceps (stretch)",
    "image": "demos/apex-overhead-triceps-stretch.webp"
   },
+  "Pallof press": {
+   "how": "Stand side-on to a cable set at chest height, holding the handle at your chest with both hands. Press it straight out in front of you and hold, without letting the cable turn you, then bring it back.",
+   "points": [
+    "Feet shoulder-width, knees soft",
+    "Don't let your body twist towards the cable",
+    "Hold 2 seconds with arms straight"
+   ],
+   "muscles": "Core, obliques (anti-twist)",
+   "image": "demos/apex-pallof-press.webp"
+  },
   "Plank": {
    "how": "On your forearms and toes, hold your body in a straight line from head to heels and brace your core.",
    "points": [
@@ -1379,6 +1389,16 @@
    ],
    "muscles": "Glutes, quads, balance",
    "image": "demos/apex-reverse-lunge-to-knee-drive.webp"
+  },
+  "Rower": {
+   "how": "Sit with your feet strapped in, knees bent, arms straight. Push with your legs first, then lean back a little and pull the handle to your lower ribs. Reverse it to go back.",
+   "points": [
+    "Legs, then body, then arms",
+    "Back straight, don't round",
+    "Slow on the way back, fast on the push"
+   ],
+   "muscles": "Legs, back, heart and lungs",
+   "image": "demos/apex-rower.webp"
   },
   "Russian twist": {
    "how": "Sit leaning back with feet up or down and twist a weight from side to side.",
@@ -1549,6 +1569,16 @@
    ],
    "muscles": "Calves",
    "image": "demos/apex-standing-calf-raise.webp"
+  },
+  "Standing quad stretch": {
+   "how": "Stand on one leg, holding something for balance if you need to. Bend the other knee and hold your foot behind you, pulling your heel gently towards your glute.",
+   "points": [
+    "Knees side by side",
+    "Stand tall, squeeze the glute of the bent leg",
+    "Hold 20 to 30 seconds each leg"
+   ],
+   "muscles": "Quads, front of the thigh (stretch)",
+   "image": "demos/apex-standing-quad-stretch.webp"
   },
   "Stationary bike": {
    "how": "Set the seat so your knee is slightly bent at the bottom, then pedal at the pace your workout asks for.",

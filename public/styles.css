@@ -308,3 +308,11 @@ fieldset.health{border:1px solid var(--line);border-radius:12px;padding:10px 12p
 .libgrp h3{margin:0 0 6px}.libgrp .mut{color:var(--mut);font-weight:400;font-size:14px}
 .edrow{display:grid;grid-template-columns:minmax(0,13em) 1fr;gap:4px 10px;align-items:center;margin:4px 0 12px;padding-bottom:10px;border-bottom:1px solid var(--line)}.edrow input:first-child{grid-column:1/-1;font-weight:600}.edrow .eddemo{font-size:13px;color:var(--mut)}.edsec{margin:12px 0 2px;font-size:15px}.edsave{position:sticky;bottom:0;background:var(--bg);padding:10px 0;margin-top:10px;border-top:1px solid var(--line,#ccc)}.viewing #editPlan{margin-right:6px}
 .rcode{font:700 28px/1.3 ui-monospace,Menlo,monospace;letter-spacing:2px;text-align:center;background:var(--soft);border:2px dashed var(--red);border-radius:12px;padding:14px 8px;margin:12px 0;user-select:all}
+details.libgrp{padding:0;margin-bottom:10px}
+details.libgrp>summary{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px;font-weight:700;font-size:16px;cursor:pointer;list-style:none}
+details.libgrp>summary::-webkit-details-marker{display:none}
+details.libgrp>summary::before{content:'▸';color:var(--redink);margin-right:2px;transition:transform .15s}
+details.libgrp[open]>summary::before{transform:rotate(90deg)}
+details.libgrp>summary span:first-of-type{flex:1}
+details.libgrp>summary .mut{font-weight:600;font-size:13px}
+details.libgrp>.wcl{margin:0;padding:0 14px 10px}

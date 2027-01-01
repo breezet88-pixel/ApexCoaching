@@ -470,6 +470,14 @@ function libGroup(name, d) {
   if (/^(abs|core|deep core|obliques|grip|serratus)/.test(first)) return 'Core';
   return 'Legs and glutes';
 }
+// Which body-part headings are open (kept while you move around the app).
+const libOpen = new Set();
+document.addEventListener('toggle', (e) => {
+  const g = e.target.closest && e.target.matches('details.libgrp') && e.target.dataset.g;
+  if (!g || $('libQ').value.trim()) return;
+  if (e.target.open) libOpen.add(g); else libOpen.delete(g);
+}, true);
+
 function renderLibrary() {
   const q = $('libQ').value.trim().toLowerCase();
   const names = Object.keys(demoLib);
@@ -478,8 +486,8 @@ function renderLibrary() {
   if (!hit.length) { $('libBox').innerHTML = '<p class="note">No move matches that. Try another word.</p>'; return; }
   const by = {};
   for (const n of hit) (by[libGroup(n, demoLib[n])] ||= []).push(n);
-  $('libBox').innerHTML = LIB_GROUPS.filter((g) => by[g]).map((g) => `<div class="set libgrp"><h3>${esc(g)} <span class="mut">(${by[g].length})</span></h3>
-    <ul class="wcl">${by[g].sort((a, b) => a.localeCompare(b)).map((n) => `<li class="hasdemo"><details class="demo mini"><summary><span>${esc(n)} <i>▶ demo</i></span><span>${esc(String(demoLib[n].muscles || '').split(',')[0])}</span></summary>${demoBody({ ...demoLib[n], key: n, note: '' })}</details></li>`).join('')}</ul></div>`).join('');
+  $('libBox').innerHTML = LIB_GROUPS.filter((g) => by[g]).map((g) => `<details class="set libgrp" data-g="${esc(g)}"${q || libOpen.has(g) ? ' open' : ''}><summary><span>${esc(g)}</span><span class="mut">${by[g].length} ${by[g].length === 1 ? 'move' : 'moves'}</span></summary>
+    <ul class="wcl">${by[g].sort((a, b) => a.localeCompare(b)).map((n) => `<li class="hasdemo"><details class="demo mini"><summary><span>${esc(n)} <i>▶ demo</i></span><span>${esc(String(demoLib[n].muscles || '').split(',')[0])}</span></summary>${demoBody({ ...demoLib[n], key: n, note: '' })}</details></li>`).join('')}</ul></details>`).join('');
 }
 $('libQ').addEventListener('input', () => renderLibrary());
 const demoBox = (name) => { const d = demoFor(name); return d ? `<details class="demo"><summary>▶ Show demo</summary>${demoBody(d)}</details>` : ''; };

@@ -334,14 +334,17 @@ test('new-client questions: required answers checked; they fill the profile and 
   const env = fresh(), c = await coach(env);
   const made = await newClient(env, c, 'Ivy Client');
   const s = await loginAndSet(env, made.client.username, made.tempPassword, 'Ivyc12', '5.6.7.17');
-  const good = { goal: 'Build muscle', dob: '1995-06-01', sex: 'female', heightCm: 165, weightKg: 62.5, years: 'under1', days: 4, mins: 60, where: 'both', kit: 'Dumbbells 2–10 kg, mat', injuries: 'Sore lower back sometimes', medical: 'None', start: '2027-01-11' };
+  const good = { goal: 'Build muscle', dob: '1995-06-01', sex: 'female', heightCm: 165, weightKg: 62.5, years: 'under1', days: 4, mins: 60, where: 'both', kit: 'Dumbbells 2–10 kg, mat', injuries: 'Sore lower back sometimes', medical: 'None', start: '2027-01-11', health: ['no', 'no', 'no', 'no', 'no', 'yes', 'no', 'no'] };
   assert.equal((await s('POST', '/api/intake', { ...good, goal: '' })).status, 400);
   assert.equal((await s('POST', '/api/intake', { ...good, days: 9 })).status, 400);
   assert.equal((await s('POST', '/api/intake', { ...good, where: 'beach' })).status, 400);
+  assert.equal((await s('POST', '/api/intake', { ...good, health: ['no', 'no'] })).status, 400);
+  assert.equal((await s('POST', '/api/intake', { ...good, health: [...good.health.slice(0, 7), 'maybe'] })).status, 400);
   const r = await s('POST', '/api/intake', good);
   assert.equal(r.status, 200); assert.equal(r.body.intake.days, 4); assert.ok(r.body.intake.at);
   assert.equal(r.body.body.profile.dob, '1995-06-01'); assert.equal(r.body.body.profile.heightCm, 165); assert.equal(r.body.body.weights[0].kg, 62.5);
   assert.equal((await s('GET', '/api/me')).body.intake.kit, 'Dumbbells 2–10 kg, mat');
   assert.equal((await c('GET', `/api/coach/clients/${made.client.id}`)).body.intake.injuries, 'Sore lower back sometimes');
+  assert.equal((await c('GET', `/api/coach/clients/${made.client.id}`)).body.intake.health[5], 'yes');
   assert.ok((await c('GET', '/api/coach/clients')).body.clients.find((x) => x.id === made.client.id).intake.at);
 });

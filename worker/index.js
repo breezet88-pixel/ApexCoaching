@@ -4,7 +4,7 @@
 // Passwords are stored as PBKDF2 hashes, sessions as SHA-256 hashes of random tokens: nothing readable.
 // Each client can only read and write their own plan and workouts; only the coach sees everyone.
 
-import { workout } from '../public/plan.js';
+import { workout, planWorkouts } from '../public/plan.js';
 
 // the privacy notice version: raise it when the notice changes, and clients are asked again
 export const PRIVACY_VERSION = 1;
@@ -246,6 +246,7 @@ const INTAKE = {
   years: { req: true, one: ['new', 'under1', '1to3', 'over3'] }, days: { req: true, num: [1, 7] }, mins: { num: [15, 180] }, where: { req: true, one: ['gym', 'home', 'both'] },
   kit: { max: 400 }, injuries: { max: 600 }, medical: { max: 600 }, likes: { max: 400 }, start: { date: true },
 };
+const HEALTH_QS = 8; // the health screening: yes/no each, all required (the questions are in public/app.js)
 function checkIntake(b) {
   const out = {};
   for (const [k, r] of Object.entries(INTAKE)) {
@@ -257,6 +258,9 @@ function checkIntake(b) {
     if (r.max && v.length > r.max) return [k, null];
     out[k] = v;
   }
+  const h = b?.health;
+  if (!Array.isArray(h) || h.length !== HEALTH_QS || !h.every((x) => x === 'yes' || x === 'no')) return ['health', null];
+  out.health = h;
   return [null, out];
 }
 async function intakeOf(env, userId) {
@@ -296,6 +300,7 @@ async function summaryOf(env, userId) {
   for (let d = last ? dayAdd(last, 1) : plan.start || t; d < t; d = dayAdd(d, 1)) if (!paused(d)) out.quietDays++;
   try {
     out.next = workout(plan, cur).type.name;
+    const total = planWorkouts(plan); out.planLeft = total - cur; out.planEnds = dayAdd(first, Math.max(0, total - cur - 1));
     for (let n = cur; n < cur + 400; n++) if (workout(plan, n).type.kind === 'test') { out.nextTest = dayAdd(first, n - cur); break; }
   } catch { /* a plan the engine can't read: leave it blank */ }
   return out;
@@ -403,7 +408,7 @@ async function api(req, env, url) {
   // ---------- privacy: consent, a copy of everything, asking for deletion ----------
   if (path === '/api/intake' && method === 'POST') {
     const [bad, out] = checkIntake(await body(req));
-    if (bad) return fail(400, bad, { message: { goal: 'Choose your goal.', dob: 'Check your date of birth.', sex: 'Choose male or female.', heightCm: 'Height in cm: 100 to 250.', weightKg: 'Weight in kg: 20 to 400.', years: 'Choose how long you have been training.', days: 'Days a week: 1 to 7.', mins: 'Minutes a session: 15 to 180.', where: 'Choose gym, home or both.' }[bad] || 'Keep the answers shorter.' });
+    if (bad) return fail(400, bad, { message: { goal: 'Choose your goal.', dob: 'Check your date of birth.', sex: 'Choose male or female.', heightCm: 'Height in cm: 100 to 250.', weightKg: 'Weight in kg: 20 to 400.', years: 'Choose how long you have been training.', days: 'Days a week: 1 to 7.', mins: 'Minutes a session: 15 to 180.', where: 'Choose gym, home or both.', health: 'Answer every health question, yes or no.' }[bad] || 'Keep the answers shorter.' });
     await env.DB.prepare('INSERT INTO intakes (user_id, data, at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, at = excluded.at').bind(me.id, JSON.stringify(out), isoNow()).run();
     // the answers fill in the profile (what is not set yet) and today's weigh-in
     const p = await env.DB.prepare('SELECT data FROM profiles WHERE user_id = ?').bind(me.id).first(), cur = p ? JSON.parse(p.data) : {};

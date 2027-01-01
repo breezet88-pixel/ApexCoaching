@@ -202,6 +202,15 @@ document.addEventListener('click', (e) => {
 // ---------- the new-client questions ----------
 const YEARS = { new: 'New to training', under1: 'Less than 1 year', '1to3': '1 to 3 years', over3: 'More than 3 years' };
 const WHERE = { gym: 'Gym', home: 'Home', both: 'Both' };
+const HEALTH = ['Has a doctor ever said you have a heart problem or high blood pressure?',
+  'Do you get chest pain when resting, in daily life, or when you exercise?',
+  'In the last 12 months, have you lost your balance from dizziness, or fainted?',
+  'Do you have any other long-term medical condition (for example diabetes, asthma, epilepsy)?',
+  'Do you take prescribed medicine for a long-term condition?',
+  'In the last 12 months, have you had a bone, joint or muscle problem that exercise could make worse?',
+  'Has a doctor ever said you should only exercise with medical supervision?',
+  'Are you pregnant, or have you had a baby in the last 6 months?'];
+const healthYes = (a) => (a?.health || []).map((x, i) => (x === 'yes' ? HEALTH[i] : null)).filter(Boolean);
 const GOALS = ['Lose fat', 'Build muscle', 'Get stronger', 'Get fitter', 'Tone up', 'Better health', 'Sport performance'];
 function intakeForm(a = {}) {
   const p = (S.body || EMPTY_BODY).profile, val = (k, d = '') => esc(a[k] ?? d), opt = (o, cur) => Object.entries(o).map(([k, v]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${esc(v)}</option>`).join('');
@@ -219,6 +228,10 @@ function intakeForm(a = {}) {
       <label class="field">Where will you train?<select class="inp" name="where" required><option value="">Choose</option>${opt(WHERE, a.where)}</select></label>
     </div>
     <label class="field">Kit you have at home (if you train at home)<textarea class="inp" name="kit" maxlength="400" placeholder="e.g. Dumbbells 2 to 12 kg, bench, bands, mat">${val('kit')}</textarea></label>
+    <fieldset class="health"><legend>Health check: answer each one</legend>
+      ${HEALTH.map((q, i) => `<div class="hq"><span>${i + 1}. ${esc(q)}</span><span class="yn"><label><input type="radio" name="h${i}" value="no" required ${a.health?.[i] === 'no' ? 'checked' : ''}> No</label><label><input type="radio" name="h${i}" value="yes" ${a.health?.[i] === 'yes' ? 'checked' : ''}> Yes</label></span></div>`).join('')}
+      <p class="note">If you answer yes to any of these, please see your doctor before you start and tell your coach what they say.</p>
+    </fieldset>
     <label class="field">Injuries, or anything that hurts<textarea class="inp" name="injuries" maxlength="600" placeholder="e.g. Left knee aches on stairs. Write None if nothing.">${val('injuries')}</textarea></label>
     <label class="field">Medical: conditions, medicine, pregnancy, anything your coach should know<textarea class="inp" name="medical" maxlength="600" placeholder="Write None if nothing.">${val('medical')}</textarea></label>
     <label class="field">Moves or training you like or don't like (optional)<textarea class="inp" name="likes" maxlength="400">${val('likes')}</textarea></label>
@@ -232,7 +245,8 @@ function bindIntake(done) {
   const f = $('qForm'); if (!f) return;
   f.onsubmit = async (e) => {
     e.preventDefault(); $('qErr').textContent = '';
-    try { const r = await call('POST', '/api/intake', Object.fromEntries(new FormData(f))); S.intake = r.intake; S.body = { ...S.body, ...r.body }; saveCache(); fillBodyForm(); done(); }
+    const data = Object.fromEntries(new FormData(f)); data.health = HEALTH.map((_, i) => data['h' + i] || ''); for (let i = 0; i < HEALTH.length; i++) delete data['h' + i];
+    try { const r = await call('POST', '/api/intake', data); S.intake = r.intake; S.body = { ...S.body, ...r.body }; saveCache(); fillBodyForm(); done(); }
     catch (err) { $('qErr').textContent = err.message || 'Could not save. Check your connection.'; }
   };
 }
@@ -240,13 +254,16 @@ function answersList(a) {
   if (!a) return '';
   const rows = [['Goal', `${a.goal}${a.goalMore ? `: ${a.goalMore}` : ''}`], ['Date of birth', a.dob ? long(a.dob) : ''], ['Sex', a.sex === 'male' ? 'Male' : a.sex === 'female' ? 'Female' : ''], ['Height', a.heightCm ? `${a.heightCm} cm` : ''], ['Weight', a.weightKg ? `${a.weightKg} kg` : ''],
     ['Training', YEARS[a.years] || ''], ['Days a week', a.days || ''], ['Session', a.mins ? `${a.mins} min` : ''], ['Where', WHERE[a.where] || ''], ['Home kit', a.kit], ['Injuries', a.injuries], ['Medical', a.medical], ['Likes / dislikes', a.likes], ['Start', a.start ? long(a.start) : '']];
-  return `<ul class="info answers">${rows.filter(([, v]) => v).map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(String(v))}</span></li>`).join('')}</ul><p class="note">Answered on ${esc(long(a.at.slice(0, 10)))}.</p>`;
+  const yes = healthYes(a);
+  const hx = a.health ? (yes.length ? `<div class="flag bad"><b>Health check: ${yes.length} yes</b><ul>${yes.map((q) => `<li>${esc(q)}</li>`).join('')}</ul>Ask for a doctor's go-ahead before they start.</div>` : '<p class="flag good">Health check: no to every question.</p>') : '';
+  return hx + `<ul class="info answers">${rows.filter(([, v]) => v).map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(String(v))}</span></li>`).join('')}</ul><p class="note">Answered on ${esc(long(a.at.slice(0, 10)))}.</p>`;
 }
 function renderNoPlan() {
   const box = $('noplanBox'), a = S.intake;
   if (S.readOnly) { box.innerHTML = `<div class="nop"><h2>${esc(firstName(S.who.name))} has no plan yet</h2>${a ? `<p class="note">Their answers are in: send them to Claude to build the plan.</p>${answersList(a)}` : '<p class="note">They have not answered the questions yet.</p>'}</div>`; return; }
   if (!a) { box.innerHTML = `<div class="nop"><h2>A few questions first</h2><p class="note">Your coach builds your personal plan from these answers. It takes about 5 minutes.</p></div>${intakeForm()}`; bindIntake(renderNoPlan); return; }
   box.innerHTML = `<div class="nop"><h2>Your plan is on its way</h2><p class="note">Thanks! Your coach has your answers and is building your personal plan. It appears here as soon as it's ready: pull down or reopen the app to check.</p></div>
+    ${healthYes(a).length ? '<div class="flag bad"><b>Please see your doctor before you start.</b> You answered yes to a health question. Tell your coach what your doctor says.</div>' : ''}
     <details class="set"><summary><b>My answers</b> (change them if something changes)</summary>${answersList(a)}${intakeForm(a)}</details>`;
   bindIntake(renderNoPlan);
 }
@@ -1217,12 +1234,40 @@ function drawChart(wrap, pts, key, kind) {
 }
 
 // ---------- coach: clients ----------
-const waText = (c, pw) => `Hi ${firstName(c.name)}! Here's your Apex Coaching log-in 💪\n\nApp: ${location.origin}\nUsername: ${c.username}\nTemporary password: ${pw}\n\nYou'll choose your own password when you log in. To put the app on your home screen: iPhone, tap Share then "Add to Home Screen"; Android, tap ⋮ then "Install app".`;
+const waText = (c, pw, fresh = true) => (fresh ? `Hi ${firstName(c.name)}! Welcome to Apex Coaching 💪 This is where your personal training plan lives.
+
+*1. Open the app*
+${location.origin}
+
+*2. Log in*
+Username: ${c.username}
+Temporary password: ${pw}
+
+*3. Choose your own password*
+Exactly 4 letters and 2 numbers, with at least 1 capital letter (for example Gymx24). Capitals matter.
+
+*4. Put it on your home screen*
+iPhone: open the link in Safari, tap Share (the square with the arrow), then "Add to Home Screen".
+Android: open the link in Chrome, tap ⋮ (top right), then "Install app" or "Add to Home screen".
+
+*5. Answer the questions*
+Read and agree to the privacy notice, then answer the questions about your goals, training and health (about 5 minutes). I build your plan from your answers.
+
+Each day: warm up, do the exercises in order, cool down, then tap Finish. Questions? Just WhatsApp me.
+Coach Breeze` : `Hi ${firstName(c.name)}! Here's a new password for Apex Coaching.
+
+App: ${location.origin}
+Username: ${c.username}
+Temporary password: ${pw}
+
+Log in and choose your own password: exactly 4 letters and 2 numbers, with at least 1 capital letter.
+Coach Breeze`);
 function showCred(c, pw, what) {
-  const text = waText(c, pw);
+  const text = waText(c, pw, what === 'Account created');
   $('cred').innerHTML = `<div class="newcred"><b>${esc(what)}: ${esc(c.name)}</b>
     <span>Username <code>${esc(c.username)}</code></span><span>Temporary password <code>${esc(pw)}</code></span>
     <span class="note">This password is shown only now. Send it to them; they choose their own when they log in.</span>
+    <details class="msg"><summary>See the message</summary><pre>${esc(text)}</pre></details>
     <div class="acts"><a class="btn" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">Send on WhatsApp</a> <button type="button" class="btn ghost" id="copyCred">Copy message</button></div></div>`;
   $('copyCred').onclick = async () => { try { await navigator.clipboard.writeText(text); $('copyCred').textContent = 'Copied'; } catch { $('copyCred').textContent = 'Copy did not work: select the text instead'; } };
   $('cred').scrollIntoView({ block: 'nearest' });
@@ -1241,7 +1286,10 @@ async function renderClients() {
       else if (c.mustChange) f.push(['warn', 'Has not logged in yet', 3]);
       else if (!c.consent?.version || c.consent.version < privacyVersion) f.push(['warn', 'Has not agreed to the privacy notice yet', 2]);
       if (s.pause) f.push(['off', `⏸️ Paused until ${fmt(s.pause.to, { day: 'numeric', month: 'short' })} (${REASON[s.pause.reason].toLowerCase()})`, 8]);
+      if (healthYes(c.intake).length) f.push(['bad', `Health check: ${healthYes(c.intake).length} yes: get a doctor's go-ahead`, 0]);
       if (!c.planAt) f.push(c.intake ? ['bad', 'Answers in: ready for their plan', 1] : ['warn', 'No plan yet: waiting for their answers', 5]);
+      else if (s.planLeft != null && s.planLeft <= 0) f.push(['bad', 'Plan finished: build the next block', 1]);
+      else if (s.planLeft != null && s.planLeft <= 14) f.push(['warn', `Plan ends ${fmt(s.planEnds, { day: 'numeric', month: 'short' })} (${s.planLeft} workout${s.planLeft === 1 ? '' : 's'} left)`, 3]);
       else if (s.pause) { /* nothing to chase while paused */ }
       else if (s.quietDays >= 3) f.push(['bad', s.last ? `Quiet: last workout ${ago(s.last)}` : `Quiet: no workout for ${s.quietDays} days`, 1]);
       else if (s.pct14 != null && s.pct14 < 60 && s.days14 >= 7) f.push(['warn', `Low consistency: ${s.pct14}% in 14 days`, 4]);
@@ -1270,6 +1318,7 @@ async function renderClients() {
         <li><span>This week</span><span>${s.week} of 7 days${s.pausedWeek ? ` (${s.pausedWeek} paused)` : ''}${s.activitiesWeek ? ` · ${s.activitiesWeek} own activit${s.activitiesWeek > 1 ? 'ies' : 'y'}` : ''}</span></li>
         <li><span>Last 14 days</span><span>${s.pct14 == null ? '–' : `${s.pct14}% (${s.done14} of ${s.days14} days)`}${s.streak > 1 ? ` · ${s.streak}-day streak` : ''}</span></li>
         ${s.next ? `<li><span>Up next</span><span>${esc(s.next)}</span></li>` : ''}
+        ${s.planEnds ? `<li><span>Plan ends</span><span>${s.planLeft > 0 ? esc(fmt(s.planEnds, { day: 'numeric', month: 'short', year: 'numeric' })) : 'Finished: repeating'}</span></li>` : ''}
         ${s.nextTest ? `<li><span>Next test day</span><span>${esc(fmt(s.nextTest, { weekday: 'short', day: 'numeric', month: 'short' }))}${s.nextTest === t ? ' (today)' : ''}</span></li>` : ''}
       </ul>` : ''}
       <div class="acts">${c.role === 'coach' ? '' : `<button type="button" data-view="${c.id}">View their plan</button><button type="button" data-reset="${c.id}">New password</button><button type="button" data-off="${c.id}" data-now="${c.disabled ? 1 : 0}">${c.disabled ? 'Switch on' : 'Switch off'}</button><button type="button" class="danger" data-del="${c.id}" data-name="${esc(c.name)}">Delete</button>`}</div>

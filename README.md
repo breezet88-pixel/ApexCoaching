@@ -66,3 +66,10 @@ My profile → Pause my plan (or the coach, from a client's card on the dashboar
 - **Fixing a workout:** finished workouts are locked; "✏️ Fix a mistake" opens them. Changes save as you type, the workout stays finished and shows "Corrected on …".
 - **New-client questions:** a client with no plan answers the coach's questions in the app (goal, date of birth, sex, height, weight, training years, days a week, session time, gym/home/both, home kit, injuries, medical, likes, start date): `POST /api/intake`, table `intakes`. The answers fill the profile and a weigh-in; the coach sees them on the dashboard ("Answers in: ready for their plan") and in the client view, and Claude reads them from `GET /api/coach/clients/:id` (`intake`) to build the plan.
 - **PDF report:** Progress → 📄 Save as PDF opens the phone's print screen with a clean layout (logo, name, period; no buttons or forms): Save as PDF or share.
+
+## Health check, welcome message, plan end
+
+- **Health check:** the new-client questions include 8 yes/no health questions (heart, chest pain, dizziness, other conditions, medicine, joints, medical supervision, pregnancy). Any "yes" shows the client "see your doctor before you start" and puts a red "Health check" flag on the coach dashboard: get a doctor's go-ahead before they train.
+- **Welcome message:** when the coach adds a client, the card shows the full WhatsApp welcome (link, log-in, password rule, how to add the app to the home screen, privacy). New passwords get a short version.
+- **Plan end:** a plan runs `blocks` blocks (default: once through its phases). The dashboard warns when 14 or fewer workouts are left, and flags "Plan finished" when it is done, so the next block gets built in time.
+- **Contact:** the privacy notice gives the coach's email for questions and requests.

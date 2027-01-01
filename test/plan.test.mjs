@@ -119,3 +119,11 @@ test('a deload cuts fixed sets to 2 as well; a single rep is the 1-rep max itsel
   assert.deepEqual(workout(p, 1).list.map((e) => e.target), ['2 × 12', '2 × 1 round', '20 min', '2 × 30 sec']);
   assert.equal(e1rm(120, 1), 120);
 });
+
+test('the plan ends after plan.blocks blocks (default: one per phase)', async () => {
+  const { planWorkouts, workout } = await import('../public/plan.js');
+  const plan = { start: '2027-01-04', cycles: 2, phases: [{ name: 'A' }, { name: 'B' }], days: [{ name: 'Lift', kind: 'lift', versions: [[['Squat', 'C']]] }, { name: 'Rest', kind: 'rest' }] };
+  const n = planWorkouts(plan); // 2 blocks × 2 cycles × 2 days
+  assert.equal(n, 8); assert.equal(workout(plan, n).block, 2); assert.equal(workout(plan, n - 1).block, 1);
+  assert.equal(planWorkouts({ ...plan, blocks: 1 }), 4);
+});

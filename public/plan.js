@@ -3,6 +3,7 @@
 //
 // A plan looks like this (see README.md for every field):
 // { title, start: 'YYYY-MM-DD', cycles: 6, where: { gym: '🏋️ Gym', home: '🏠 Home gym' },
+//   blocks: 3 (optional; how many blocks the plan runs before the coach builds the next one; default: one per phase),
 //   phases: [{ name, text, C: '4 × 6–8', B: '4 × 10–12', A: '3 × 10–12', P: '4 × 5–8', rest, effort }],   // one per block, round and round
 //   // C: main lift (heavier, lower reps), B: big-muscle accessory (legs, back, chest: one more set), A: accessory, P: pull-up
 //   cycleTips: ['…one per cycle'], flags: { knee: '…' }, range: ['…one per cycle'], rangeMatch: 'lunge|split squat',
@@ -41,6 +42,13 @@ export const TEST_LIFTS = [['squat', 'Squat'], ['chest', 'Chest press'], ['deadl
 export const SKIN_TARGET = '7 sites, in mm';
 // a test day comes before cycle c (so straight after the rest day that ends the cycle before):
 // every tests.every cycles (default: once a block), starting at cycle tests.from (default 0)
+// the plan ends after plan.blocks blocks (default: once through the phases); the app then goes round again,
+// and the coach's dashboard warns 14 days ahead. Returns the number of workouts in the plan.
+export function planWorkouts(plan) {
+  const blocks = Math.max(1, plan.blocks || plan.phases?.length || 1);
+  let n = 0; while (n < 5000 && workout(plan, n).block < blocks) n++;
+  return n;
+}
 export const testEvery = (plan) => Math.max(1, plan.tests?.every || cyclesPerBlock(plan));
 export const testBefore = (plan, c) => !!plan.tests && c >= (plan.tests.from || 0) && (c - (plan.tests.from || 0)) % testEvery(plan) === 0;
 function testDay(plan) {

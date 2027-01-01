@@ -31,8 +31,19 @@ jobs:
       - name: Check Cloudflare is set up
         id: ready
         run: |
-          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then echo "go=1" >> "$GITHUB_OUTPUT"
-          else echo "::notice::Deploy skipped: add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets in GitHub."; fi
+          # Secrets pasted on a phone can pick up spaces or line breaks: strip them.
+          TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '[:space:]')
+          ACCOUNT=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | tr -d '[:space:]')
+          if [ -z "$TOKEN" ] || [ -z "$ACCOUNT" ]; then
+            echo "::notice::Deploy skipped: add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets in GitHub."
+          elif ! printf '%s' "$ACCOUNT" | grep -Eq '^[0-9a-f]{32}$'; then
+            echo "::error::CLOUDFLARE_ACCOUNT_ID should be 32 letters (a-f) and numbers; the saved one is ${#ACCOUNT} characters. Paste it again in GitHub."
+            exit 1
+          else
+            echo "CLOUDFLARE_API_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+            echo "CLOUDFLARE_ACCOUNT_ID=$ACCOUNT" >> "$GITHUB_ENV"
+            echo "go=1" >> "$GITHUB_OUTPUT"
+          fi
       - name: Find or create the database
         if: steps.ready.outputs.go == '1'
         run: |

@@ -156,3 +156,17 @@ test("the key for Claude loads plans, and only while it exists", async () => {
   await c('DELETE', '/api/coach/key');
   assert.equal((await bot('GET', '/api/coach/clients', undefined, auth)).status, 401);
 });
+
+test('anyone can change the name the app shows for them, and only their own', async () => {
+  const env = fresh(), c = await coach(env);
+  assert.equal((await c('POST', '/api/name', { name: 'x' })).status, 400);
+  const r = await c('POST', '/api/name', { name: '  Coach   Tester ' });
+  assert.equal(r.status, 200); assert.equal(r.body.user.name, 'Coach Tester'); assert.equal(r.body.user.role, 'coach');
+  assert.equal((await c('GET', '/api/me')).body.user.name, 'Coach Tester');
+  const made = await newClient(env, c, 'Sam Client');
+  const s = await loginAndSet(env, made.client.username, made.tempPassword, 'Samm12', '5.6.7.8');
+  assert.equal((await s('POST', '/api/name', { name: 'Sammy C' })).body.user.name, 'Sammy C');
+  assert.equal((await c('GET', '/api/me')).body.user.name, 'Coach Tester');
+  const list = (await c('GET', '/api/coach/clients')).body;
+  assert.ok(JSON.stringify(list).includes('Sammy C'));
+});

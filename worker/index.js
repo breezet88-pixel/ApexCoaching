@@ -224,6 +224,14 @@ async function api(req, env, url) {
 
   if (me.must_change) return fail(403, 'must_change');
 
+  if (path === '/api/name' && method === 'POST') { // anyone can change the name the app shows for them
+    const b = await body(req);
+    const name = String(b?.name || '').trim().replace(/\s+/g, ' ');
+    if (name.length < 2 || name.length > 80) return fail(400, 'name', { message: 'Type your name (2 to 80 characters).' });
+    await env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind(name, me.id).run();
+    return json({ user: publicUser({ ...me, name }) });
+  }
+
   let m = path.match(/^\/api\/workouts\/(\d{1,5})$/);
   if (m && method === 'PUT') {
     const n = +m[1], b = await body(req), data = b?.data;

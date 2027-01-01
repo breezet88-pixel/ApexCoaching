@@ -132,6 +132,13 @@
       <h3>How logging works</h3>
       <p>Start with the warm-up, then do the exercises in order. Fill in the reps (and weight) for every set, or the time, then tick the exercise. The next one unlocks when you tick the one before. Tick the cool-down, add how long the workout took and finish it. Only then does the next workout unlock.</p>
     </div>
+    <form class="set" id="nameForm">
+      <h3>My name</h3>
+      <p id="nHelp">The name the app shows for you. Your coach sees it too.</p>
+      <label class="field">Name<input class="inp" id="nName" autocomplete="name" maxlength="80" required></label>
+      <p class="err" id="nErr" role="alert"></p>
+      <button class="btn">Save name</button>
+    </form>
     <form class="set" id="pwForm">
       <h3>Change my password</h3>
       <label class="field">Current password<input class="inp" id="pCur" type="password" autocomplete="current-password" required></label>

@@ -85,6 +85,17 @@ $('changeForm').onsubmit = async (e) => {
     await start(user);
   } catch (err) { $('cErr').textContent = err.message; if (err.code === 'wrong_current') { tempPw = ''; $('cTempWrap').hidden = false; } }
 };
+$('nameForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const name = $('nName').value.trim().replace(/\s+/g, ' '); $('nErr').textContent = ''; $('nErr').className = 'err';
+  if (name.length < 2) { $('nErr').textContent = 'Type your name (2 to 80 characters).'; return; }
+  try {
+    const { user } = await call('POST', '/api/name', { name });
+    me = user; if (!S.readOnly) S.who = me; saveCache();
+    $('who').textContent = `${firstName(me.name)}${me.role === 'coach' ? ' (coach)' : ''}`; $('nName').value = me.name;
+    $('nErr').className = 'okmsg'; $('nErr').textContent = 'Name saved.';
+  } catch (err) { $('nErr').textContent = err.message; }
+};
 $('pwForm').onsubmit = async (e) => {
   e.preventDefault();
   const a = $('pNew').value; $('pErr').textContent = ''; $('pErr').className = 'err';
@@ -123,6 +134,8 @@ function openApp() {
   $('who').textContent = me ? `${firstName(me.name)}${me.role === 'coach' ? ' (coach)' : ''}` : '';
   $('t-clients').hidden = me?.role !== 'coach';
   $('signedAs').textContent = `Logged in as ${me.username}.`;
+  $('nName').value = me.name;
+  $('nHelp').textContent = me.role === 'coach' ? 'The name the app shows for you, in the header and on your clients list.' : 'The name the app shows for you. Your coach sees it too.';
   if (S.plan) sel = { n: T.cur, date: T.dateOf[T.cur] }, weekRef = mondayOf(T.dateOf[T.cur]), monthRef = T.dateOf[T.cur].slice(0, 7);
   saveCache();
   refresh(true);

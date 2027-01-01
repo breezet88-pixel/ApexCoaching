@@ -1,5 +1,15 @@
 {
  "moves": {
+  "Arm circles": {
+   "how": "Stand tall with your arms out to the sides. Make small circles, then bigger ones, forwards and then backwards.",
+   "points": [
+    "Arms straight at shoulder height",
+    "Start small, grow the circles",
+    "Both directions"
+   ],
+   "muscles": "Shoulders (mobility)",
+   "image": "demos/apex-arm-circles.webp"
+  },
   "Arnold press": {
    "how": "Start with the dumbbells at your shoulders, palms facing you, then rotate the palms forward as you press overhead.",
    "points": [
@@ -260,6 +270,16 @@
    "muscles": "Biceps, forearms",
    "image": "demos/apex-bicep-curl.webp"
   },
+  "Biceps wall stretch": {
+   "how": "Place your palm flat on a wall at shoulder height, arm straight. Slowly turn your body away from the wall until you feel a stretch in the front of your arm.",
+   "points": [
+    "Arm straight, hand flat",
+    "Turn your body, not your hand",
+    "Hold 20 to 30 seconds each arm"
+   ],
+   "muscles": "Biceps, front shoulders (stretch)",
+   "image": "demos/apex-biceps-wall-stretch.webp"
+  },
   "Bicycle crunch": {
    "how": "Lie on your back, hands by your head, and bring each elbow towards the opposite knee while the other leg straightens.",
    "points": [
@@ -309,6 +329,16 @@
    ],
    "muscles": "Legs, heart and lungs",
    "image": "demos/apex-box-jump-over.webp"
+  },
+  "Bulgarian split squat": {
+   "how": "Stand in front of a bench with your back foot resting on it. Lower straight down until your front thigh is about level, then push up through your front heel.",
+   "points": [
+    "Front foot far enough forward that your knee stays over your foot",
+    "Chest up, drop straight down",
+    "Push through the front heel"
+   ],
+   "muscles": "Quads, glutes",
+   "image": "demos/apex-bulgarian-split-squat.webp"
   },
   "Burpee": {
    "how": "Squat down, put your hands on the floor, jump your feet back, lower your chest, jump your feet in and jump up.",
@@ -360,6 +390,56 @@
    "muscles": "Obliques, core",
    "image": "demos/apex-cable-woodchop.webp"
   },
+  "Calf stretch off the step": {
+   "how": "Stand with the balls of your feet on the edge of a step. Let one heel drop below the step until you feel a stretch in your calf.",
+   "points": [
+    "Hold on to something for balance",
+    "Knee straight",
+    "Hold 20 to 30 seconds each leg"
+   ],
+   "muscles": "Calves (stretch)",
+   "image": "demos/apex-calf-stretch-off-the-step.webp"
+  },
+  "Cat-cow": {
+   "how": "On hands and knees, round your back up and tuck your chin (cat), then let your belly drop and lift your chest and eyes (cow).",
+   "points": [
+    "Hands under shoulders, knees under hips",
+    "Move slowly with your breathing",
+    "Move through your whole spine"
+   ],
+   "muscles": "Spine, back (mobility)",
+   "image": "demos/apex-cat-cow.webp"
+  },
+  "Child's pose": {
+   "how": "Kneel on the mat, sit back towards your heels and walk your hands forward until your forehead is near the mat. Relax and breathe.",
+   "points": [
+    "Hips back towards your heels",
+    "Arms long, reach forward",
+    "Breathe slowly and relax"
+   ],
+   "muscles": "Lower back, lats, hips (stretch)",
+   "image": "demos/apex-child-s-pose.webp"
+  },
+  "Child's pose with a side reach": {
+   "how": "From child's pose, walk both hands over to one side until you feel a stretch down the other side of your body.",
+   "points": [
+    "Hips stay back towards your heels",
+    "Walk both hands to one side",
+    "Hold 20 to 30 seconds each side"
+   ],
+   "muscles": "Lats, sides of the body (stretch)",
+   "image": "demos/apex-child-s-pose-with-a-side-reach.webp"
+  },
+  "Cobra stretch": {
+   "how": "Lie face down with your hands under your shoulders. Press up slowly, lifting your chest while your hips stay on the mat.",
+   "points": [
+    "Hips stay down",
+    "Shoulders down, away from your ears",
+    "Only go as high as is comfortable"
+   ],
+   "muscles": "Abs, front of the body, lower back (stretch)",
+   "image": "demos/apex-cobra-stretch.webp"
+  },
   "Concentration curl": {
    "how": "Seated, brace your upper arm against your inner thigh and curl the dumbbell to your shoulder.",
    "points": [
@@ -369,6 +449,16 @@
    ],
    "muscles": "Biceps",
    "image": "demos/apex-concentration-curl.webp"
+  },
+  "Cross-body shoulder stretch": {
+   "how": "Bring one arm straight across your chest and hold it there with the other hand, just above the elbow.",
+   "points": [
+    "Keep the shoulder down, away from your ear",
+    "Pull gently",
+    "Hold 20 to 30 seconds each arm"
+   ],
+   "muscles": "Rear shoulders (stretch)",
+   "image": "demos/apex-cross-body-shoulder-stretch.webp"
   },
   "Crunch on the mat": {
    "how": "Lie on your back with knees bent, hands by your head, and curl your shoulders off the mat.",
@@ -389,6 +479,16 @@
    ],
    "muscles": "Deep core, abs",
    "image": "demos/apex-dead-bug.webp"
+  },
+  "Doorway chest stretch": {
+   "how": "Put your forearm against a door frame, elbow at shoulder height. Step through with the same-side leg until you feel a stretch across your chest.",
+   "points": [
+    "Elbow at shoulder height",
+    "Step forward, don't twist",
+    "Hold 20 to 30 seconds each side"
+   ],
+   "muscles": "Chest, front shoulders (stretch)",
+   "image": "demos/apex-doorway-chest-stretch.webp"
   },
   "Dumbbell bench press": {
    "how": "Lie on a flat bench and press the dumbbells up from your chest.",
@@ -479,6 +579,16 @@
    ],
    "muscles": "Chest, triceps",
    "image": "demos/apex-dumbbell-floor-press.webp"
+  },
+  "Dumbbell fly": {
+   "how": "Lie on a flat bench with the dumbbells above your chest, palms facing. Open your arms wide in an arc until you feel a stretch, then bring them back together.",
+   "points": [
+    "Slight bend in the elbows the whole time",
+    "Lower only until you feel a stretch in your chest",
+    "Squeeze your chest to bring them up"
+   ],
+   "muscles": "Chest, front shoulders",
+   "image": "demos/apex-dumbbell-fly.webp"
   },
   "Dumbbell front squat": {
    "how": "Rest two dumbbells on your shoulders and squat down and up.",
@@ -580,6 +690,16 @@
    "muscles": "Hamstrings, glutes, lower back",
    "image": "demos/apex-dumbbell-romanian-deadlift.webp"
   },
+  "Dumbbell skull crusher": {
+   "how": "Lie on a flat bench with the dumbbells above your chest, palms facing. Bend only your elbows to lower the dumbbells beside your head, then straighten your arms.",
+   "points": [
+    "Upper arms stay still and pointing up",
+    "Lower slowly, control the weight",
+    "Squeeze the back of your arms at the top"
+   ],
+   "muscles": "Triceps",
+   "image": "demos/apex-dumbbell-skull-crusher.webp"
+  },
   "Dumbbell snatch": {
    "how": "With a dumbbell between your feet, push through your legs and pull it in one smooth move from the floor to straight overhead.",
    "points": [
@@ -649,6 +769,16 @@
    ],
    "muscles": "Grip, core, traps, legs",
    "image": "demos/apex-farmer-s-carry.webp"
+  },
+  "Figure-4 glute stretch": {
+   "how": "Lie on your back with knees bent. Cross one ankle over the other knee, then pull the bottom leg in towards your chest.",
+   "points": [
+    "Head and back stay on the mat",
+    "Push the top knee gently away",
+    "Hold 20 to 30 seconds each side"
+   ],
+   "muscles": "Glutes, outer hips (stretch)",
+   "image": "demos/apex-figure-4-glute-stretch.webp"
   },
   "Forearm plank": {
    "how": "On your forearms and toes, hold your body in a straight line from head to heels.",
@@ -900,6 +1030,16 @@
    "muscles": "Glutes, hamstrings, lower back, core, grip",
    "image": "demos/apex-kettlebell-swing.webp"
   },
+  "Kneeling hip flexor stretch": {
+   "how": "Kneel on one knee on the mat, other foot in front. Squeeze the glute of the back leg and shift your hips forward until you feel a stretch at the front of your hip.",
+   "points": [
+    "Stand tall, don't lean back",
+    "Squeeze the back glute",
+    "Hold 20 to 30 seconds each side"
+   ],
+   "muscles": "Hip flexors, front of the thigh (stretch)",
+   "image": "demos/apex-kneeling-hip-flexor-stretch.webp"
+  },
   "Lat stretch, holding a door frame": {
    "how": "Hold a door frame at shoulder height, then sit your hips back and down until you feel a stretch down your side.",
    "points": [
@@ -960,6 +1100,16 @@
    "muscles": "Quads, glutes",
    "image": "demos/apex-leg-press.webp"
   },
+  "Leg swings": {
+   "how": "Hold on to a wall or post and swing one leg forward and back, loose and relaxed, getting a little higher each time.",
+   "points": [
+    "Stand tall, hold on for balance",
+    "Start small, then swing higher",
+    "Keep the swinging leg relaxed"
+   ],
+   "muscles": "Hips, hamstrings (mobility)",
+   "image": "demos/apex-leg-swings.webp"
+  },
   "Low sled push": {
    "how": "Hold the low part of the sled posts with straight arms, lean in and drive it forward with short, powerful steps.",
    "points": [
@@ -969,6 +1119,16 @@
    ],
    "muscles": "Quads, glutes, calves",
    "image": "demos/apex-low-sled-push.webp"
+  },
+  "Lying hamstring stretch with a band": {
+   "how": "Lie on your back with a band around one foot. Lift that leg up, keeping it straight, and gently pull it towards you until you feel a stretch.",
+   "points": [
+    "Other knee bent, foot on the mat",
+    "Leg as straight as you can",
+    "Hold 20 to 30 seconds each leg"
+   ],
+   "muscles": "Hamstrings (stretch)",
+   "image": "demos/apex-lying-hamstring-stretch-with-a-band.webp"
   },
   "Lying leg curl": {
    "how": "Lie face-down on the machine and curl your heels towards your glutes.",
@@ -1019,6 +1179,16 @@
    ],
    "muscles": "Triceps",
    "image": "demos/apex-overhead-tricep-extension.webp"
+  },
+  "Overhead triceps stretch": {
+   "how": "Lift one arm overhead and bend the elbow so your hand drops behind your head. Use the other hand to gently press the elbow back.",
+   "points": [
+    "Stand tall",
+    "Gentle press on the elbow",
+    "Hold 20 to 30 seconds each arm"
+   ],
+   "muscles": "Triceps (stretch)",
+   "image": "demos/apex-overhead-triceps-stretch.webp"
   },
   "Plank hip dip": {
    "how": "In a forearm plank, rotate your hips to dip one side towards the floor, then the other.",
@@ -1300,6 +1470,16 @@
    "muscles": "Chest, shoulders, core",
    "image": "demos/apex-t-push-up.webp"
   },
+  "Thread the needle": {
+   "how": "On hands and knees, reach one arm up to the ceiling and follow it with your eyes, then sweep it down and under your body, letting that shoulder drop towards the mat.",
+   "points": [
+    "Hips stay over your knees",
+    "Follow your hand with your eyes",
+    "Slow, a few reps each side"
+   ],
+   "muscles": "Upper back, shoulders (mobility)",
+   "image": "demos/apex-thread-the-needle.webp"
+  },
   "Toes-to-bar": {
    "how": "Hang from a bar and lift your feet up to touch the bar.",
    "points": [
@@ -1359,6 +1539,16 @@
    ],
    "muscles": "Legs, shoulders, heart and lungs",
    "image": "demos/apex-wall-ball-shot.webp"
+  },
+  "World's greatest stretch": {
+   "how": "Step into a deep lunge with both hands on the floor inside your front foot. Turn your chest and reach the inside arm up to the ceiling, then bring it back down.",
+   "points": [
+    "Back leg long",
+    "Follow your hand with your eyes",
+    "Slow, a few breaths each side"
+   ],
+   "muscles": "Hips, hamstrings, upper back (mobility)",
+   "image": "demos/apex-world-s-greatest-stretch.webp"
   }
  }
 }

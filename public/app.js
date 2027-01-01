@@ -1,6 +1,6 @@
 // Apex Coaching app: log in, follow your plan in order, log every set, see your progress.
 // The coach also gets a Clients tab: create accounts, reset passwords, look at each client's log.
-import { workout as planWorkout, fieldsFor, blockLength, blockStart, cyclesPerBlock, testEvery, phaseOf, DEFAULT_NOTES, vo2max, e1rm, suggestKg, TEST_LIFTS, TEST_GUIDE, SKINFOLD_SITES, bodyFat, ageOn } from './plan.js';
+import { workout as planWorkout, fieldsFor, blockLength, blockStart, cyclesPerBlock, testEvery, phaseOf, DEFAULT_NOTES, vo2max, e1rm, suggestKg, TEST_LIFTS, TEST_GUIDE, SKINFOLD_SITES, bodyFat, ageOn, stampDone, asDone, planMoves, swapEverywhere } from './plan.js';
 
 // ---------- small helpers ----------
 const $ = (id) => document.getElementById(id);
@@ -40,7 +40,7 @@ const EMPTY_BODY = { profile: {}, weights: [], skinfolds: [], activities: [], me
 const myBody = () => (mine || S).body || EMPTY_BODY; // the logged-in person's own, even while the coach looks at a client
 
 let memo = new Map();
-const workout = (n) => { if (!memo.has(n)) memo.set(n, planWorkout(S.plan, n)); return memo.get(n); };
+const workout = (n) => { if (!memo.has(n)) memo.set(n, asDone(planWorkout(S.plan, n), S.w[n])); return memo.get(n); }; // a finished one as it was done
 const finished = () => Object.values(S.w).filter((x) => x?.finished).sort((a, b) => a.n - b.n);
 const current = () => { let n = 0; while (S.w[n]?.finished) n++; return n; };
 const where = (t) => (t.where && S.plan.where?.[t.where]) || '';
@@ -297,9 +297,9 @@ function openApp() {
 
 // ---------- view state ----------
 let sel = { n: null, date: today() }, weekRef = mondayOf(today()), monthRef = today().slice(0, 7);
-const VIEWS = ['week', 'month', 'year', 'activity', 'progress', 'library', 'clients', 'profile', 'install', 'help', 'privacy'];
+const VIEWS = ['week', 'month', 'year', 'activity', 'progress', 'library', 'clients', 'edit', 'profile', 'install', 'help', 'privacy'];
 const PLAN_VIEWS = ['week', 'month', 'year', 'activity', 'progress'];
-const view = () => { const h = location.hash.slice(1) === 'settings' ? 'profile' : location.hash.slice(1); return VIEWS.includes(h) && (h !== 'clients' || me?.role === 'coach') ? h : 'week'; };
+const view = () => { const h = location.hash.slice(1) === 'settings' ? 'profile' : location.hash.slice(1); return VIEWS.includes(h) && ((h !== 'clients' && h !== 'edit') || me?.role === 'coach') && (h !== 'edit' || ED) ? h : 'week'; };
 const entryOn = (d) => T.byDate[d] || [];
 const stateLabel = (e) => (e.status === 'done' ? '✓ Done' : e.status === 'current' ? 'Up next' : '🔒');
 
@@ -814,6 +814,7 @@ document.addEventListener('click', (e) => {
   }
   if (e.target.id === 'finishBtn') {
     const n = sel.n, r = ensure(n);
+    stampDone(planWorkout(S.plan, n), r); // keep the moves it was done with, in case the coach swaps one later
     r.finished = true; r.date = today(); r.finishedAt = new Date().toISOString();
     persist(n, true); memo = new Map(); T = timeline(); refresh(true);
     $('detail').scrollIntoView({ block: 'start' });
@@ -1348,7 +1349,7 @@ async function renderClients() {
         ${s.planEnds ? `<li><span>Plan ends</span><span>${s.planLeft > 0 ? esc(fmt(s.planEnds, { day: 'numeric', month: 'short', year: 'numeric' })) : 'Finished: repeating'}</span></li>` : ''}
         ${s.nextTest ? `<li><span>Next test day</span><span>${esc(fmt(s.nextTest, { weekday: 'short', day: 'numeric', month: 'short' }))}${s.nextTest === t ? ' (today)' : ''}</span></li>` : ''}
       </ul>` : ''}
-      <div class="acts">${c.role === 'coach' ? '' : `<button type="button" data-view="${c.id}">View their plan</button><button type="button" data-reset="${c.id}">New password</button><button type="button" data-off="${c.id}" data-now="${c.disabled ? 1 : 0}">${c.disabled ? 'Switch on' : 'Switch off'}</button><button type="button" class="danger" data-del="${c.id}" data-name="${esc(c.name)}">Delete</button>`}</div>
+      <div class="acts">${c.planAt ? `<button type="button" data-edit="${c.id}">✏️ ${c.role === 'coach' ? 'Edit my plan' : 'Edit plan'}</button>` : ''}${c.role === 'coach' ? '' : `<button type="button" data-view="${c.id}">View their plan</button><button type="button" data-reset="${c.id}">New password</button><button type="button" data-off="${c.id}" data-now="${c.disabled ? 1 : 0}">${c.disabled ? 'Switch on' : 'Switch off'}</button><button type="button" class="danger" data-del="${c.id}" data-name="${esc(c.name)}">Delete</button>`}</div>
       ${c.intake ? `<details class="cpause"><summary>Their answers (${esc(fmt(c.intake.at.slice(0, 10), { day: 'numeric', month: 'short' }))})</summary>${answersList(c.intake)}</details>` : ''}
       ${c.role === 'coach' ? '' : `<details class="cpause"><summary>Add a pause (holiday, illness, injury)</summary><div class="xadd">
         <label class="field">First day<input class="inp" type="date" data-pf value="${t}"></label><label class="field">Last day<input class="inp" type="date" data-pt value="${addDays(t, 6)}"></label>
@@ -1375,10 +1376,11 @@ $('newClient').onsubmit = async (e) => {
   } catch (err) { $('ncErr').textContent = err.message; }
 };
 document.addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-view],[data-reset],[data-off],[data-del]');
+  const b = e.target.closest('[data-view],[data-edit],[data-reset],[data-off],[data-del]');
   if (!b || me?.role !== 'coach') return;
   try {
     if (b.dataset.view) return viewClient(+b.dataset.view);
+    if (b.dataset.edit) return openEdit(+b.dataset.edit);
     if (b.dataset.reset) { if (!confirm('Make a new temporary password? Their old password stops working.')) return; const r = await call('POST', `/api/coach/clients/${b.dataset.reset}/reset`); showCred(r.client, r.tempPassword, 'New password'); }
     if (b.dataset.off) await call('POST', `/api/coach/clients/${b.dataset.off}/disable`, { disabled: b.dataset.now !== '1' });
     if (b.dataset.del) { if (!confirm(`Delete ${b.dataset.name} and everything they logged? This cannot be undone.`)) return; await call('DELETE', `/api/coach/clients/${b.dataset.del}`); $('cred').innerHTML = ''; }
@@ -1391,7 +1393,7 @@ async function viewClient(id) {
   S = { plan: data.plan, w: data.workouts || {}, readOnly: true, who: data.user, body: data.body || EMPTY_BODY, intake: data.intake };
   memo = new Map(); T = S.plan ? timeline() : null;
   if (S.plan) sel = { n: T.cur, date: T.dateOf[T.cur] }, weekRef = mondayOf(T.dateOf[T.cur]), monthRef = T.dateOf[T.cur].slice(0, 7);
-  $('viewing').hidden = false; $('viewingTxt').textContent = `Looking at ${data.user.name}'s plan (read only)`;
+  $('viewing').hidden = false; $('viewingTxt').textContent = `Looking at ${data.user.name}'s plan`; $('editPlan').hidden = !data.plan;
   location.hash = 'week'; refresh(true); scrollTo({ top: 0 });
 }
 $('backMine').onclick = () => {
@@ -1409,6 +1411,86 @@ $('keyNew').onclick = async () => {
   } catch (err) { alert(err.message); }
 };
 $('keyDel').onclick = async () => { if (!confirm('Remove the key? Claude can no longer load plans until you make a new one.')) return; await call('DELETE', '/api/coach/key'); $('keyOut').innerHTML = ''; renderClients(); };
+
+// ---------- plan editor (coach): swap a move, change its sets and reps ----------
+let ED = null; // { id, name, plan (the draft), dirty, open: Set of open days }
+async function openEdit(id) {
+  const d = await call('GET', `/api/coach/clients/${id}`);
+  if (!d.plan) { alert('There is no plan to edit yet.'); return; }
+  ED = { id, name: d.user.name, self: d.user.id === me.id, plan: JSON.parse(JSON.stringify(d.plan)), dirty: false, open: new Set() };
+  location.hash = 'edit'; refresh(); scrollTo({ top: 0 });
+}
+const edHasDemo = (name) => { const m = ED.plan.demos?.[name], key = m ? (Array.isArray(m) ? m[0] : m) : name; return !!demoLib[key]; };
+const edAt = (path) => { let a = ED.plan; for (const k of path.slice(0, -1)) a = a[k]; return [a, path.at(-1)]; };
+function renderEdit() {
+  const box = $('editBox'); if (!ED) { box.innerHTML = ''; return; }
+  const p = ED.plan, who = ED.self ? 'my' : `${esc(firstName(ED.name))}'s`, moves = planMoves(p);
+  const counts = {}; for (const m of moves) counts[m.name] = (counts[m.name] || 0) + 1;
+  const names = Object.keys(counts).sort((a, b) => a.localeCompare(b));
+  const testLifts = [['squat', 'Squat test lift'], ['chest', 'Chest test lift'], ['deadlift', 'Deadlift test lift']].filter(([k]) => p.tests?.[k] != null);
+  const phaseTip = (p.phases || []).map((ph, i) => `Block ${i + 1} (${esc(ph.name)}): C ${esc(ph.C || '')}, B ${esc(ph.B || '')}, A ${esc(ph.A || '')}, P ${esc(ph.P || '')}`).join('<br>');
+  const row = (m) => `<div class="edrow"><input class="inp" aria-label="Move" list="libList" maxlength="100" data-ed="${m.path.join('.')}" data-part="0" value="${esc(m.name)}"><input class="inp dose" aria-label="Sets and reps" maxlength="60" data-ed="${m.path.join('.')}" data-part="1" value="${esc(m.dose ?? '')}"><span class="eddemo" data-dm="${m.path.join('.')}">${edHasDemo(m.name) ? '▶ demo' : 'no demo'}</span></div>`;
+  const kindTip = { lift: 'Lift days change to the next version every block.', cardio: 'Cardio days change to the next version every cycle. The deload cycle uses its own list.', free: 'One option per cycle. "Stretch and mobility" can always replace it.' };
+  box.innerHTML = `<div class="bar"><h2>Edit ${who} plan</h2></div>
+    <p class="note">Swap a move or change its sets and reps. Workouts already finished keep what was done; the change shows from the next workout on. Nothing changes until you tap Save.</p>
+    <div class="set"><h3>Swap a move everywhere</h3>
+      <label class="field">Move in the plan<select class="inp" id="swFrom"><option value="">Choose</option>${names.map((n) => `<option value="${esc(n)}">${esc(n)} (${counts[n]}×)</option>`).join('')}</select></label>
+      <label class="field">New move (pick a move with a demo, or type your own)<input class="inp" id="swTo" list="libList" maxlength="100" autocomplete="off"></label>
+      <button type="button" class="btn ghost" id="swGo">Swap everywhere</button><p class="note" id="swMsg" role="status"></p></div>
+    <details class="set"><summary><b>What C, B, A and P mean</b></summary><p class="note">In lift days the sets and reps can be a letter that follows the block: C main lift, B big-muscle accessory, A accessory, P pull-ups. Or type your own, like 3 × 12 or 20 min.<br>${phaseTip}</p></details>
+    ${p.days.map((d, di) => { const mv = moves.filter((m) => m.di === di); if (!mv.length) return '';
+      const secs = [...new Set(mv.map((m) => m.sec))];
+      return `<details class="set edday" data-di="${di}" ${ED.open.has(di) ? 'open' : ''}><summary><b>${esc(d.name)}</b> <span class="mut">· ${mv.length} moves</span></summary>
+        ${kindTip[d.kind] ? `<p class="note">${kindTip[d.kind]}</p>` : ''}
+        ${secs.map((sec) => `<h4 class="edsec">${esc(sec)}</h4>${mv.filter((m) => m.sec === sec).map(row).join('')}`).join('')}</details>`; }).join('')}
+    ${testLifts.length ? `<details class="set edday" data-di="t" ${ED.open.has('t') ? 'open' : ''}><summary><b>Test day</b> <span class="mut">· the lifts tested</span></summary><p class="note">Change these only if the move itself has to change (for example after an injury): the charts compare one test with the next.</p>
+      ${testLifts.map(([k, l]) => `<label class="field">${l}<input class="inp" list="libList" maxlength="100" data-edt="${k}" value="${esc(p.tests[k])}"></label>`).join('')}</details>` : ''}
+    <div class="edsave"><button type="button" class="btn" id="edSave">Save changes</button> <button type="button" class="btn ghost" id="edCancel">Cancel</button><p class="status" id="edMsg" role="status"></p></div>
+    <datalist id="libList">${Object.keys(demoLib).sort((a, b) => a.localeCompare(b)).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
+  $('edMsg').textContent = ED.dirty ? 'Changes not saved yet.' : '';
+}
+$('editBox').addEventListener('toggle', (e) => { const d = e.target.closest?.('details.edday'); if (d) { const k = d.dataset.di === 't' ? 't' : +d.dataset.di; if (d.open) ED.open.add(k); else ED.open.delete(k); } }, true);
+$('editBox').addEventListener('input', (e) => {
+  const t = e.target; if (!ED) return;
+  if (t.dataset.ed) {
+    const path = t.dataset.ed.split('.').map((k) => (/^\d+$/.test(k) ? +k : k)); const [arr, i] = edAt(path);
+    arr[i][+t.dataset.part] = t.value;
+    if (t.dataset.part === '0') { const dm = $('editBox').querySelector(`[data-dm="${t.dataset.ed}"]`); if (dm) dm.textContent = edHasDemo(t.value.trim()) ? '▶ demo' : 'no demo'; }
+  } else if (t.dataset.edt) ED.plan.tests[t.dataset.edt] = t.value;
+  else return;
+  ED.dirty = true; $('edMsg').textContent = 'Changes not saved yet.';
+});
+$('editBox').addEventListener('click', async (e) => {
+  const id = e.target.id; if (!ED) return;
+  if (id === 'swGo') {
+    const from = $('swFrom').value, to = $('swTo').value.trim();
+    if (!from || !to) { $('swMsg').textContent = 'Choose the move to swap out and type or pick the new one.'; return; }
+    if (from === to) { $('swMsg').textContent = 'That is the same move.'; return; }
+    const n = swapEverywhere(ED.plan, from, to); ED.dirty = true;
+    const isTest = Object.entries(ED.plan.tests || {}).some(([k, v]) => ['squat', 'chest', 'deadlift'].includes(k) && v === from);
+    renderEdit();
+    $('swMsg').textContent = `Swapped in ${n} place${n === 1 ? '' : 's'}: ${to}${edHasDemo(to) ? ' (has a demo)' : ' (no demo)'}. Tap Save to keep it.${isTest ? ` ${from} is also a test-day lift: change it under Test day if it should change too.` : ''}`;
+  }
+  if (id === 'edCancel') { if (ED.dirty && !confirm('Leave without saving your changes?')) return; closeEdit(); }
+  if (id === 'edSave') {
+    const bad = planMoves(ED.plan).find((m) => !String(m.name).trim() || !String(m.dose ?? '').trim());
+    if (bad) { $('edMsg').textContent = `Every move needs a name and its sets and reps (${ED.plan.days[bad.di].name}, ${bad.sec}).`; return; }
+    for (const m of planMoves(ED.plan)) { const [arr, i] = edAt(m.path); arr[i][0] = String(arr[i][0]).trim(); arr[i][1] = String(arr[i][1]).trim(); }
+    ED.plan.updatedAt = today();
+    $('edSave').disabled = true; $('edMsg').textContent = 'Saving…';
+    try {
+      await call('PUT', `/api/coach/clients/${ED.id}/plan`, { plan: ED.plan });
+      const fresh = JSON.parse(JSON.stringify(ED.plan));
+      if (S.who?.id === ED.id) { S.plan = fresh; if (!S.readOnly) saveCache(); }
+      if (mine?.who?.id === ED.id) mine.plan = fresh;
+      memo = new Map(); T = S.plan ? timeline() : null;
+      ED.dirty = false; const who = ED.self ? 'You see' : `${firstName(ED.name)} sees`; closeEdit(); alert(`Saved. ${who} the change from the next workout on.`);
+    } catch (err) { $('edMsg').textContent = err.message; $('edSave').disabled = false; }
+  }
+});
+function closeEdit() { const back = S.readOnly && S.who?.id === ED?.id ? 'week' : 'clients'; ED = null; location.hash = back; refresh(true); }
+addEventListener('beforeunload', (e) => { if (ED?.dirty) { e.preventDefault(); e.returnValue = ''; } });
+$('editPlan').onclick = () => { if (S.readOnly && S.who) openEdit(S.who.id).catch((err) => alert(err.message)); };
 
 // ---------- backups (coach) ----------
 async function renderBackups() {
@@ -1462,6 +1544,7 @@ function refresh(detail) {
   else if (planView && S.plan) { if (v === 'week') renderWeek(); else if (v === 'month') renderMonth(); else renderYear(); }
   if (v === 'library') renderLibrary();
   if (v === 'clients') renderClients();
+  if (v === 'edit') renderEdit();
   if (v === 'profile') showMyData();
   if (v === 'help') $('saveWhere').textContent = navigator.onLine ? 'Your log is saved online, so it is the same on every device you log in on.' : 'Offline: your log is kept on this phone until you are back online.';
   if (detail) renderDetail();

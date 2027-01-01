@@ -127,3 +127,22 @@ test('the plan ends after plan.blocks blocks (default: one per phase)', async ()
   assert.equal(n, 8); assert.equal(workout(plan, n).block, 2); assert.equal(workout(plan, n - 1).block, 1);
   assert.equal(planWorkouts({ ...plan, blocks: 1 }), 4);
 });
+
+test('the plan editor: swapping a move changes the plan, but finished workouts keep what was done', async () => {
+  const { workout, stampDone, asDone, planMoves, swapEverywhere } = await import('../public/plan.js');
+  const p = JSON.parse(JSON.stringify(plan));
+  const names = new Set(planMoves(p).map((m) => m.name));
+  let n = 0; while (!workout(p, n).list.some((e) => names.has(e.name))) n++;
+  const w0 = workout(p, n), first = w0.list.find((e) => names.has(e.name));
+  const rec = stampDone(w0, { finished: true, items: w0.list.map(() => ({ done: true, sets: [] })) });
+  const moves = planMoves(p); assert.ok(moves.length > 5);
+  const count = moves.filter((m) => m.name === first.name).length;
+  assert.equal(swapEverywhere(p, first.name, 'Leg press (swapped)'), count);
+  assert.ok(!planMoves(p).some((m) => m.name === first.name));
+  const after = workout(p, n);
+  assert.ok(after.list.some((e) => e.name === 'Leg press (swapped)'));
+  const shown = asDone(after, rec);
+  assert.deepEqual(shown.list.map((e) => e.name), w0.list.map((e) => e.name)); // the done workout keeps the old move
+  assert.equal(asDone(after, { ...rec, finished: false }), after);             // not finished: the new plan
+  assert.equal(asDone(after, { finished: true, items: [{}] }), after);          // old logs without names: unchanged
+});

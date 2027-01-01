@@ -174,3 +174,36 @@ export function bodyFat(sites, age, sex) {
     : 1.112 - 0.00043499 * S + 0.00000055 * S * S - 0.00028826 * age;
   return { sum: S, density, pct: 495 / density - 450 };
 }
+
+// ---------- keeping finished workouts as they were done ----------
+// A finished workout keeps the move names and targets it was done with (saved with it), so when the coach swaps a
+// move later, past logs and the weights suggested from them stay with the move that was really done.
+export function stampDone(wk, rec) {
+  if (!rec?.items) return rec;
+  wk.list.forEach((e, i) => { if (rec.items[i]) { rec.items[i].name = e.name; rec.items[i].target = e.target; } });
+  return rec;
+}
+export function asDone(wk, rec) {
+  if (!rec?.finished || !rec.items || rec.items.length !== wk.list.length || !rec.items.every((it) => it && typeof it.name === 'string')) return wk;
+  return { ...wk, list: wk.list.map((e, i) => (e.name === rec.items[i].name && e.target === rec.items[i].target ? e
+    : { ...e, name: rec.items[i].name, target: rec.items[i].target || e.target, swapped: true })) };
+}
+// every move in a plan, in workout order (warm-up, moves, deload, free-day options, cool-down), with where it sits
+export function planMoves(p) {
+  const out = [];
+  (p?.days || []).forEach((d, di) => {
+    const add = (sec, arr, base) => (arr || []).forEach((e, i) => { if (Array.isArray(e)) out.push({ di, sec, path: [...base, i], name: e[0], dose: e[1] }); });
+    add('Warm-up', d.warm?.list, ['days', di, 'warm', 'list']);
+    (d.versions || []).forEach((v, vi) => add(d.versions.length > 1 ? `Version ${vi + 1}` : 'Moves', v, ['days', di, 'versions', vi]));
+    add('Deload cycle', d.deload, ['days', di, 'deload']);
+    (d.options || []).forEach((o, oi) => add(`Option ${oi + 1}${o.title ? `: ${o.title}` : ''}`, o.ex, ['days', di, 'options', oi, 'ex']));
+    add('Cool-down', d.cool?.list, ['days', di, 'cool', 'list']);
+  });
+  return out;
+}
+// swap a move for another everywhere in the plan; returns how many places changed
+export function swapEverywhere(p, from, to) {
+  let n = 0;
+  for (const m of planMoves(p)) if (m.name === from) { let a = p; for (const k of m.path) a = a[k]; a[0] = to; n++; }
+  return n;
+}

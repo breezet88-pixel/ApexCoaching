@@ -77,3 +77,7 @@ My profile → Pause my plan (or the coach, from a client's card on the dashboar
 ## Backups
 
 Every Monday at 01:00 UTC (03:00 in South Africa) the Worker's cron copies every table into a second, private D1 database, `apex-coaching-backup` (binding `BACKUP`, created by the deploy workflow). The last 52 (a year) are kept. Log-in sessions, failed log-ins and the key for Claude are left out. The coach's Dashboard has a **Backups** box: when the last one ran, **Back up now**, and **Download a copy** (a JSON file of everything except password hashes; it holds health notes, so keep it private and never put it in this repo). Cloudflare's D1 Time Travel also lets you roll the main database back to any minute in the last 30 days.
+
+## Editing a plan in the app (coach)
+
+**✏️ Edit plan** on a client's row (or in the red bar while looking at their plan; **Edit my plan** on the coach's own row) opens the editor. **Swap a move everywhere** changes one move for another in every day, version, option, warm-up and cool-down; or change any move name or its sets and reps one by one, day by day (warm-up, moves, deload, options, cool-down, in workout order). The test-day lifts can be changed too. Move names from the Exercise library show a demo; typed names show none. Nothing changes until **Save**. A finished workout saves the move names and targets it was done with (`stampDone` / `asDone` in `public/plan.js`), so a later swap never rewrites a client's past logs or the weights suggested from them. Bigger changes (new days, blocks, phases) still go through Claude.

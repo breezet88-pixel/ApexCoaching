@@ -1510,7 +1510,15 @@ async function viewClient(id) {
   $('viewing').hidden = false; $('viewingTxt').textContent = `Looking at ${data.user.name}'s plan`; $('editPlan').hidden = !data.plan;
   location.hash = 'week'; refresh(true); scrollTo({ top: 0 });
 }
+// the logo and name go home: this week of your own plan, at the top
+$('homeLink').onclick = (e) => {
+  e.preventDefault();
+  if (!me || $('s-app').hidden) return;
+  if (mine) { $('backMine').onclick(); }
+  location.hash = 'week'; refresh(true); scrollTo({ top: 0 });
+};
 $('backMine').onclick = () => {
+  chartRO?.disconnect(); charts = []; // the client's charts must not redraw with your own data
   S = mine; mine = null; memo = new Map(); T = S.plan ? timeline() : null;
   if (S.plan) sel = { n: T.cur, date: T.dateOf[T.cur] }, weekRef = mondayOf(T.dateOf[T.cur]), monthRef = T.dateOf[T.cur].slice(0, 7);
   $('viewing').hidden = true; location.hash = 'clients'; refresh(true);

@@ -154,6 +154,7 @@ details.tbl{margin:0 0 14px}details.tbl summary{cursor:pointer;font-weight:700;m
 /* ---------- Apex Coaching additions ---------- */
 .brand{display:flex;align-items:center;gap:10px;margin:0 0 10px;color:#e6e6e6;font-family:Oswald,sans-serif;font-size:16px;letter-spacing:.02em}
 .brand img{border-radius:8px;display:block}
+.brand .home{display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none;border-radius:8px}
 .brand .acct{margin-left:auto;position:relative}
 .brand .who{font:600 13.5px Inter,sans-serif;color:#e6e6e6;background:#3a3a3a;border:1px solid #555;border-radius:999px;padding:8px 14px;min-height:40px;cursor:pointer}
 .brand .who[aria-expanded="true"]{border-color:var(--red)}

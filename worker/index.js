@@ -12,6 +12,7 @@ const enc = new TextEncoder();
 const ITER = 100000; // PBKDF2 rounds (the most Workers allow)
 const SESSION_DAYS = 60;
 const MAX_WORKOUT = 40 * 1024, MAX_PLAN = 300 * 1024;
+const SKIP_REASONS = ['injured', 'sick', 'notime', 'other']; // why a workout was skipped or a test day moved (public/app.js SKIP)
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const rand = (n) => crypto.getRandomValues(new Uint8Array(n));
@@ -293,7 +294,7 @@ async function summaryOf(env, userId) {
   const pz = (await env.DB.prepare('SELECT from_d, to_d, reason FROM pauses WHERE user_id = ?').bind(userId).all()).results;
   const paused = (d) => pz.some((p) => d >= p.from_d && d <= p.to_d);
   const pauseNow = pz.find((p) => t >= p.from_d && t <= p.to_d) || null;
-  const done = Object.values(w).filter((x) => x?.finished && x.date).sort((a, b) => a.n - b.n);
+  const done = Object.values(w).filter((x) => x?.finished && x.date && !x.skipped).sort((a, b) => a.n - b.n); // a skipped workout is not done
   const dates = new Set(done.map((x) => x.date)), last = done.length ? done.map((x) => x.date).sort().at(-1) : null;
   const start = plan?.start || done[0]?.date || null;
   const end = dates.has(t) ? t : dayAdd(t, -1);
@@ -310,7 +311,11 @@ async function summaryOf(env, userId) {
   let strip = ''; for (let i = 13; i >= 0; i--) { const d = dayAdd(t, -i); strip += dates.has(d) ? 'd' : paused(d) ? 'p' : '-'; }
   const out = { pause: pauseNow ? { to: pauseNow.to_d, reason: pauseNow.reason } : null, pausedWeek: [...Array(7)].filter((_, i) => dayAdd(monday, i) <= t && paused(dayAdd(monday, i))).length, last, quietDays: null, pct14: span ? Math.round((in14 / span) * 100) : null, days14: span, done14: in14, week, streak, activitiesWeek: acts?.n || 0, weeks, strip, start, next: null, nextTest: null };
   if (!plan || !Array.isArray(plan.days) || !plan.days.length) return out;
-  let cur = 0; while (w[cur]?.finished) cur++;
+  let cur = 0; while (w[cur]?.finished || w[cur]?.moved) cur++;
+  // skipped in the last 14 days (newest first) and a test day moved to later: the coach sees the reasons
+  out.skips = Object.values(w).filter((x) => x?.skipped && x.date >= dayAdd(t, -13)).sort((a, b) => (a.date < b.date ? 1 : -1)).map((x) => ({ date: x.date, reason: x.skipped.reason, note: x.skipped.note || '' }));
+  const mv = Object.values(w).find((x) => x?.moved && !x.finished);
+  out.moved = mv ? { to: mv.moved.to, reason: mv.moved.reason, note: mv.moved.note || '' } : null;
   const first = dates.has(t) ? dayAdd(t, 1) : t < plan.start ? plan.start : t; // the day the next workout is due
   out.quietDays = 0; // days with nothing since the last workout, paused days left out
   for (let d = last ? dayAdd(last, 1) : plan.start || t; d < t; d = dayAdd(d, 1)) if (!paused(d)) out.quietDays++;
@@ -318,6 +323,7 @@ async function summaryOf(env, userId) {
     out.next = workout(plan, cur).type.name;
     const total = planWorkouts(plan); out.planLeft = total - cur; out.planEnds = dayAdd(first, Math.max(0, total - cur - 1));
     for (let n = cur; n < cur + 400; n++) if (workout(plan, n).type.kind === 'test') { out.nextTest = dayAdd(first, n - cur); break; }
+    if (out.moved && (!out.nextTest || out.moved.to < out.nextTest)) out.nextTest = out.moved.to < t ? t : out.moved.to;
   } catch { /* a plan the engine can't read: leave it blank */ }
   return out;
 }
@@ -540,8 +546,18 @@ async function api(req, env, url) {
     if (text.length > MAX_WORKOUT) return fail(413, 'too_big');
     // the order rule, kept by the server too: only the next workout can be logged, and only the latest can be undone
     const w = await workoutsOf(env, me.id);
-    let cur = 0; while (w[cur]?.finished) cur++;
+    let cur = 0; while (w[cur]?.finished || w[cur]?.moved) cur++; // a test day moved to a later date waits aside
     if (n > cur) return fail(409, 'locked', { message: `Finish workout ${cur + 1} first.` });
+    // skipping a workout, or moving a test day: always with a reason the coach sees
+    if (data.skipped != null) {
+      const s = data.skipped; if (!s || !SKIP_REASONS.includes(s.reason) || String(s.note || '').length > 200 || !data.finished) return fail(400, 'skip', { message: 'Choose why you are skipping it.' });
+    }
+    if (data.moved != null && JSON.stringify(data.moved) !== JSON.stringify(w[n]?.moved)) { // checked when it is set or changed
+      const mv = data.moved, plan = await planOf(env, me.id), t = saDay();
+      let isTest = false; try { isTest = !!plan && workout(plan, n).type.kind === 'test'; } catch { /* */ }
+      if (!isTest) return fail(400, 'move', { message: 'Only a test day can be moved.' });
+      if (!mv || !SKIP_REASONS.includes(mv.reason) || String(mv.note || '').length > 200 || !/^\d{4}-\d{2}-\d{2}$/.test(mv.to || '') || mv.to <= t || mv.to > dayAdd(t, 42)) return fail(400, 'move', { message: 'Pick a date in the next 6 weeks and a reason.' });
+    }
     if (w[n]?.finished && !data.finished && n !== cur - 1) return fail(409, 'not_latest', { message: 'Only the latest workout can be undone.' });
     await env.DB.prepare('INSERT INTO workouts (user_id, n, data, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, n) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at')
       .bind(me.id, n, text, isoNow()).run();
@@ -555,8 +571,8 @@ async function api(req, env, url) {
   if (path === '/api/coach/clients' && method === 'GET') {
     const { results } = await env.DB.prepare(`SELECT u.id, u.username, u.name, u.role, u.must_change, u.disabled, u.created_at,
         (SELECT updated_at FROM plans p WHERE p.user_id = u.id) AS plan_at,
-        (SELECT COUNT(*) FROM workouts w WHERE w.user_id = u.id AND json_extract(w.data, '$.finished') = 1) AS done,
-        (SELECT MAX(json_extract(w.data, '$.date')) FROM workouts w WHERE w.user_id = u.id AND json_extract(w.data, '$.finished') = 1) AS last,
+        (SELECT COUNT(*) FROM workouts w WHERE w.user_id = u.id AND json_extract(w.data, '$.finished') = 1 AND json_extract(w.data, '$.skipped') IS NULL) AS done,
+        (SELECT MAX(json_extract(w.data, '$.date')) FROM workouts w WHERE w.user_id = u.id AND json_extract(w.data, '$.finished') = 1 AND json_extract(w.data, '$.skipped') IS NULL) AS last,
         (SELECT at FROM reset_requests q WHERE q.user_id = u.id) AS reset_asked
       FROM users u ORDER BY u.role = 'coach' DESC, u.name COLLATE NOCASE`).all();
     const clients = [];

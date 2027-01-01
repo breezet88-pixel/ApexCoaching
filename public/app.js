@@ -41,8 +41,14 @@ const myBody = () => (mine || S).body || EMPTY_BODY; // the logged-in person's o
 
 let memo = new Map();
 const workout = (n) => { if (!memo.has(n)) memo.set(n, asDone(planWorkout(S.plan, n), S.w[n])); return memo.get(n); }; // a finished one as it was done
-const finished = () => Object.values(S.w).filter((x) => x?.finished).sort((a, b) => a.n - b.n);
-const current = () => { let n = 0; while (S.w[n]?.finished) n++; return n; };
+const finished = () => Object.values(S.w).filter((x) => x?.finished).sort((a, b) => a.n - b.n); // in order: finished or skipped
+const doneList = () => finished().filter((x) => !x.skipped); // what counts as done: a skipped workout never does
+const current = () => { let n = 0; while (S.w[n]?.finished || S.w[n]?.moved) n++; return n; }; // a test day moved to later waits aside
+const movedOpen = () => Object.values(S.w).filter((x) => x?.moved && !x.finished);
+const isOpen = (n) => n === T.cur || !!(S.w[n]?.moved && !S.w[n]?.finished); // can be logged now
+// skipping a workout or moving a test day: the client says why, and the coach sees it
+const SKIP = { injured: 'Injured', sick: 'Sick', notime: 'No time', other: 'Other' };
+const skipWhy = (x) => `${SKIP[x.reason] || 'Other'}${x.note ? `: ${x.note}` : ''}`;
 const where = (t) => (t.where && S.plan.where?.[t.where]) || '';
 
 // where every workout falls: finished ones on the day they were finished, the rest from today on, one a day
@@ -52,12 +58,13 @@ const pausesOf = () => (S.body || EMPTY_BODY).pauses || [];
 const pauseOn = (d) => pausesOf().find((p) => d >= p.from && d <= p.to) || null;
 function timeline() {
   const byDate = {}, dateOf = {}, t = today(), start = S.plan.start || t;
-  for (const x of finished()) { (byDate[x.date] ||= []).push({ n: x.n, status: 'done' }); dateOf[x.n] = x.date; }
-  const cur = current();
+  for (const x of finished()) { (byDate[x.date] ||= []).push({ n: x.n, status: x.skipped ? 'skipped' : 'done' }); dateOf[x.n] = x.date; }
+  const cur = current(), testOn = new Set();
+  for (const x of movedOpen()) { const md = x.moved.to < t ? t : x.moved.to; (byDate[md] ||= []).push({ n: x.n, status: 'moved' }); dateOf[x.n] = md; testOn.add(md); }
   let d = t < start ? start : t;
   if (d === t && byDate[t]?.length) d = addDays(d, 1);
-  for (let k = 0, dd = d; k < 430; k++, dd = addDays(dd, 1)) { // planned workouts skip paused days
-    for (let g = 0; g < 400 && pauseOn(dd); g++) dd = addDays(dd, 1);
+  for (let k = 0, dd = d; k < 430; k++, dd = addDays(dd, 1)) { // planned workouts skip paused days and the day of a moved test
+    for (let g = 0; g < 400 && (pauseOn(dd) || testOn.has(dd)); g++) dd = addDays(dd, 1);
     const n = cur + k; (byDate[dd] ||= []).push({ n, status: k === 0 ? 'current' : 'planned' }); dateOf[n] = dd;
   }
   return { byDate, dateOf, cur };
@@ -303,7 +310,7 @@ const VIEWS = ['home', 'week', 'month', 'year', 'activity', 'progress', 'library
 const PLAN_VIEWS = ['home', 'week', 'month', 'year', 'activity', 'progress'];
 const view = () => { const h = location.hash.slice(1) === 'settings' ? 'profile' : location.hash.slice(1); return VIEWS.includes(h) && ((h !== 'clients' && h !== 'edit') || me?.role === 'coach') && (h !== 'edit' || ED) ? h : 'home'; };
 const entryOn = (d) => T.byDate[d] || [];
-const stateLabel = (e) => (e.status === 'done' ? '✓ Done' : e.status === 'current' ? 'Up next' : '🔒');
+const stateLabel = (e) => ({ done: '✓ Done', skipped: '⏭ Skipped', moved: '📋 Moved here', current: 'Up next' }[e.status] || '🔒');
 
 // ---------- header ----------
 function renderHeader() {
@@ -317,8 +324,8 @@ function renderHeader() {
   const cur = T.cur, w = workout(cur), rec = S.w[cur];
   $('title').textContent = S.plan.title ? `${owner} plan` : `${owner} training plan`;
   $('sub').textContent = `${S.plan.title ? `${S.plan.title}. ` : ''}${w.phase.name} block ${w.block + 1}, cycle ${w.inBlock + 1} of ${w.cycles}${w.deload ? ' (deload)' : ''}.`;
-  const wk = finished().filter((x) => x.date >= mondayOf(today())).length;
-  $('nums').innerHTML = `<div><b>${finished().length}</b>workouts done</div><div><b>${wk}</b>this week</div><div><b>${w.cycle + 1}</b>cycle</div>`;
+  const wk = doneList().filter((x) => x.date >= mondayOf(today())).length;
+  $('nums').innerHTML = `<div><b>${doneList().length}</b>workouts done</div><div><b>${wk}</b>this week</div><div><b>${w.cycle + 1}</b>cycle</div>`;
   const ticked = w.list.filter((_, i) => rec?.items?.[i]?.done).length;
   const t = today(), when = T.dateOf[cur] === t ? 'Today' : T.dateOf[cur] > t ? short(T.dateOf[cur]) : 'Waiting for you';
   $('today').innerHTML = `<p class="when">Up next · ${esc(when)}${where(w.type) ? ` · ${esc(where(w.type))}` : ''}</p>
@@ -327,6 +334,7 @@ function renderHeader() {
     <span class="chip" style="background:${esc(w.type.c)};color:${esc(w.type.t)}">${esc(w.deload ? 'Deload: lighter' : String(w.type.focus || '').split('.')[0])}</span>
     <p class="sum">${esc(summaryLine(w))}</p>
     ${w.list.length && ticked ? `<div class="prog" aria-hidden="true"><i style="width:${(ticked / w.list.length) * 100}%"></i></div><p class="when">${ticked} of ${w.list.length} exercises done</p>` : ''}
+    ${movedOpen().map((x) => `<p class="pausebar">📋 Test day moved to ${esc(long(x.moved.to))} (${esc(skipWhy(x.moved))}). ${x.moved.to <= t ? 'It is due: do it today.' : 'You can also do it sooner.'} <button type="button" class="linkish" data-n="${x.n}">Open the test day</button></p>`).join('')}
     <button type="button" class="btn" id="openCur">${S.readOnly ? 'Look at this workout' : ticked ? 'Carry on with this workout' : 'Start this workout'}</button>`;
   $('openCur').onclick = () => { revealed.add(cur); selectN(cur, true); };
 }
@@ -335,23 +343,23 @@ function renderHeader() {
 function renderHome() {
   const t = today(), mon = mondayOf(t), b = S.body || EMPTY_BODY, ws = b.weights || [], R = report(0);
   $('homeTitle').textContent = S.readOnly ? `${firstName(S.who.name)}'s dashboard` : 'My dashboard';
-  const all = finished(), weekDays = new Set(all.filter((x) => x.date >= mon && x.date <= t).map((x) => x.date)).size;
+  const all = doneList(), weekDays = new Set(all.filter((x) => x.date >= mon && x.date <= t).map((x) => x.date)).size;
   const total = planWorkouts(S.plan), left = Math.max(0, total - T.cur);
   const end = T.dateOf[total - 1] || (left ? addDays(T.dateOf[T.cur], left - 1) : all.at(-1)?.date);
   const start = S.plan.start || all[0]?.date;
   const acts = (b.activities || []).filter((x) => x.date >= mon && x.date <= t).length;
   const last = ws.at(-1), first = ws[0];
   const dayDot = (d) => {
-    const es = entryOn(d), e = es.find((x) => x.status === 'done') || es[0], pz = pauseOn(d);
+    const es = entryOn(d), e = es.find((x) => x.status === 'done') || es.find((x) => x.status === 'moved') || es[0], pz = pauseOn(d);
     const w = e ? workout(e.n) : null;
-    const st = e?.status === 'done' ? 'done' : pz ? 'pause' : e?.status === 'current' ? 'next' : d < t ? (start && d >= start ? 'miss' : 'none') : e ? 'plan' : 'none';
-    const mark = { done: '✓', pause: '⏸', next: '●', miss: '–', plan: '', none: '' }[st];
-    const what = st === 'pause' ? `Paused: ${REASON[pz.reason]}` : w ? `${w.type.name}${e.status === 'done' ? ' (done)' : e.status === 'current' ? ' (up next)' : ''}` : d < t ? 'No workout done' : 'Nothing planned';
+    const st = e?.status === 'done' ? 'done' : e?.status === 'skipped' ? 'skip' : e?.status === 'moved' ? 'next' : pz ? 'pause' : e?.status === 'current' ? 'next' : d < t ? (start && d >= start ? 'miss' : 'none') : e ? 'plan' : 'none';
+    const mark = { done: '✓', skip: '⏭', pause: '⏸', next: '●', miss: '–', plan: '', none: '' }[st];
+    const what = st === 'pause' ? `Paused: ${REASON[pz.reason]}` : w ? `${w.type.name}${{ done: ' (done)', skipped: ' (skipped)', moved: ' (moved here)', current: ' (up next)' }[e.status] || ''}` : d < t ? 'No workout done' : 'Nothing planned';
     return `<button type="button" class="hday ${st}${d === t ? ' today' : ''}" data-hday="${d}" style="--c:${esc(w?.type.c || 'var(--line)')}" title="${esc(`${fmt(d, { weekday: 'long', day: 'numeric', month: 'short' })}: ${what}`)}" aria-label="${esc(`${fmt(d, { weekday: 'long', day: 'numeric', month: 'short' })}: ${what}`)}"><small>${esc(fmt(d, { weekday: 'short' }).slice(0, 2))}</small><i>${mark}</i></button>`;
   };
   $('homeBox').innerHTML = `
     <div class="set hweek"><h3>This week</h3><div class="hdays">${[...Array(7)].map((_, i) => dayDot(addDays(mon, i))).join('')}</div>
-      <p class="meta">✓ done · ● up next · – missed · ⏸ paused. Tap a day to see it.</p></div>
+      <p class="meta">✓ done · ● up next · ⏭ skipped · – missed · ⏸ paused. Tap a day to see it.</p></div>
     <div class="stats">
       <div><b>${weekDays}</b><span>Workout day${weekDays === 1 ? '' : 's'} this week${acts ? ` · plus ${acts} activit${acts === 1 ? 'y' : 'ies'}` : ''}</span></div>
       <div><b>${R.cur}</b><span>Day streak · best ${R.best}</span></div>
@@ -388,7 +396,7 @@ function renderWeek() {
       return `<button type="button" class="wrow${sel.n === e.n ? ' sel' : ''}${d === t ? ' today' : ''}" data-n="${e.n}" style="--c:${esc(w.type.c)}">
         <span class="d">${esc(fmt(d, { weekday: 'long' }))}<small>${esc(fmt(d, { day: 'numeric', month: 'short' }))}</small></span>
         <span class="t">${esc(w.type.name)}${w.extra ? `: ${esc(w.extra.title)}` : ''}<small>${esc(w.deload ? 'Deload' : w.phase.name)}${where(w.type) ? ` · ${esc(where(w.type))}` : ''}</small></span>
-        <span class="ok ${e.status === 'done' ? 'done' : e.status === 'current' ? 'next' : 'lock'}">${stateLabel(e)}</span></button>`;
+        <span class="ok ${e.status === 'done' ? 'done' : e.status === 'current' || e.status === 'moved' ? 'next' : e.status === 'skipped' ? 'skip' : 'lock'}">${stateLabel(e)}</span></button>`;
     }).join('');
   }).join('');
 }
@@ -403,7 +411,7 @@ function renderMonth() {
     const cls = ['cell', d.slice(0, 7) !== monthRef && 'out', d === t && 'today', e && sel.n === e.n && 'sel', w?.deload && 'deload'].filter(Boolean).join(' ');
     const more = es.length > 1 ? ` +${es.length - 1}` : '';
     return `<button type="button" class="${cls}" ${e ? `data-n="${e.n}"` : `data-date="${d}"`} aria-label="${esc(long(d))}: ${esc(w ? `${w.type.name}, ${stateLabel(e)}` : 'no workout')}">
-      <span class="n"><span>${parse(d).getDate()}</span><span class="tick">${es.some((x) => x.status === 'done') ? '✓' : ''}</span></span>
+      <span class="n"><span>${parse(d).getDate()}</span><span class="tick">${es.some((x) => x.status === 'done') ? '✓' : es.some((x) => x.status === 'skipped') ? '⏭' : ''}</span></span>
       ${w ? `<span class="lab${e.status === 'planned' ? ' plan' : ''}" style="background:${esc(w.type.c)};color:${esc(w.type.t)}"><span class="lg">${esc(w.type.name)}${more}</span><span class="sm">${esc(w.type.tiny || w.type.name)}</span></span>` : pauseOn(d) ? `<span class="paused" title="Paused: ${esc(REASON[pauseOn(d).reason])}">Paused</span>` : d >= (S.plan.start || t) && d < t ? '<span class="miss">Missed</span>' : ''}</button>`;
   }).join('');
 }
@@ -464,7 +472,7 @@ function whyIncomplete(e, it) {
   return 'Fill in every set to tick it';
 }
 function lastTime(name, before) {
-  for (const x of finished().reverse()) {
+  for (const x of doneList().reverse()) {
     if (x.n >= before) continue;
     const w = workout(x.n), i = w.list.findIndex((e) => e.name === name);
     if (i < 0 || !x.items?.[i]?.done) continue;
@@ -613,7 +621,7 @@ function renderDetail() {
     return;
   }
   const n = sel.n, w = workout(n), cur = T.cur, r = rec(n);
-  const status = r?.finished ? 'done' : n === cur ? 'current' : 'locked';
+  const status = r?.finished ? 'done' : isOpen(n) ? 'current' : 'locked';
   const date = T.dateOf[n];
   box.style.setProperty('--c', w.type.c);
   const fixing = status === 'done' && fixes.has(n); // a finished workout opens for changes only with "Fix a mistake"
@@ -650,17 +658,30 @@ function renderDetail() {
   }).join('');
   const who = S.readOnly ? firstName(S.who.name) : 'you';
   const lockMsg = status === 'locked' ? `<p class="flag lock">🔒 Locked. ${S.readOnly ? `${esc(who)} finishes` : 'Finish'} ${esc(workout(cur).type.name)} (up next) first.${S.readOnly ? '' : ' You can look at this one, but not log it yet.'}</p>` : '';
-  const doneMsg = status === 'done' ? `<p class="flag good">✓ Finished on ${esc(long(r.date))}${r.time ? ` in ${esc(r.time)} min` : ''}.${r.editedAt ? ` Corrected on ${esc(long(r.editedAt))}.` : ''}</p>
-    ${S.readOnly ? '' : `<p class="fixrow"><button type="button" class="btn ghost" data-fix="${n}">${fixing ? '✓ Done fixing' : '✏️ Fix a mistake'}</button>${fixing ? ' <span class="note">Change any number or note: it saves as you type. The workout stays finished.</span>' : ''}</p>`}` : '';
+  const doneMsg = status === 'done' && r.skipped ? `<p class="flag">⏭ Skipped on ${esc(long(r.date))}. Why: ${esc(skipWhy(r.skipped))}. ${S.readOnly ? '' : 'Your coach can see this.'}</p>`
+    : status === 'done' ? `<p class="flag good">✓ Finished on ${esc(long(r.date))}${r.time ? ` in ${esc(r.time)} min` : ''}.${r.editedAt ? ` Corrected on ${esc(long(r.editedAt))}.` : ''}</p>
+    ${S.readOnly || r.skipped ? '' : `<p class="fixrow"><button type="button" class="btn ghost" data-fix="${n}">${fixing ? '✓ Done fixing' : '✏️ Fix a mistake'}</button>${fixing ? ' <span class="note">Change any number or note: it saves as you type. The workout stays finished.</span>' : ''}</p>`}` : '';
   const training = w.type.kind !== 'rest';
   const flag = w.type.flag && S.plan.flags?.[w.type.flag];
   const open = revealed.has(n);
-  box.innerHTML = `<p class="meta">${esc(status === 'done' ? `Done on ${long(r.date)}` : date === t ? `Today, ${long(date)}` : date < t ? 'Up next' : long(date))}</p>
+  const movedMsg = r?.moved && !r.finished ? `<p class="flag">📋 Moved to ${esc(long(r.moved.to))}. Why: ${esc(skipWhy(r.moved))}. ${S.readOnly ? '' : 'Your other workouts carry on in order. Do this test on that day, or sooner.'}</p>` : '';
+  // can't do it today: skip it (with a reason), or move a test day to a later date
+  const canSkip = status === 'current' && !S.readOnly && w.type.kind !== 'rest';
+  const reasonSel = `<label class="field">Why?<select class="inp" id="skWhy"><option value="">Choose</option>${Object.entries(SKIP).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+      <label class="field">A note for your coach (optional)<input class="inp" id="skNote" maxlength="200" placeholder="e.g. sore knee, away for work"></label>`;
+  const skipBox = canSkip ? `<details class="set skipbox"><summary>Can't do this ${w.type.kind === 'test' ? 'test' : 'workout'}?</summary>
+      ${reasonSel}
+      ${w.type.kind === 'test' ? `<label class="field">Move the test day to<input class="inp" type="date" id="mvTo" min="${addDays(t, 1)}" max="${addDays(t, 42)}"></label>
+      <p class="note">Moving it: your other workouts carry on in order, and the test day waits for that date. Skipping it: the test is left out this time.</p>
+      <div class="acts"><button type="button" class="btn" id="mvGo">Move the test day</button><button type="button" class="btn ghost" id="skGo">Skip this test</button></div>`
+      : `<p class="note">The workout is marked skipped and the next one unlocks. It does not count as done, and your coach sees why.</p><button type="button" class="btn ghost" id="skGo">Skip this workout</button>`}
+      <p class="err" id="skErr" role="alert"></p></details>` : '';
+  box.innerHTML = `<p class="meta">${esc(status === 'done' ? `${r.skipped ? 'Skipped' : 'Done'} on ${long(r.date)}` : date === t ? `Today, ${long(date)}` : date < t ? 'Up next' : long(date))}</p>
     <span class="chip" style="background:${esc(w.type.c)};color:${esc(w.type.t)}">${w.day < 0 ? 'Test day' : `Day ${w.day + 1} of ${w.len}`}</span>
     <h2>${esc(w.type.name)}${w.extra ? `: ${esc(w.extra.title)}` : ''}</h2>
     <p class="meta">${where(w.type) ? `<b>${esc(where(w.type))}</b> · ` : ''}${esc(w.type.focus || '')} ${esc(w.phase.name)} block ${w.block + 1}, cycle ${w.inBlock + 1} of ${w.cycles}.</p>
     <p class="sum">${esc(summaryLine(w))}</p>
-    ${lockMsg}${doneMsg}
+    ${lockMsg}${doneMsg}${movedMsg}
     <details class="reveal" id="reveal" ${open ? 'open' : ''}><summary>${open ? 'Hide the workout' : status === 'current' && !S.readOnly ? 'Show the workout and start' : 'Show the workout'}</summary>
     ${flag ? `<p class="flag">⚠️ ${esc(flag)}</p>` : ''}
     ${w.extra?.text ? `<p>${esc(w.extra.text)}</p>` : ''}
@@ -675,9 +696,9 @@ function renderDetail() {
       <label class="note" for="wNote">Notes${w.list.length ? ': swaps, how it felt' : ': what you did'}</label>
       <textarea id="wNote" ${editable ? '' : 'disabled'} placeholder="${w.type.kind === 'rest' ? 'e.g. 30 min walk, slept 8 hours' : 'e.g. Felt strong. Swapped cable fly for dips.'}"></textarea>
       ${status === 'current' && !S.readOnly ? `<button type="button" class="btn" id="finishBtn">${w.type.kind === 'rest' ? 'Rest day taken: unlock the next workout' : 'Finish workout and unlock the next'}</button><p class="status" id="finishWhy"></p>` : ''}
-      ${status === 'done' && n === cur - 1 && !S.readOnly ? '<button type="button" class="btn ghost" id="undoBtn">Undo finish (only the latest workout)</button>' : ''}
+      ${status === 'done' && n === cur - 1 && !S.readOnly ? `<button type="button" class="btn ghost" id="undoBtn">${r.skipped ? 'Undo skip' : 'Undo finish'} (only the latest workout)</button>` : ''}
       <p class="status" id="saveStatus"></p>
-    </div></details>`;
+    </div></details>${skipBox}`;
   $('reveal').ontoggle = (ev) => { if (ev.target.open) revealed.add(n); else revealed.delete(n); ev.target.querySelector('summary').textContent = ev.target.open ? 'Hide the workout' : 'Show the workout'; };
   $('wNote').value = r?.note || '';
   gates();
@@ -703,10 +724,10 @@ function gates() {
   w.list.forEach((e, i) => {
     const box = document.querySelector(`[data-tick="${i}"]`); if (!box) return;
     const complete = itemComplete(e, r?.items?.[i]);
-    const unlocked = n === T.cur && (i === 0 ? !w.warm || r?.warm : r?.items?.[i - 1]?.done);
-    if (n === T.cur && !r?.items?.[i]?.done) box.disabled = !unlocked || !complete;
+    const unlocked = isOpen(n) && (i === 0 ? !w.warm || r?.warm : r?.items?.[i - 1]?.done);
+    if (isOpen(n) && !r?.items?.[i]?.done) box.disabled = !unlocked || !complete;
     const why = $(`why-${i}`);
-    if (why) why.textContent = r?.items?.[i]?.done || n !== T.cur ? '' : !unlocked ? (i === 0 ? 'Tick the warm-up first' : 'Tick the exercise before this one first') : complete ? '' : whyIncomplete(e, r?.items?.[i]);
+    if (why) why.textContent = r?.items?.[i]?.done || !isOpen(n) ? '' : !unlocked ? (i === 0 ? 'Tick the warm-up first' : 'Tick the exercise before this one first') : complete ? '' : whyIncomplete(e, r?.items?.[i]);
   });
   const btn = $('finishBtn');
   if (btn) {
@@ -733,7 +754,7 @@ document.addEventListener('click', (e) => {
 });
 function persist(n, now) {
   if (S.readOnly) return;
-  if (S.w[n]?.finished && n < T.cur) S.w[n].editedAt = today();
+  if (S.w[n]?.finished && fixes.has(n)) S.w[n].editedAt = today(); // only a fix marks it corrected
   saveCache();
   const p = pending(); p.items[n] = JSON.parse(JSON.stringify(S.w[n])); writeJSON(PENDING, p);
   clearTimeout(timers[n]);
@@ -827,7 +848,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('change', (e) => { // reps in for a set: rest before the next one
   const t = e.target;
-  if (!S.plan || sel.n == null || S.readOnly || t.dataset.f !== 'reps' || !t.value || sel.n !== T.cur) return;
+  if (!S.plan || sel.n == null || S.readOnly || t.dataset.f !== 'reps' || !t.value || !isOpen(sel.n)) return;
   const w = workout(sel.n), i = +t.dataset.i, s = +t.dataset.s, e2 = w.list[i], f = fieldsFor(e2.target);
   if (s < f.count - 1) startRest(restFor(e2, w), f.kind === 'round' ? `round ${s + 2}` : `set ${s + 2} of ${e2.name.split(/[,(:]/)[0].trim()}`);
   else if (w.list[i + 1]) startRest(restFor(e2, w), w.list[i + 1].name.split(/[,(:]/)[0].trim());
@@ -871,7 +892,18 @@ document.addEventListener('click', (e) => {
     persist(n, true); memo = new Map(); T = timeline(); refresh(true);
     $('detail').scrollIntoView({ block: 'start' });
   }
-  if (e.target.id === 'undoBtn') { const n = sel.n; S.w[n].finished = false; persist(n, true); T = timeline(); refresh(true); }
+  if (e.target.id === 'undoBtn') { const n = sel.n; S.w[n].finished = false; delete S.w[n].skipped; persist(n, true); T = timeline(); refresh(true); }
+  if (e.target.id === 'skGo' || e.target.id === 'mvGo') {
+    const n = sel.n, w = workout(n), why = $('skWhy').value, note = $('skNote').value.trim(), move = e.target.id === 'mvGo';
+    if (!why) { $('skErr').textContent = 'Choose why first.'; return; }
+    if (move && !($('mvTo').value > today() && $('mvTo').value <= addDays(today(), 42))) { $('skErr').textContent = 'Pick a date in the next 6 weeks.'; return; }
+    if (!confirm(move ? `Move this test day to ${long($('mvTo').value)}?` : `Skip ${w.type.name}? It won't count as done.`)) return;
+    const r = ensure(n);
+    if (move) { r.moved = { to: $('mvTo').value, reason: why, note, at: today() }; r.finished = false; }
+    else { stampDone(planWorkout(S.plan, n), r); r.skipped = { reason: why, note }; r.finished = true; r.date = today(); r.finishedAt = new Date().toISOString(); }
+    persist(n, true); memo = new Map(); T = timeline(); sel = { n: T.cur, date: T.dateOf[T.cur] }; refresh(true);
+    $('detail').scrollIntoView({ block: 'start' });
+  }
 });
 $('wPrev').onclick = () => { weekRef = addDays(weekRef, -7); renderWeek(); };
 $('wNext').onclick = () => { weekRef = addDays(weekRef, 7); renderWeek(); };
@@ -888,7 +920,7 @@ document.addEventListener('keydown', (e) => {
 // ---------- progress: every lift logged with weight ----------
 function liftData() {
   const m = new Map();
-  for (const x of finished()) {
+  for (const x of doneList()) {
     const w = workout(x.n);
     w.list.forEach((e, i) => {
       if (fieldsFor(e.target).kind !== 'reps') return;
@@ -953,7 +985,7 @@ document.addEventListener('click', async (e) => {
 function testData() {
   const out = [];
   if (!S.plan) return out;
-  for (const x of finished()) {
+  for (const x of doneList()) {
     const w = workout(x.n); if (w.type.kind !== 'test') continue;
     const t = { date: x.date, n: x.n };
     w.list.forEach((e, i) => {
@@ -1119,8 +1151,8 @@ function renderActivity() {
 // ---------- the progress report: consistency first, then what changed ----------
 let repDays = 28;
 function report(days) {
-  const t = today(), start = S.plan?.start || finished()[0]?.date || t;
-  const all = finished(), byDate = {};
+  const t = today(), start = S.plan?.start || doneList()[0]?.date || t;
+  const all = doneList(), byDate = {};
   for (const x of all) (byDate[x.date] ||= []).push(x);
   const end = byDate[t] ? t : addDays(t, -1); // today only counts once something is done
   let from = days ? addDays(t, -(days - 1)) : start; if (from < start) from = start;
@@ -1161,7 +1193,7 @@ function changeRows(from) {
 }
 function renderReport() {
   const box = $('repBox'); $('repTitle').textContent = `${who()} progress report`;
-  if (!S.plan && !finished().length) { box.innerHTML = '<div class="empty"><p>Your report starts with your first workout.</p></div>'; return; }
+  if (!S.plan && !doneList().length) { box.innerHTML = '<div class="empty"><p>Your report starts with your first workout.</p></div>'; return; }
   const R = report(repDays), opts = [[28, 'Last 4 weeks'], [91, 'Last 3 months'], [0, 'Since the start']];
   const word = R.pct == null ? '' : R.pct >= 90 ? 'Excellent consistency.' : R.pct >= 75 ? 'Good consistency.' : R.pct >= 50 ? 'Fair: aim for a workout (or the rest day) every day.' : 'Low: the plan waits for you, so pick it up again today.';
   const maxW = 7, rows = changeRows(R.from);
@@ -1411,7 +1443,9 @@ function todoFor(txt) {
     [/^Has not logged in/, 'send them their username and temporary password'],
     [/^Has not agreed/, 'ask them to log in and tick the notice and terms'],
     [/^No plan yet/, 'remind them to answer the questions in the app'],
-    [/^Low consistency/, 'check in: is the plan too much for their week?']];
+    [/^Low consistency/, 'check in: is the plan too much for their week?'],
+    [/^Skipped/, 'check in with them: does the plan need a change or a pause?'],
+    [/^Test day moved/, 'check the new date suits them']];
   return (r.find(([re]) => re.test(txt)) || [])[1] || '';
 }
 let dashFilter = localStorage.getItem('ac-dash') || 'all', dashLast = null;
@@ -1518,12 +1552,15 @@ async function renderClients() {
       else if (s.pause) { /* nothing to chase while paused */ }
       else if (s.quietDays >= 3) f.push(['bad', s.last ? `Quiet: last workout ${ago(s.last)}` : `Quiet: no workout for ${s.quietDays} days`, 1]);
       else if (s.pct14 != null && s.pct14 < 60 && s.days14 >= 7) f.push(['warn', `Low consistency: ${s.pct14}% in 14 days`, 4]);
+      const sk7 = (s.skips || []).filter((x) => x.date >= addDays(t, -6)); // skipped in the last 7 days, newest first
+      if (sk7.length) f.push([sk7.some((x) => x.reason === 'injured' || x.reason === 'sick') ? 'bad' : 'warn', `Skipped ${sk7.length === 1 ? 'a workout' : `${sk7.length} workouts`} (${[...new Set(sk7.map((x) => SKIP[x.reason].toLowerCase()))].join(', ')}): ${sk7.map((x) => `${fmt(x.date, { day: 'numeric', month: 'short' })}${x.note ? ` "${x.note}"` : ''}`).join('; ')}`, 2]);
+      if (s.moved) f.push([s.moved.reason === 'injured' || s.moved.reason === 'sick' ? 'bad' : 'warn', `Test day moved to ${fmt(s.moved.to, { day: 'numeric', month: 'short' })} (${SKIP[s.moved.reason].toLowerCase()})${s.moved.note ? `: "${s.moved.note}"` : ''}`, 4]);
       return f;
     };
     // the coach can mark a To do item Resolved; it comes back by itself if the situation changes
-    const fkey = (c, [, txt]) => { const kind = txt.split(': ')[0].split(' (')[0].replace(/^Plan ends.*/, 'Plan ends'), s = c.summary || {};
+    const fkey = (c, [, txt]) => { const kind = txt.split(': ')[0].split(' (')[0].replace(/^Plan ends.*/, 'Plan ends').replace(/^Skipped.*/, 'Skipped').replace(/^Test day moved.*/, 'Test day moved'), s = c.summary || {};
       const anchor = { 'Forgot their password': c.resetAsked, 'Asked to delete their account': c.consent?.deleteAsked, 'Health check': c.intake?.at, 'Answers in': c.intake?.at,
-        'Plan finished': s.planEnds, 'Plan ends': s.planEnds, Quiet: s.last || 'none', 'Low consistency': mondayOf(t), 'Has not agreed to the privacy notice and terms yet': privacyVersion }[kind] || '';
+        'Plan finished': s.planEnds, 'Plan ends': s.planEnds, Quiet: s.last || 'none', 'Low consistency': mondayOf(t), Skipped: s.skips?.[0]?.date, 'Test day moved': s.moved?.to, 'Has not agreed to the privacy notice and terms yet': privacyVersion }[kind] || '';
       return `${c.id}|${kind}|${anchor}`; };
     const flags = (c) => rawFlags(c).filter((x) => x[0] === 'off' || !resolved.has(fkey(c, x)));
     const resolvedNow = clients.flatMap((c) => rawFlags(c).filter((x) => x[0] !== 'off' && resolved.has(fkey(c, x))).map((x) => [c, x, fkey(c, x)]));
@@ -1540,7 +1577,7 @@ async function renderClients() {
         <div><b>${tested.length}</b><span>Test day within 7 days</span></div>
         ${pausedNow.length ? `<div><b>${pausedNow.length}</b><span>Paused now</span></div>` : ''}
       </div>
-      ${attention.length ? `<div class="set todo" id="todo"><h3>To do (${attention.length} client${attention.length === 1 ? '' : 's'})</h3><p class="meta">Most urgent first. Tap a name to open their tile.</p><ul>${[...attention].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => `<li><a href="#clients" data-goto="${c.id}">${esc(c.name)}</a>${flags(c).filter((x) => x[0] !== 'off').map(([k, txt]) => `<span class="tdo ${k}"><span><b>${esc(txt.split(': ')[0].split(' (')[0])}</b>${todoFor(txt) ? ` <em>→ ${esc(todoFor(txt))}</em>` : ''}</span><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>`).join('')}</li>`).join('')}</ul>${resolvedList(resolvedNow)}</div>` : people.length ? `<p class="flag good">Everyone is on track.</p>${resolvedNow.length ? `<div class="set todo">${resolvedList(resolvedNow)}</div>` : ''}` : ''}
+      ${attention.length ? `<div class="set todo" id="todo"><h3>To do (${attention.length} client${attention.length === 1 ? '' : 's'})</h3><p class="meta">Most urgent first. Tap a name to open their tile.</p><ul>${[...attention].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => `<li><a href="#clients" data-goto="${c.id}">${esc(c.name)}</a>${flags(c).filter((x) => x[0] !== 'off').map(([k, txt]) => `<span class="tdo ${k}"><span><b>${esc(/^(Skipped|Test day moved)/.test(txt) ? txt : txt.split(': ')[0].split(' (')[0])}</b>${todoFor(txt) ? ` <em>→ ${esc(todoFor(txt))}</em>` : ''}</span><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>`).join('')}</li>`).join('')}</ul>${resolvedList(resolvedNow)}</div>` : people.length ? `<p class="flag good">Everyone is on track.</p>${resolvedNow.length ? `<div class="set todo">${resolvedList(resolvedNow)}</div>` : ''}` : ''}
       ${people.length ? `<div id="dashCharts">${dashView(people, { onTrack, attention, pausedNow })}</div>` : ''}`;
     list.innerHTML = sorted.map((c) => { const s = c.summary || {}, fl = flags(c);
       return `<details class="client tile${fl.some((x) => x[0] === 'bad') ? ' needs' : ''}" data-cid="${c.id}"${cOpen.has(String(c.id)) ? ' open' : ''}>
@@ -1559,6 +1596,8 @@ async function renderClients() {
         <li><span>Last workout</span><span>${s.last ? `${esc(ago(s.last))} · ${esc(fmt(s.last, { weekday: 'short', day: 'numeric', month: 'short' }))}` : 'None yet'}</span></li>
         <li><span>Last 14 days</span><span>${s.pct14 == null ? '–' : `${s.pct14}% (${s.done14} of ${s.days14} days)`}</span></li>
         ${s.next ? `<li><span>Up next</span><span>${esc(s.next)}</span></li>` : ''}
+        ${s.skips?.length ? `<li><span>Skipped (14 days)</span><span>${s.skips.map((x) => `${esc(fmt(x.date, { day: 'numeric', month: 'short' }))}: ${esc(skipWhy(x))}`).join('<br>')}</span></li>` : ''}
+        ${s.moved ? `<li><span>Test day moved</span><span>to ${esc(fmt(s.moved.to, { weekday: 'short', day: 'numeric', month: 'short' }))}: ${esc(skipWhy(s.moved))}</span></li>` : ''}
         ${s.nextTest ? `<li><span>Next test day</span><span>${esc(fmt(s.nextTest, { weekday: 'short', day: 'numeric', month: 'short' }))}${s.nextTest === t ? ' (today)' : ''}</span></li>` : ''}
         <li><span>Username</span><span>${esc(c.username)}</span></li>
       </ul>` : `<ul class="info dsum"><li><span>Username</span><span>${esc(c.username)}</span></li></ul>`}
@@ -1707,7 +1746,7 @@ function renderEdit() {
   const p = ED.plan, who = ED.self ? 'my' : `${esc(firstName(ED.name))}'s`, moves = planMoves(p);
   const counts = {}; for (const m of moves) counts[m.name] = (counts[m.name] || 0) + 1;
   const names = Object.keys(counts).sort((a, b) => a.localeCompare(b));
-  const testLifts = [['squat', 'Squat test lift'], ['chest', 'Chest test lift'], ['deadlift', 'Deadlift test lift']].filter(([k]) => p.tests?.[k] != null);
+  const skip = p.tests?.skip || {};
   const phaseTip = (p.phases || []).map((ph, i) => `Block ${i + 1} (${esc(ph.name)}): C ${esc(ph.C || '')}, B ${esc(ph.B || '')}, A ${esc(ph.A || '')}, P ${esc(ph.P || '')}`).join('<br>');
   const row = (m) => `<div class="edrow"><input class="inp" aria-label="Move" list="libList" maxlength="100" data-ed="${m.path.join('.')}" data-part="0" value="${esc(m.name)}"><input class="inp dose" aria-label="Sets and reps" maxlength="60" data-ed="${m.path.join('.')}" data-part="1" value="${esc(m.dose ?? '')}"><span class="eddemo" data-dm="${m.path.join('.')}">${edHasDemo(m.name) ? '▶ demo' : 'no demo'}</span></div>`;
   const kindTip = { lift: 'Lift days change to the next version every block.', cardio: 'Cardio days change to the next version every cycle. The deload cycle uses its own list.', free: 'One option per cycle. "Stretch and mobility" can always replace it.' };
@@ -1723,8 +1762,10 @@ function renderEdit() {
       return `<details class="set edday" data-di="${di}" ${ED.open.has(di) ? 'open' : ''}><summary><b>${esc(d.name)}</b> <span class="mut">· ${mv.length} moves</span></summary>
         ${kindTip[d.kind] ? `<p class="note">${kindTip[d.kind]}</p>` : ''}
         ${secs.map((sec) => `<h4 class="edsec">${esc(sec)}</h4>${mv.filter((m) => m.sec === sec).map(row).join('')}`).join('')}</details>`; }).join('')}
-    ${testLifts.length ? `<details class="set edday" data-di="t" ${ED.open.has('t') ? 'open' : ''}><summary><b>Test day</b> <span class="mut">· the lifts tested</span></summary><p class="note">Change these only if the move itself has to change (for example after an injury): the charts compare one test with the next.</p>
-      ${testLifts.map(([k, l]) => `<label class="field">${l}<input class="inp" list="libList" maxlength="100" data-edt="${k}" value="${esc(p.tests[k])}"></label>`).join('')}</details>` : ''}
+    ${p.tests ? `<details class="set edday" data-di="t" ${ED.open.has('t') ? 'open' : ''}><summary><b>Test day</b> <span class="mut">· skip a lift for an injury${Object.keys(skip).length ? ` (${Object.keys(skip).length} skipped)` : ''}</span></summary>
+      <p class="note">Every client tests the same three lifts: barbell back squat, flat barbell bench press and barbell deadlift. Tick one to leave it out of ${ED.self ? 'my' : 'their'} test days, for example after a knee or back injury. The reason shows on the test day. Untick it when they are ready again.</p>
+      ${TEST_LIFTS.map(([k, l]) => `<div class="edskip"><label class="chk"><input type="checkbox" data-eds="${k}" ${skip[k] != null ? 'checked' : ''}> Skip the ${esc(l.toLowerCase())} test (${esc(TEST_MOVES[k][1])})</label>
+        <input class="inp" maxlength="80" data-edsr="${k}" placeholder="Reason, e.g. knee injury" value="${esc(skip[k] ?? '')}" ${skip[k] != null ? '' : 'hidden'} aria-label="Reason for skipping the ${esc(l.toLowerCase())} test"></div>`).join('')}</details>` : ''}
     <div class="edsave"><button type="button" class="btn" id="edSave">Save changes</button> <button type="button" class="btn ghost" id="edCancel">Cancel</button><p class="status" id="edMsg" role="status"></p></div>
     <datalist id="libList">${Object.keys(demoLib).sort((a, b) => a.localeCompare(b)).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`;
   $('edMsg').textContent = ED.dirty ? 'Changes not saved yet.' : '';
@@ -1736,7 +1777,12 @@ $('editBox').addEventListener('input', (e) => {
     const path = t.dataset.ed.split('.').map((k) => (/^\d+$/.test(k) ? +k : k)); const [arr, i] = edAt(path);
     arr[i][+t.dataset.part] = t.value;
     if (t.dataset.part === '0') { const dm = $('editBox').querySelector(`[data-dm="${t.dataset.ed}"]`); if (dm) dm.textContent = edHasDemo(t.value.trim()) ? '▶ demo' : 'no demo'; }
-  } else if (t.dataset.edt) ED.plan.tests[t.dataset.edt] = t.value;
+  } else if (t.dataset.eds) {
+    const k = t.dataset.eds, T0 = ED.plan.tests, r = $('editBox').querySelector(`[data-edsr="${k}"]`);
+    T0.skip = T0.skip || {};
+    if (t.checked) { T0.skip[k] = r.value.trim(); r.hidden = false; r.focus(); } else { delete T0.skip[k]; r.hidden = true; }
+    if (!Object.keys(T0.skip).length) delete T0.skip;
+  } else if (t.dataset.edsr) { if (ED.plan.tests.skip?.[t.dataset.edsr] != null) ED.plan.tests.skip[t.dataset.edsr] = t.value.trim(); }
   else return;
   ED.dirty = true; $('edMsg').textContent = 'Changes not saved yet.';
 });

@@ -8,7 +8,7 @@
 //   // C: main lift (heavier, lower reps), B: big-muscle accessory (legs, back, chest: one more set), A: accessory, P: pull-up
 //   cycleTips: ['…one per cycle'], flags: { knee: '…' }, range: ['…one per cycle'], rangeMatch: 'lunge|split squat',
 //   notes: { big: '…', P: '…' },
-//   tests: { every: 5 (cycles; default once a block), skinfold: false (to leave it out), pullup: '…', from: 0,
+//   tests: { every: 5 (cycles; default once a block), skinfold: false (to leave it out), pullup: '…', from: 0, skip: { squat: 'Knee injury' } (a lift left out for this client, with the reason),
 //            relate: { 'Incline dumbbell press': ['chest', 0.7, 'pair'] } },   // suggested weights from the last test; 'pair' = two dumbbells (both added)
 //          // the three lifts are the same for everyone (the coach's decision): TEST_MOVES, not set in the plan
 //          // a test day is added before the first workout of each block (from block `from`, counting from 0),
@@ -55,13 +55,14 @@ export function planWorkouts(plan) {
 export const testEvery = (plan) => Math.max(1, plan.tests?.every || cyclesPerBlock(plan));
 export const testBefore = (plan, c) => !!plan.tests && c >= (plan.tests.from || 0) && (c - (plan.tests.from || 0)) % testEvery(plan) === 0;
 function testDay(plan) {
-  const t = plan.tests, first = plan.days[0] || {};
+  const t = plan.tests, first = plan.days[0] || {}, skip = t.skip || {};
+  const left = TEST_LIFTS.filter(([k]) => skip[k] != null), why = (r) => (String(r || '').trim() ? `: ${String(r).trim()}` : '');
   const type = { k: 'test', name: 'Test day', tiny: 'Test', kind: 'test', c: '#2b2b2b', t: '#fff', where: t.where ?? first.where ?? '',
-    focus: 'Your regular test: body fat, an estimated 1-rep max on three lifts, max pull-ups and VO2max. It shows your progress on the charts.',
+    focus: `Your regular test: body fat, an estimated 1-rep max on ${['three', 'two', 'one', 'no'][left.length]} lift${left.length === 2 ? '' : 's'}, max pull-ups and VO2max. It shows your progress on the charts.${left.length ? ` Left out for you by your coach: ${left.map(([k, l]) => `${l.toLowerCase()} test${why(skip[k])}`).join('; ')}.` : ''}`,
     warm: t.warm || first.warm || null, cool: t.cool || first.cool || null };
   const list = [
     ...(t.skinfold === false ? [] : [{ name: 'Body fat: 7-site skinfold', target: SKIN_TARGET, test: 'skin' }]),
-    ...TEST_LIFTS.map(([k, label]) => ({ name: `${label} test: ${TEST_MOVES[k][1]}`, move: TEST_MOVES[k][0], target: '1 × 3–5', test: k, note: '' })),
+    ...TEST_LIFTS.filter(([k]) => skip[k] == null).map(([k, label]) => ({ name: `${label} test: ${TEST_MOVES[k][1]}`, move: TEST_MOVES[k][0], target: '1 × 3–5', test: k, note: '' })),
     { name: `Pull-up test: ${t.pullup || 'strict pull-ups'}`, move: 'Pull-up', target: '1 × max reps', test: 'pullup', note: t.pullupNote || '' },
     { name: 'VO2max test', target: VO2_TARGET, test: 'vo2' },
   ];

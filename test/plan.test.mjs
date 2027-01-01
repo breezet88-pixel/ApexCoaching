@@ -157,3 +157,12 @@ test('test days use the same three barbell lifts for everyone, whatever the plan
   assert.deepEqual(lifts.map((e) => e.name), ['Squat test: barbell back squat', 'Bench press test: flat barbell bench press', 'Deadlift test: barbell deadlift']);
   assert.ok(lifts.every((e) => e.note === ''));
 });
+
+test('a test lift can be left out for one client, with the reason on the test day', async () => {
+  const { workout } = await import('../public/plan.js');
+  const p = { start: '2027-01-04', cycles: 2, phases: [{ name: 'A' }], days: [{ name: 'Lift', kind: 'lift', versions: [[['Squat', 'C']]] }, { name: 'Rest', kind: 'rest' }],
+    tests: { every: 1, skip: { squat: 'Knee injury', deadlift: '' } } };
+  const w = workout(p, 0);
+  assert.deepEqual(w.list.filter((e) => ['squat', 'chest', 'deadlift'].includes(e.test)).map((e) => e.test), ['chest']);
+  assert.match(w.type.focus, /one lift/); assert.match(w.type.focus, /squat test: Knee injury; deadlift test\./);
+});

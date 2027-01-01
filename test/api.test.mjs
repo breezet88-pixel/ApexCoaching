@@ -422,3 +422,31 @@ test('forgot password: a recovery code resets it straight away (one use), or the
   // the download never holds recovery codes
   const d = await c('GET', '/api/coach/backup'); assert.equal(d.body.tables.recovery, undefined);
 });
+
+test('skip a workout and move a test day: with a reason; the coach sees it; skipped is not done', async () => {
+  const env = fresh(), c = await coach(env);
+  const made = await newClient(env, c, 'Sam Client');
+  const s = await loginAndSet(env, made.client.username, made.tempPassword, 'Samc12', '5.6.7.15');
+  const day = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10), at = (n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
+  const plan = { title: 'T', start: at(-3), cycles: 2, days: [{ name: 'Upper', kind: 'lift', versions: [[['Press', '3 × 10']]] }, { name: 'Rest', kind: 'rest' }],
+    phases: [{ name: 'Base' }], tests: { every: 1, skip: { squat: 'Knee injury' } } }; // workout 0 is a test day, 1 Upper, 2 Rest, 3 test, 4 Upper
+  assert.equal((await c('PUT', `/api/coach/clients/${made.client.id}/plan`, { plan })).status, 200);
+  // only a test day moves, to a date in the next 6 weeks, with a reason
+  assert.equal((await s('PUT', '/api/workouts/0', { data: { n: 0, moved: { to: at(3), reason: 'bored' } } })).status, 400);
+  assert.equal((await s('PUT', '/api/workouts/0', { data: { n: 0, moved: { to: at(0), reason: 'injured' } } })).status, 400);
+  assert.equal((await s('PUT', '/api/workouts/0', { data: { n: 0, moved: { to: at(60), reason: 'injured' } } })).status, 400);
+  assert.equal((await s('PUT', '/api/workouts/0', { data: { n: 0, moved: { to: at(3), reason: 'sick', note: 'flu' } } })).status, 200);
+  // the moved test waits aside: workout 1 is next
+  assert.equal((await s('PUT', '/api/workouts/2', { data: { n: 2, finished: true, date: day, items: [] } })).status, 409);
+  assert.equal((await s('PUT', '/api/workouts/1', { data: { n: 1, skipped: { reason: 'nope' }, finished: true, date: day, items: [] } })).status, 400);
+  assert.equal((await s('PUT', '/api/workouts/1', { data: { n: 1, skipped: { reason: 'notime', note: 'work' }, finished: true, date: day, items: [] } })).status, 200);
+  // a rest day can't be moved
+  assert.equal((await s('PUT', '/api/workouts/2', { data: { n: 2, moved: { to: at(3), reason: 'sick' } } })).status, 400);
+  // the moved test can still be done later, keeping its moved note even once the date has passed
+  assert.equal((await s('PUT', '/api/workouts/0', { data: { n: 0, moved: { to: at(3), reason: 'sick', note: 'flu' }, finished: true, date: day, items: [] } })).status, 200);
+  const row = (await c('GET', '/api/coach/clients')).body.clients.find((x) => x.id === made.client.id);
+  assert.equal(row.done, 1); // the test counts, the skipped workout does not
+  assert.deepEqual(row.summary.skips, [{ date: day, reason: 'notime', note: 'work' }]);
+  assert.equal(row.summary.moved, null); // done now
+  assert.equal(row.summary.next, 'Rest');
+});

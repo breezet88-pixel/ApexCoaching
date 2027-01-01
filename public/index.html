@@ -54,7 +54,15 @@
 <header>
   <div class="wrap">
     <div>
-      <div class="brand"><img src="icons/apex-logo.jpg" alt="Apex by Breeze logo" width="40" height="36"><span>Apex Coaching</span><span class="who" id="who"></span></div>
+      <div class="brand"><img src="icons/apex-logo.jpg" alt="Apex by Breeze logo" width="40" height="36"><span>Apex Coaching</span><div class="acct"><button type="button" class="who" id="who" aria-haspopup="true" aria-expanded="false" aria-controls="menu"></button>
+        <div class="menu" id="menu" hidden>
+          <div class="mhead"><b id="mName"></b><small id="mUser"></small></div>
+          <a href="#profile">My profile</a>
+          <a href="#install" id="mInstall">Install the app</a>
+          <a href="#help">How it works</a>
+          <a href="#privacy">Privacy</a>
+          <button type="button" data-logout>Log out</button>
+        </div></div></div>
       <h1 id="title">My training plan</h1>
       <p class="sub" id="sub"></p>
       <div class="nums" id="nums"></div>
@@ -68,7 +76,6 @@
   <a href="#year" id="t-year">Year</a>
   <a href="#progress" id="t-progress">Progress</a>
   <a href="#clients" id="t-clients" hidden>Clients</a>
-  <a href="#settings" id="t-settings">Settings</a>
 </div></nav>
 <main class="wrap">
   <section id="v-noplan" hidden>
@@ -117,21 +124,9 @@
       <button type="button" class="btn" id="keyNew">Make a new key</button> <button type="button" class="btn ghost" id="keyDel">Remove the key</button>
     </div>
   </section>
-  <section id="v-settings" hidden>
-    <div class="set install" id="installBox">
-      <h3>Install the app</h3>
-      <p>Put Apex Coaching on your home screen. It opens full screen, like any app.</p>
-      <button type="button" class="btn" id="installBtn">Install Apex Coaching</button>
-    </div>
-    <div class="set" id="installHelp">
-      <h3>Put it on your home screen</h3>
-      <p><b>iPhone:</b> open this page in Safari, tap the Share button, then <b>Add to Home Screen</b>.</p>
-      <p><b>Android:</b> open it in Chrome, tap the ⋮ menu, then <b>Install app</b> (or <b>Add to Home screen</b>).</p>
-    </div>
-    <div class="set">
-      <h3>How logging works</h3>
-      <p>Start with the warm-up, then do the exercises in order. Fill in the reps (and weight) for every set, or the time, then tick the exercise. The next one unlocks when you tick the one before. Tick the cool-down, add how long the workout took and finish it. Only then does the next workout unlock.</p>
-    </div>
+  <section id="v-profile" hidden>
+    <h2 class="vt">My profile</h2>
+    <div class="set"><h3>Logged in</h3><p id="signedAs"></p></div>
     <form class="set" id="nameForm">
       <h3>My name</h3>
       <p id="nHelp">The name the app shows for you. Your coach sees it too.</p>
@@ -149,14 +144,38 @@
     </form>
     <div class="set">
       <h3>Log out</h3>
-      <p id="signedAs"></p>
+      <p>Log out of Apex Coaching on this device.</p>
       <button type="button" class="btn ghost" data-logout>Log out</button>
     </div>
+  </section>
+  <section id="v-install" hidden>
+    <h2 class="vt">Install the app</h2>
+    <div class="set install" id="installBox">
+      <h3>Install the app</h3>
+      <p>Put Apex Coaching on your home screen. It opens full screen, like any app.</p>
+      <button type="button" class="btn" id="installBtn">Install Apex Coaching</button>
+    </div>
+    <div class="set" id="installHelp">
+      <h3>Put it on your home screen</h3>
+      <p><b>iPhone:</b> open this page in Safari, tap the Share button, then <b>Add to Home Screen</b>.</p>
+      <p><b>Android:</b> open it in Chrome, tap the ⋮ menu, then <b>Install app</b> (or <b>Add to Home screen</b>).</p>
+    </div>
+    <p class="note" id="installed" hidden>Apex Coaching is installed on this device. 👍</p>
+  </section>
+  <section id="v-help" hidden>
+    <h2 class="vt">How it works</h2>
+    <div class="set">
+      <h3>How logging works</h3>
+      <p>Start with the warm-up, then do the exercises in order. Fill in the reps (and weight) for every set, or the time, then tick the exercise. The next one unlocks when you tick the one before. Tick the cool-down, add how long the workout took and finish it. Only then does the next workout unlock.</p>
+    </div>
+    <p class="note" id="saveWhere"></p>
+  </section>
+  <section id="v-privacy" hidden>
+    <h2 class="vt">Privacy</h2>
     <div class="set">
       <h3>Privacy</h3>
       <p>Apex Coaching keeps your name, username, your plan and what you log (reps, weights, times, notes). Only you and your coach can see it. Your password is stored scrambled, so nobody can read it. Ask your coach to delete your account and everything in it at any time.</p>
     </div>
-    <p class="note" id="saveWhere"></p>
   </section>
   <section id="detail"></section>
 </main>

@@ -55,6 +55,16 @@ function timeline() {
 }
 let T = null;
 
+// ---------- the account menu (tap your name) ----------
+function showWho() {
+  $('who').textContent = me ? `${firstName(me.name)} ▾` : '';
+  $('mName').textContent = me?.name || ''; $('mUser').textContent = me ? `${me.username}${me.role === 'coach' ? ' · admin' : ''}` : '';
+}
+const menuOpen = (open) => { $('menu').hidden = !open; $('who').setAttribute('aria-expanded', String(open)); };
+$('who').onclick = (e) => { e.stopPropagation(); menuOpen($('menu').hidden); };
+document.addEventListener('click', (e) => { if (!$('menu').hidden && (!e.target.closest('#menu') || e.target.closest('a,button'))) menuOpen(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('menu').hidden) { menuOpen(false); $('who').focus(); } });
+
 // ---------- screens ----------
 function show(screen) { for (const s of ['login', 'change', 'app']) $(`s-${s}`).hidden = s !== screen; }
 document.addEventListener('click', (e) => {
@@ -92,7 +102,7 @@ $('nameForm').onsubmit = async (e) => {
   try {
     const { user } = await call('POST', '/api/name', { name });
     me = user; if (!S.readOnly) S.who = me; saveCache();
-    $('who').textContent = `${firstName(me.name)}${me.role === 'coach' ? ' (coach)' : ''}`; $('nName').value = me.name;
+    showWho(); $('nName').value = me.name;
     $('nErr').className = 'okmsg'; $('nErr').textContent = 'Name saved.';
   } catch (err) { $('nErr').textContent = err.message; }
 };
@@ -131,7 +141,7 @@ async function start(user) {
 function openApp() {
   memo = new Map(); T = S.plan ? timeline() : null;
   show('app');
-  $('who').textContent = me ? `${firstName(me.name)}${me.role === 'coach' ? ' (coach)' : ''}` : '';
+  showWho();
   $('t-clients').hidden = me?.role !== 'coach';
   $('signedAs').textContent = `Logged in as ${me.username}.`;
   $('nName').value = me.name;
@@ -143,9 +153,9 @@ function openApp() {
 
 // ---------- view state ----------
 let sel = { n: null, date: today() }, weekRef = mondayOf(today()), monthRef = today().slice(0, 7);
-const VIEWS = ['week', 'month', 'year', 'progress', 'clients', 'settings'];
+const VIEWS = ['week', 'month', 'year', 'progress', 'clients', 'profile', 'install', 'help', 'privacy'];
 const PLAN_VIEWS = ['week', 'month', 'year', 'progress'];
-const view = () => { const h = location.hash.slice(1); return VIEWS.includes(h) && (h !== 'clients' || me?.role === 'coach') ? h : 'week'; };
+const view = () => { const h = location.hash.slice(1) === 'settings' ? 'profile' : location.hash.slice(1); return VIEWS.includes(h) && (h !== 'clients' || me?.role === 'coach') ? h : 'week'; };
 const entryOn = (d) => T.byDate[d] || [];
 const stateLabel = (e) => (e.status === 'done' ? '✓ Done' : e.status === 'current' ? 'Up next' : '🔒');
 
@@ -625,7 +635,7 @@ $('keyDel').onclick = async () => { if (!confirm('Remove the key? Claude can no 
 let installEvt = null;
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('installBox').style.display = 'block'; });
 $('installBtn').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('installBox').style.display = 'none'; };
-if (matchMedia('(display-mode: standalone)').matches) $('installHelp').hidden = true;
+if (matchMedia('(display-mode: standalone)').matches) { $('installHelp').hidden = true; $('installed').hidden = false; }
 
 // ---------- drawing the page ----------
 function selectN(n, scroll) {
@@ -637,12 +647,12 @@ function selectN(n, scroll) {
 function refresh(detail) {
   renderHeader();
   const v = view(), planView = PLAN_VIEWS.includes(v);
-  for (const k of VIEWS) { $(`v-${k}`).hidden = k !== v || (planView && !S.plan); $(`t-${k}`).classList.toggle('on', k === v); }
+  for (const k of VIEWS) { $(`v-${k}`).hidden = k !== v || (planView && !S.plan); $(`t-${k}`)?.classList.toggle('on', k === v); }
   $('v-noplan').hidden = !(planView && !S.plan);
   $('detail').hidden = !S.plan || !['week', 'month', 'year'].includes(v);
   if (planView && S.plan) { if (v === 'week') renderWeek(); else if (v === 'month') renderMonth(); else if (v === 'year') renderYear(); else renderProgress(); }
   if (v === 'clients') renderClients();
-  if (v === 'settings') $('saveWhere').textContent = navigator.onLine ? 'Your log is saved online, so it is the same on every device you log in on.' : 'Offline: your log is kept on this phone until you are back online.';
+  if (v === 'help') $('saveWhere').textContent = navigator.onLine ? 'Your log is saved online, so it is the same on every device you log in on.' : 'Offline: your log is kept on this phone until you are back online.';
   if (detail) renderDetail();
 }
 

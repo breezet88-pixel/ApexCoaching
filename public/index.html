@@ -99,6 +99,10 @@
     <div class="year" id="yearList"></div>
   </section>
   <section id="v-progress" hidden>
+    <div class="bar"><h2 id="bodyTitle">My weight</h2></div>
+    <div id="bodyBox"></div>
+    <div class="bar"><h2 id="testTitle">My tests</h2></div>
+    <div id="testBox"></div>
     <div class="bar"><h2 id="progTitle">My lifts</h2></div>
     <div id="prog"></div>
   </section>
@@ -127,6 +131,16 @@
   <section id="v-profile" hidden>
     <h2 class="vt">My profile</h2>
     <div class="set"><h3>Logged in</h3><p id="signedAs"></p></div>
+    <form class="set" id="bodyForm">
+      <h3>My body and tests</h3>
+      <p>Used for your BMI, and for your VO2max on test day. Log your weight on the Progress tab.</p>
+      <label class="field">Height (cm)<input class="inp" id="bHeight" type="number" inputmode="numeric" min="100" max="250" placeholder="e.g. 178"></label>
+      <label class="field">Sex (only for the rowing VO2max formula)<select class="inp" id="bSex"><option value="">Not set</option><option value="male">Male</option><option value="female">Female</option></select></label>
+      <label class="field">My VO2max test<select class="inp" id="bVo2"><option value="">Not chosen yet</option><option value="watch">Smartwatch reading</option><option value="row">2 km row on the rower</option><option value="run">12-minute run (as far as you can)</option></select></label>
+      <p class="note">Keep the same VO2max test every time, so your fitness chart compares like with like.</p>
+      <p class="err" id="bErr" role="alert"></p>
+      <button class="btn">Save</button>
+    </form>
     <form class="set" id="nameForm">
       <h3>My name</h3>
       <p id="nHelp">The name the app shows for you. Your coach sees it too.</p>
@@ -174,7 +188,7 @@
     <h2 class="vt">Privacy</h2>
     <div class="set">
       <h3>Privacy</h3>
-      <p>Apex Coaching keeps your name, username, your plan and what you log (reps, weights, times, notes). Only you and your coach can see it. Your password is stored scrambled, so nobody can read it. Ask your coach to delete your account and everything in it at any time.</p>
+      <p>Apex Coaching keeps your name, username, your plan, what you log (reps, weights, times, notes, test results), and your height and body weight if you add them. Only you and your coach can see it. Your password is stored scrambled, so nobody can read it. Ask your coach to delete your account and everything in it at any time.</p>
     </div>
   </section>
   <section id="detail"></section>

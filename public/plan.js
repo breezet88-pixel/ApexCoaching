@@ -6,6 +6,8 @@
 //   phases: [{ name, text, C: '4 × 8–10', A: '3 × 10–12', P: '4 × 5–8', rest, effort }],   // one per block, round and round
 //   cycleTips: ['…one per cycle'], flags: { knee: '…' }, range: ['…one per cycle'], rangeMatch: 'lunge|split squat',
 //   notes: { big: '…', P: '…' },
+//   tests: { squat: 'Hack squat, to parallel', chest: 'Flat dumbbell press', chestNote: '…', deadlift: '…', pullup: '…', from: 0 },
+//          // a test day replaces the first workout of each block (from block `from`, counting from 0)
 //   demos: { 'Plan move name': ['Library move (public/demos/library.json)', 'optional note'] },   // moves named like the library need no entry
 //   days: [{ k, name, tiny, focus, c, t, where, flag, kind: 'lift'|'cardio'|'free'|'rest',
 //            versions: [[['Move', 'C'|'A'|'P'|'3 × 12']]],   // lift: swap every block; cardio: swap every cycle
@@ -22,11 +24,43 @@ export const DEFAULT_NOTES = {
 // what to fill in for a target: reps (and kg) per set, seconds per set, rounds, or minutes
 export function fieldsFor(target) {
   const t = String(target || '');
+  if (t === VO2_TARGET) return { kind: 'vo2', count: 0 };
   const m = t.match(/^(\d+)\s*×\s*(.+)$/);
-  if (m) return { kind: /sec/.test(m[2]) ? 'sec' : /round/.test(m[2]) ? 'round' : 'reps', count: Math.min(+m[1], 12) };
+  if (m) return { kind: /sec/.test(m[2]) ? 'sec' : /round/.test(m[2]) ? 'round' : 'reps', count: Math.min(+m[1], 12), ...(/max reps/.test(m[2]) ? { noKg: true } : {}) };
   if (/min/.test(t)) return { kind: 'time', count: 1 };
   return { kind: 'reps', count: 1 };
 }
+
+// ---------- the test day: estimated 1-rep maxes, max pull-ups and VO2max ----------
+export const VO2_TARGET = 'Your VO2max test';
+export const TEST_LIFTS = [['squat', 'Squat'], ['chest', 'Chest press'], ['deadlift', 'Deadlift']];
+export const isTestDay = (plan, block, inBlock, day) => !!plan.tests && inBlock === 0 && day === 0 && block >= (plan.tests.from || 0);
+function testDay(plan) {
+  const t = plan.tests, first = plan.days[0] || {};
+  const type = { k: 'test', name: 'Test day', tiny: 'Test', kind: 'test', c: '#2b2b2b', t: '#fff', where: t.where ?? first.where ?? '',
+    focus: 'Your test every block: an estimated 1-rep max on three lifts, max pull-ups and VO2max. It shows your progress on the charts.',
+    warm: t.warm || first.warm || null, cool: t.cool || first.cool || null };
+  const list = [
+    ...TEST_LIFTS.map(([k, label]) => ({ name: `${label} test: ${t[k] || label}`, move: t[k] || label, target: '1 × 3–5', test: k, note: t[`${k}Note`] || '' })),
+    { name: `Pull-up test: ${t.pullup || 'strict pull-ups'}`, move: 'Pull-up', target: '1 × max reps', test: 'pullup', note: t.pullupNote || '' },
+    { name: 'VO2max test', target: VO2_TARGET, test: 'vo2' },
+  ];
+  return { type, list };
+}
+// VO2max (ml/kg/min) from the test each person chose: a watch reading, a 2 km row, or a 12-minute run (Cooper)
+export function vo2max(v = {}) {
+  const num = (x) => (String(x ?? '').trim() === '' ? NaN : Number(x));
+  if (v.method === 'watch') { const x = num(v.value); return x > 0 ? x : null; }
+  if (v.method === 'run') { const m = num(v.metres); return m > 600 ? (m - 504.9) / 44.73 : null; }
+  if (v.method === 'row') { // 2 km row: recreational-rower formulas (litres a minute), divided by body weight
+    const t = (num(v.min) || 0) + (num(v.sec) || 0) / 60, kg = num(v.kg);
+    if (!(t > 4) || !(kg > 30) || !v.sex) return null;
+    const litres = v.sex === 'female' ? 10.26 - 0.93 * t : 10.7 - 0.9 * t;
+    return litres > 0 ? (litres * 1000) / kg : null;
+  }
+  return null;
+}
+export const e1rm = (kg, reps) => kg * (1 + Math.min(reps, 15) / 30); // estimated 1-rep max (Epley)
 
 export const cycleLength = (plan) => plan.days.length;
 export const cyclesPerBlock = (plan) => Math.max(1, plan.cycles || 6);
@@ -36,7 +70,7 @@ export const phaseOf = (plan, block) => plan.phases[block % plan.phases.length];
 export function workout(plan, n) {
   const len = cycleLength(plan), cycles = cyclesPerBlock(plan);
   const cycle = Math.floor(n / len), day = n % len, block = Math.floor(cycle / cycles), inBlock = cycle % cycles;
-  const P = phaseOf(plan, block), type = plan.days[day];
+  const P = phaseOf(plan, block), test = isTestDay(plan, block, inBlock, day) ? testDay(plan) : null, type = test ? test.type : plan.days[day];
   const deload = cycles > 1 && inBlock === cycles - 1 && type.kind !== 'rest';
   const target = (k) => {
     if (k !== 'C' && k !== 'A' && k !== 'P') return k;
@@ -45,7 +79,8 @@ export function workout(plan, n) {
   };
   const pick = (arr, i) => (arr && arr.length ? arr[i % arr.length] : []);
   let list = [], extra = null, info = null;
-  if (type.kind === 'lift') list = pick(type.versions, block).map(([name, k]) => ({ name, target: target(k), big: k === 'C', pu: k === 'P' }));
+  if (test) list = test.list;
+  else if (type.kind === 'lift') list = pick(type.versions, block).map(([name, k]) => ({ name, target: target(k), big: k === 'C', pu: k === 'P' }));
   else if (type.kind === 'cardio') list = (deload && type.deload ? type.deload : pick(type.versions, cycle)).map(([name, t]) => ({ name, target: target(t) }));
   else if (type.kind === 'free') { extra = pick(type.options, cycle) || null; list = (extra?.ex || []).map(([name, t]) => ({ name, target: target(t) })); }
   else info = type.info || [];

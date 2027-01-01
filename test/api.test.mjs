@@ -170,3 +170,26 @@ test('anyone can change the name the app shows for them, and only their own', as
   const list = (await c('GET', '/api/coach/clients')).body;
   assert.ok(JSON.stringify(list).includes('Sammy C'));
 });
+
+test('height, sex, VO2max test and weigh-ins: own only, checked, and seen by the coach', async () => {
+  const env = fresh(), c = await coach(env);
+  const made = await newClient(env, c, 'Lee Client');
+  const s = await loginAndSet(env, made.client.username, made.tempPassword, 'Leec12', '5.6.7.9');
+  assert.deepEqual((await s('GET', '/api/me')).body.body, { profile: {}, weights: [] });
+  assert.equal((await s('POST', '/api/profile', { heightCm: 90 })).status, 400);
+  assert.equal((await s('POST', '/api/profile', { vo2Method: 'swim' })).status, 400);
+  assert.deepEqual((await s('POST', '/api/profile', { heightCm: '178', sex: 'male', vo2Method: 'row' })).body.profile, { heightCm: 178, sex: 'male', vo2Method: 'row' });
+  assert.deepEqual((await s('POST', '/api/profile', { vo2Method: 'watch' })).body.profile, { heightCm: 178, sex: 'male', vo2Method: 'watch' });
+  assert.equal((await s('PUT', '/api/weights/2027-01-02', { kg: 5 })).status, 400);
+  assert.equal((await s('PUT', '/api/weights/2099-01-02', { kg: 80 })).status, 400);
+  await s('PUT', '/api/weights/2026-12-20', { kg: 84.26 });
+  await s('PUT', '/api/weights/2026-12-27', { kg: 83 });
+  const r = await s('PUT', '/api/weights/2026-12-27', { kg: 82.5 }); // same day replaces
+  assert.deepEqual(r.body.weights, [{ date: '2026-12-20', kg: 84.3 }, { date: '2026-12-27', kg: 82.5 }]);
+  assert.deepEqual((await s('DELETE', '/api/weights/2026-12-20')).body.weights, [{ date: '2026-12-27', kg: 82.5 }]);
+  assert.deepEqual((await c('GET', '/api/me')).body.body.weights, []); // the coach's own is separate
+  const seen = (await c('GET', `/api/coach/clients/${made.client.id}`)).body.body;
+  assert.equal(seen.profile.heightCm, 178); assert.equal(seen.weights.length, 1);
+  assert.equal((await c('DELETE', `/api/coach/clients/${made.client.id}`)).status, 200);
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM weights').first()).n, 0);
+});

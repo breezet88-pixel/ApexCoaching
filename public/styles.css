@@ -212,3 +212,17 @@ details.demo.mini>summary span:last-child{flex:none;text-align:right;font-weight
 details.demo.mini[open]{padding-bottom:8px}
 .wcl details.demo ul{list-style:disc}
 .wcl details.demo ul li{display:list-item;border:0;padding:2px 0;font-size:14px}
+
+/* progress: weight and tests */
+.sub3{font-size:20px;margin:16px 0 8px}
+.minis{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.chart.mini svg{height:200px}
+.wform .row2{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end}
+@media(max-width:520px){.wform .row2{grid-template-columns:1fr 1fr}.wform .row2>div{grid-column:1/-1}}
+.scrollx{overflow-x:auto}
+.lifts small{color:var(--mut);font-weight:400}
+.est{font-weight:700;color:var(--ink);margin:8px 0 0;min-height:0}
+.est:empty{display:none}
+.vo2 .field{margin:0 0 8px}
+.vo2 .set1{margin:0 0 6px}
+.stats .up{color:var(--ok);font-weight:700}

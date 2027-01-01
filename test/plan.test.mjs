@@ -47,3 +47,26 @@ test('lunge depth by cycle, warm-ups and cool-downs, rest info', () => {
   assert.equal(workout(plan, 2).warm, null); // no warm-up given for this cardio day
   assert.equal(workout(plan, 3).info[0][0], 'Sleep');
 });
+
+test('a test day replaces the first workout of each block, from block `from`', async () => {
+  const { vo2max, e1rm } = await import('../public/plan.js');
+  const p = { ...plan, tests: { squat: 'Back squat', chest: 'Bench press', deadlift: 'Deadlift', pullup: 'strict' } };
+  const w = workout(p, 0);
+  assert.equal(w.type.kind, 'test');
+  assert.deepEqual(w.list.map((e) => e.test), ['squat', 'chest', 'deadlift', 'pullup', 'vo2']);
+  assert.deepEqual(fieldsFor(w.list[0].target), { kind: 'reps', count: 1 });
+  assert.deepEqual(fieldsFor(w.list[3].target), { kind: 'reps', count: 1, noKg: true });
+  assert.equal(fieldsFor(w.list[4].target).kind, 'vo2');
+  assert.ok(w.warm && w.cool, 'warm-up and cool-down from the first day');
+  assert.equal(workout(p, 1).type.name, 'Lower');
+  assert.equal(workout(p, blockLength(p)).type.kind, 'test'); // next block
+  assert.equal(workout(p, 4).type.name, 'Upper'); // a later cycle in the block: normal
+  assert.equal(workout({ ...p, tests: { ...p.tests, from: 1 } }, 0).type.name, 'Upper');
+  // VO2max: watch as typed; Cooper 12-minute run; 2 km row needs time, weight and sex
+  assert.equal(vo2max({ method: 'watch', value: '48' }), 48);
+  assert.equal(Math.round(vo2max({ method: 'run', metres: 2600 }) * 10) / 10, 46.8);
+  assert.equal(Math.round(vo2max({ method: 'row', min: 7, sec: 30, kg: 85, sex: 'male' }) * 10) / 10, 46.5);
+  assert.equal(vo2max({ method: 'row', min: 7, sec: 30, kg: 85 }), null);
+  assert.equal(vo2max({}), null);
+  assert.equal(Math.round(e1rm(100, 5) * 10) / 10, 116.7);
+});

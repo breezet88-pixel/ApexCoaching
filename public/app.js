@@ -1,6 +1,6 @@
 // Apex Coaching app: log in, follow your plan in order, log every set, see your progress.
 // The coach also gets a Clients tab: create accounts, reset passwords, look at each client's log.
-import { workout as planWorkout, fieldsFor, blockLength, cyclesPerBlock, phaseOf, DEFAULT_NOTES } from './plan.js';
+import { workout as planWorkout, fieldsFor, blockLength, cyclesPerBlock, phaseOf, DEFAULT_NOTES, vo2max, e1rm, TEST_LIFTS } from './plan.js';
 
 // ---------- small helpers ----------
 const $ = (id) => document.getElementById(id);
@@ -35,7 +35,9 @@ let tempPw = '';                                 // the temporary password just 
 const CACHE = 'ac-cache-v1', PENDING = 'ac-pending-v1';
 const readJSON = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } };
-const saveCache = () => { if (me && !S.readOnly) writeJSON(CACHE, { user: me, plan: S.plan, w: S.w }); };
+const saveCache = () => { if (me && !S.readOnly) writeJSON(CACHE, { user: me, plan: S.plan, w: S.w, body: S.body }); };
+const EMPTY_BODY = { profile: {}, weights: [] };
+const myBody = () => (mine || S).body || EMPTY_BODY; // the logged-in person's own, even while the coach looks at a client
 
 let memo = new Map();
 const workout = (n) => { if (!memo.has(n)) memo.set(n, planWorkout(S.plan, n)); return memo.get(n); };
@@ -95,6 +97,15 @@ $('changeForm').onsubmit = async (e) => {
     await start(user);
   } catch (err) { $('cErr').textContent = err.message; if (err.code === 'wrong_current') { tempPw = ''; $('cTempWrap').hidden = false; } }
 };
+function fillBodyForm() { const p = myBody().profile; $('bHeight').value = p.heightCm ?? ''; $('bSex').value = p.sex || ''; $('bVo2').value = p.vo2Method || ''; }
+$('bodyForm').onsubmit = async (e) => {
+  e.preventDefault(); $('bErr').textContent = ''; $('bErr').className = 'err';
+  try {
+    const { profile } = await call('POST', '/api/profile', { heightCm: $('bHeight').value, sex: $('bSex').value, vo2Method: $('bVo2').value });
+    const own = mine || S; own.body = { ...(own.body || EMPTY_BODY), profile }; saveCache();
+    $('bErr').className = 'okmsg'; $('bErr').textContent = 'Saved.';
+  } catch (err) { $('bErr').textContent = err.message || 'Could not save. Check your connection.'; }
+};
 $('nameForm').onsubmit = async (e) => {
   e.preventDefault();
   const name = $('nName').value.trim().replace(/\s+/g, ' '); $('nErr').textContent = ''; $('nErr').className = 'err';
@@ -134,7 +145,7 @@ async function start(user) {
   }
   const data = await call('GET', '/api/me');
   me = data.user;
-  S = { plan: data.plan, w: data.workouts || {}, readOnly: false, who: me };
+  S = { plan: data.plan, w: data.workouts || {}, readOnly: false, who: me, body: data.body || EMPTY_BODY };
   await flushPending();
   openApp();
 }
@@ -145,6 +156,7 @@ function openApp() {
   $('t-clients').hidden = me?.role !== 'coach';
   $('signedAs').textContent = `Logged in as ${me.username}.`;
   $('nName').value = me.name;
+  fillBodyForm();
   $('nHelp').textContent = me.role === 'coach' ? 'The name the app shows for you, in the header and on your clients list.' : 'The name the app shows for you. Your coach sees it too.';
   if (S.plan) sel = { n: T.cur, date: T.dateOf[T.cur] }, weekRef = mondayOf(T.dateOf[T.cur]), monthRef = T.dateOf[T.cur].slice(0, 7);
   saveCache();
@@ -243,11 +255,18 @@ function renderYear() {
 const rec = (n) => S.w[n];
 function blankRec(n) {
   const w = workout(n);
-  return { n, date: today(), finished: false, warm: false, cool: false, time: '', note: '', items: w.list.map((e) => { const f = fieldsFor(e.target); return { done: false, time: '', sets: f.kind === 'time' ? [] : [...Array(f.count)].map(() => ({ reps: '', kg: '' })) }; }) };
+  return { n, date: today(), finished: false, warm: false, cool: false, time: '', note: '', items: w.list.map((e) => { const f = fieldsFor(e.target); return { done: false, time: '', sets: f.kind === 'time' || f.kind === 'vo2' ? [] : [...Array(f.count)].map(() => ({ reps: '', kg: '' })) }; }) };
 }
 const filled = (v) => String(v ?? '').trim() !== '' && Number(v) > 0;
+// the VO2max test: what they typed, filled out with their chosen test, latest weight and sex from their profile
+function vo2Full(it) {
+  const b = S.body || EMPTY_BODY, v = it?.vo2 || {};
+  return { method: v.method || b.profile.vo2Method || '', kg: v.kg ?? b.weights.at(-1)?.kg ?? '', sex: v.sex || b.profile.sex || '', value: v.value ?? '', min: v.min ?? '', sec: v.sec ?? '', metres: v.metres ?? '' };
+}
+const v1 = (x) => Math.round(x * 10) / 10;
 function itemComplete(e, it) {
   const f = fieldsFor(e.target);
+  if (f.kind === 'vo2') return vo2max(vo2Full(it)) > 0;
   if (f.kind === 'time') return filled(it?.time);
   return it?.sets?.length === f.count && it.sets.every((s) => filled(s.reps));
 }
@@ -257,6 +276,7 @@ function lastTime(name, before) {
     const w = workout(x.n), i = w.list.findIndex((e) => e.name === name);
     if (i < 0 || !x.items?.[i]?.done) continue;
     const it = x.items[i], f = fieldsFor(w.list[i].target);
+    if (f.kind === 'vo2') { const v = vo2max(it.vo2 || {}); return v ? `VO2max ${v1(v)}` : ''; }
     if (f.kind === 'time') return `${it.time} min`;
     return (it.sets || []).map((s) => `${s.reps}${f.kind === 'sec' ? ' sec' : ''}${s.kg ? ` @ ${s.kg} kg` : ''}`).join(', ');
   }
@@ -285,6 +305,30 @@ function demoBody(d) {
 }
 const demoBox = (name) => { const d = demoFor(name); return d ? `<details class="demo"><summary>▶ Show demo</summary>${demoBody(d)}</details>` : ''; };
 
+const VO2_NAMES = { watch: 'Smartwatch reading', row: '2 km row on the rower', run: '12-minute run' };
+function vo2Fields(i, it, dis) {
+  const v = vo2Full(it), inp = (f, ph, unit, mode = 'decimal') => `<div class="set1 one"><span>${esc(ph)}</span><input class="n" type="number" inputmode="${mode}" min="0" step="any" aria-label="${esc(ph)}" data-i="${i}" data-v="${f}" value="${esc(v[f])}" ${dis}><span class="u">${unit}</span></div>`;
+  const pick = `<label class="field">Your test<select class="inp" data-i="${i}" data-v="method" ${dis}><option value="">Choose your test</option>${Object.entries(VO2_NAMES).map(([k, t]) => `<option value="${k}" ${v.method === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
+  const how = { watch: 'Read the VO2max number on your watch today and type it in.', row: 'Row 2 km as fast as you can hold, then type in your time.', run: 'Run as far as you can in 12 minutes, on a track or treadmill, then type in the distance.' }[v.method] || 'Choose the test you will do. Keep the same one every time.';
+  const rows = v.method === 'watch' ? inp('value', 'VO2max', 'ml/kg/min')
+    : v.method === 'row' ? inp('min', 'Time', 'min', 'numeric') + inp('sec', 'and', 'sec', 'numeric') + inp('kg', 'Your weight', 'kg')
+      + (v.sex ? '' : `<label class="field">Sex (for the rowing formula)<select class="inp" data-i="${i}" data-v="sex" ${dis}><option value="">Choose</option><option value="male">Male</option><option value="female">Female</option></select></label>`)
+    : v.method === 'run' ? inp('metres', 'Distance', 'metres', 'numeric') : '';
+  return `<div class="vo2">${pick}<p class="note">${how}</p>${rows}<p class="est" id="est-${i}"></p></div>`;
+}
+// the live result under a test: the estimated 1-rep max, or the VO2max
+function testEstimates() {
+  if (sel.n == null) return;
+  const w = workout(sel.n), r = rec(sel.n);
+  w.list.forEach((e, i) => {
+    const el = $(`est-${i}`); if (!el) return;
+    const it = r?.items?.[i];
+    if (e.test === 'vo2') { const v = vo2max(vo2Full(it)); el.textContent = v ? `Your VO2max: about ${v1(v)} ml/kg/min` : ''; return; }
+    const s0 = it?.sets?.[0], kg = Number(s0?.kg), reps = Number(s0?.reps);
+    el.textContent = kg > 0 && reps > 0 ? `Estimated 1-rep max: about ${v1(e1rm(kg, reps))} kg${reps > 6 ? ' (more accurate with a heavier set of 3 to 5)' : ''}` : '';
+  });
+}
+
 function renderDetail() {
   const box = $('detail');
   if (!S.plan) { box.innerHTML = ''; box.hidden = true; return; }
@@ -306,19 +350,23 @@ function renderDetail() {
     const unlocked = editable && (i === 0 ? !w.warm || r?.warm : r?.items?.[i - 1]?.done);
     const dis = unlocked ? '' : 'disabled';
     const unit = f.kind === 'sec' ? 'sec' : f.kind === 'round' ? 'rounds' : 'reps';
-    const fields = f.kind === 'time'
+    const fields = f.kind === 'vo2' ? vo2Fields(i, it, dis) : f.kind === 'time'
       ? `<div class="set1 one"><span>Time</span><input class="n" type="number" inputmode="decimal" min="0" step="any" placeholder="minutes" aria-label="${esc(e.name)}: minutes" data-i="${i}" data-f="time" value="${esc(it?.time ?? '')}" ${dis}><span class="u">min</span></div>`
-      : [...Array(f.count)].map((_, s) => `<div class="set1${f.kind === 'reps' ? '' : ' one'}"><span>Set ${s + 1}</span>
+      : [...Array(f.count)].map((_, s) => `<div class="set1${f.kind === 'reps' && !f.noKg ? '' : ' one'}"><span>${f.count === 1 ? (e.test ? 'Your set' : 'Set 1') : `Set ${s + 1}`}</span>
           <input class="n" type="number" inputmode="numeric" min="0" placeholder="${unit}" aria-label="${esc(e.name)} set ${s + 1}: ${unit}" data-i="${i}" data-s="${s}" data-f="reps" value="${esc(it?.sets?.[s]?.reps ?? '')}" ${dis}><span class="u">${unit}</span>
-          ${f.kind === 'reps' ? `<input class="n" type="number" inputmode="decimal" min="0" step="any" placeholder="kg" aria-label="${esc(e.name)} set ${s + 1}: kg" data-i="${i}" data-s="${s}" data-f="kg" value="${esc(it?.sets?.[s]?.kg ?? '')}" ${dis}><span class="u">kg</span>` : ''}</div>`).join('');
+          ${f.kind === 'reps' && !f.noKg ? `<input class="n" type="number" inputmode="decimal" min="0" step="any" placeholder="kg" aria-label="${esc(e.name)} set ${s + 1}: kg" data-i="${i}" data-s="${s}" data-f="kg" value="${esc(it?.sets?.[s]?.kg ?? '')}" ${dis}><span class="u">kg</span>` : ''}</div>`).join('');
     const prev = lastTime(e.name, n);
     const laterDone = r?.items?.[i + 1]?.done || (i === w.list.length - 1 && r?.cool);
-    const hint = e.big ? notes.big : e.range ? `🦵 ${e.range}` : e.pu ? notes.P : '';
+    const hint = e.test === 'vo2' ? 'Do the VO2max test you chose in My profile. It goes last, when the lifting is done.'
+      : e.test === 'pullup' ? `One set: as many strict reps as you can, from a full hang until your chin is over the bar.${e.note ? ` ${e.note}` : ''}`
+      : e.test ? `Work up in 3 or 4 lighter sets, then do one heavy set of 3 to 5 clean reps and log it here. Stop before your form breaks. The app works out your 1-rep max.${e.note ? ` ${e.note}` : ''}`
+      : e.big ? notes.big : e.range ? `🦵 ${e.range}` : e.pu ? notes.P : '';
     return `<div class="exi${it?.done ? ' done' : ''}${unlocked || r?.finished ? '' : ' locked'}" id="ex-${i}">
       <div class="exh"><span class="num">${it?.done ? '✓' : i + 1}</span><b>${esc(e.name)}${hint ? `<small>${esc(hint)}</small>` : ''}</b><span class="target">${esc(e.target)}</span></div>
-      ${demoBox(e.name)}
+      ${demoBox(e.move || e.name)}
       ${prev ? `<p class="last">Last time: ${esc(prev)}</p>` : ''}
       <div class="sets">${fields}</div>
+      ${e.test && e.test !== 'pullup' ? `<p class="est" id="est-${i}"></p>` : ''}
       <div class="tickrow"><label><input type="checkbox" data-tick="${i}" ${it?.done ? 'checked' : ''} ${!unlocked || r?.finished || laterDone ? 'disabled' : ''}> Done</label><span class="why" id="why-${i}"></span></div>
     </div>`;
   }).join('');
@@ -365,6 +413,7 @@ function wcCard(kind, w, r, editable) {
 }
 // enable ticks and the finish button as the numbers go in, without redrawing the fields
 function gates() {
+  testEstimates();
   if (sel.n == null || S.readOnly) return;
   const n = sel.n, w = workout(n), r = rec(n);
   w.list.forEach((e, i) => {
@@ -432,6 +481,12 @@ document.addEventListener('input', (e) => {
   if (t.id === 'wTime' || t.id === 'wNote') { const r = ensure(n); if (t.id === 'wTime') r.time = t.value; else r.note = t.value; persist(n); gates(); return; }
   if (t.dataset.i == null) return;
   const r = ensure(n), it = r.items[+t.dataset.i];
+  if (t.dataset.v) { // the VO2max test: keep the defaults with what was typed, so the result never shifts later
+    it.vo2 = { ...vo2Full(it), [t.dataset.v]: t.value }; it.vo2.result = vo2max(it.vo2);
+    persist(n);
+    if (t.dataset.v === 'method' || t.dataset.v === 'sex') renderDetail(); else gates();
+    return;
+  }
   if (t.dataset.f === 'time') it.time = t.value; else it.sets[+t.dataset.s][t.dataset.f] = t.value;
   persist(n); gates();
 });
@@ -485,7 +540,6 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------- progress: every lift logged with weight ----------
-const e1rm = (kg, reps) => kg * (1 + Math.min(reps, 15) / 30); // estimated 1-rep max (Epley)
 function liftData() {
   const m = new Map();
   for (const x of finished()) {
@@ -507,9 +561,100 @@ function liftData() {
 const kgTxt = (v) => `${Math.round(v * 10) / 10} kg`;
 let progLift = localStorage.getItem('ac-lift') || '';
 let chartRO = null;
+// ---------- progress: weight, tests (strength and fitness), then every lift ----------
+const who = () => (S.readOnly ? `${firstName(S.who.name)}'s` : 'My');
+const dm = (d) => fmt(d, { day: 'numeric', month: 'short' });
+const signed = (x, unit) => `${x > 0 ? '+' : ''}${v1(x)}${unit}`;
+function renderBody() {
+  const b = S.body || EMPTY_BODY, ws = b.weights, h = b.profile.heightCm, box = $('bodyBox');
+  $('bodyTitle').textContent = `${who()} weight`;
+  const last = ws.at(-1), first = ws[0], bmi = last && h ? last.kg / (h / 100) ** 2 : null;
+  const bmiWord = bmi == null ? '' : bmi < 18.5 ? 'under the healthy range' : bmi < 25 ? 'in the healthy range' : bmi < 30 ? 'above the healthy range' : 'well above the healthy range';
+  const form = S.readOnly ? '' : `<form class="set wform" id="wForm"><h3>Log my weight</h3>
+      <div class="row2"><label class="field">Date<input class="inp" id="wDate" type="date" value="${today()}" max="${today()}" required></label>
+      <label class="field">Weight (kg)<input class="inp" id="wKg" type="number" inputmode="decimal" min="20" max="400" step="0.1" placeholder="e.g. 82.5" required></label>
+      <div><button class="btn">Save</button></div></div>
+      <p class="note">Weigh in the same way each time, e.g. in the morning before breakfast. One weigh-in a day: a second one that day replaces it.</p><p class="err" id="wErr" role="alert"></p></form>`;
+  if (!ws.length) { box.innerHTML = `${form}<div class="empty"><p>${S.readOnly ? 'No weigh-ins yet.' : 'No weigh-ins yet. Log your weight above, and a chart appears here.'}</p></div>`; bindBody(); return; }
+  box.innerHTML = `${form}
+    <div class="stats">
+      <div><b>${esc(kgTxt(last.kg))}</b><span>Latest (${esc(dm(last.date))})</span></div>
+      <div><b>${ws.length > 1 ? esc(signed(last.kg - first.kg, ' kg')) : '–'}</b><span>${ws.length > 1 ? `Since ${esc(dm(first.date))}` : 'Log again to see the change'}</span></div>
+      <div><b>${bmi ? v1(bmi) : '–'}</b><span>${bmi ? `BMI: ${bmiWord}. It can't tell muscle from fat.` : S.readOnly ? 'BMI: no height yet' : 'BMI: add your height in My profile'}</span></div>
+    </div>
+    ${ws.length > 1 ? `<div class="chart" id="cW"><h3>Body weight</h3><p>Every weigh-in, in kg.</p><svg role="img" aria-label="Body weight over time"></svg></div>` : ''}
+    <details class="tbl"><summary>Every weigh-in (${ws.length})</summary><table class="lifts"><thead><tr><th>Date</th><th class="r">kg</th>${S.readOnly ? '' : '<th class="r"></th>'}</tr></thead><tbody>
+      ${[...ws].reverse().map((x) => `<tr><td>${esc(long(x.date))}</td><td class="r">${v1(x.kg)}</td>${S.readOnly ? '' : `<td class="r"><button type="button" data-wdel="${x.date}" aria-label="Delete the weigh-in on ${esc(long(x.date))}">Delete</button></td>`}</tr>`).join('')}
+    </tbody></table></details>`;
+  bindBody();
+  charts.push(() => $('cW') && timeChart($('cW'), ws.map((x) => ({ date: x.date, v: x.kg })), (v) => kgTxt(v)));
+}
+function bindBody() {
+  if (!$('wForm')) return;
+  $('wForm').onsubmit = async (e) => {
+    e.preventDefault(); $('wErr').textContent = '';
+    try { const { weights } = await call('PUT', `/api/weights/${$('wDate').value}`, { kg: Number($('wKg').value) }); S.body = { ...S.body, weights }; saveCache(); renderProgress(); }
+    catch (err) { $('wErr').textContent = err.message || 'Could not save. Check your connection.'; }
+  };
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-wdel]'); if (!b || S.readOnly) return;
+  if (!confirm(`Delete the weigh-in on ${long(b.dataset.wdel)}?`)) return;
+  try { const { weights } = await call('DELETE', `/api/weights/${b.dataset.wdel}`); S.body = { ...S.body, weights }; saveCache(); renderProgress(); } catch (err) { alert(err.message); }
+});
+// every finished test day: estimated 1-rep maxes, max pull-ups and VO2max
+function testData() {
+  const out = [];
+  if (!S.plan) return out;
+  for (const x of finished()) {
+    const w = workout(x.n); if (w.type.kind !== 'test') continue;
+    const t = { date: x.date, n: x.n };
+    w.list.forEach((e, i) => {
+      const it = x.items?.[i]; if (!it?.done) return;
+      if (e.test === 'vo2') { const v = vo2max(it.vo2 || {}); if (v) { t.vo2 = v; t.vo2Method = it.vo2.method; } return; }
+      const reps = Number(it.sets?.[0]?.reps), kg = Number(it.sets?.[0]?.kg);
+      if (e.test === 'pullup') { if (reps > 0) t.pullup = reps; return; }
+      if (reps > 0 && kg > 0) t[e.test] = { e1: e1rm(kg, reps), kg, reps, move: e.move };
+    });
+    out.push(t);
+  }
+  return out;
+}
+function renderTests() {
+  const box = $('testBox'); $('testTitle').textContent = `${who()} tests`;
+  if (!S.plan?.tests) { box.innerHTML = `<div class="empty"><p>No test days in this plan yet.</p></div>`; return; }
+  const ts = testData();
+  let next = ''; if (T) { for (let n = T.cur; n < T.cur + blockLength(S.plan) + 1; n++) if (workout(n).type.kind === 'test') { next = `The next test is workout ${n + 1}${T.dateOf[n] ? `, planned for ${long(T.dateOf[n])}` : ''}.`; break; } }
+  if (!ts.length) { box.innerHTML = `<div class="empty"><h3>No tests yet</h3><p>The test replaces the first workout of each block: an estimated 1-rep max on squat, chest press and deadlift, max pull-ups and your VO2max test. ${esc(next)}</p></div>`; return; }
+  const series = (k, f) => ts.filter((t) => t[k] != null).map((t) => ({ date: t.date, v: f(t[k]), t }));
+  const tile = (pts, label, fmtv) => { if (!pts.length) return `<div><b>–</b><span>${label}</span></div>`; const a = pts[0].v, z = pts.at(-1).v; return `<div><b>${esc(fmtv(z))}</b><span>${label}${pts.length > 1 ? ` · <span class="${z > a ? 'up' : ''}">${esc(signed(z - a, ''))} since ${esc(dm(pts[0].date))}</span>` : ''}</span></div>`; };
+  const lifts = TEST_LIFTS.map(([k, label]) => ({ k, label, pts: series(k, (x) => x.e1) }));
+  const pull = series('pullup', (x) => x), vo2 = series('vo2', (x) => x);
+  box.innerHTML = `<p class="note">${esc(next)}</p>
+    <div class="stats">${lifts.map((l) => tile(l.pts, `${l.label}, est. 1-rep max (kg)`, (v) => kgTxt(v))).join('')}${tile(pull, 'Max pull-ups', (v) => `${v} reps`)}${tile(vo2, 'VO2max (ml/kg/min)', (v) => String(v1(v)))}</div>
+    <h3 class="sub3">Strength: estimated 1-rep max</h3>
+    <div class="minis">${lifts.map((l) => `<div class="chart mini" id="cT-${l.k}"><h3>${l.label}</h3><p>${esc(S.plan.tests[l.k] || '')}</p>${l.pts.length ? '<svg role="img" aria-label="' + l.label + ': estimated 1-rep max by test"></svg>' : '<p class="note">Not tested yet.</p>'}</div>`).join('')}</div>
+    <h3 class="sub3">Fitness</h3>
+    <div class="minis two"><div class="chart mini" id="cT-vo2"><h3>VO2max</h3><p>ml of oxygen per kg per minute. Higher is fitter.</p>${vo2.length ? '<svg role="img" aria-label="VO2max by test"></svg>' : '<p class="note">Not tested yet.</p>'}</div>
+    <div class="chart mini" id="cT-pull"><h3>Max pull-ups</h3><p>Strict reps in one set.</p>${pull.length ? '<svg role="img" aria-label="Max pull-ups by test"></svg>' : '<p class="note">Not tested yet.</p>'}</div></div>
+    <details class="tbl"><summary>Every test (${ts.length})</summary><div class="scrollx"><table class="lifts"><thead><tr><th>Date</th>${TEST_LIFTS.map(([, l]) => `<th class="r">${l}</th>`).join('')}<th class="r">Pull-ups</th><th class="r">VO2max</th></tr></thead><tbody>
+      ${[...ts].reverse().map((t) => `<tr><td>${esc(dm(t.date))}</td>${TEST_LIFTS.map(([k]) => `<td class="r">${t[k] ? `${v1(t[k].e1)} kg<br><small>${t[k].reps} × ${t[k].kg}</small>` : '–'}</td>`).join('')}<td class="r">${t.pullup ?? '–'}</td><td class="r">${t.vo2 ? `${v1(t.vo2)}<br><small>${esc(VO2_NAMES[t.vo2Method] || '')}</small>` : '–'}</td></tr>`).join('')}
+    </tbody></table></div></details>`;
+  for (const l of lifts) if (l.pts.length) charts.push(() => timeChart($(`cT-${l.k}`), l.pts, (v, p) => `${kgTxt(v)} (${p.t[l.k].reps} × ${p.t[l.k].kg} kg)`, { short: (v) => `${Math.round(v)}` }));
+  if (vo2.length) charts.push(() => timeChart($('cT-vo2'), vo2, (v) => `VO2max ${v1(v)}`));
+  if (pull.length) charts.push(() => timeChart($('cT-pull'), pull, (v) => `${v} pull-ups`, { zero: true }));
+}
+let charts = [];
 function renderProgress() {
-  $('progTitle').textContent = S.readOnly ? `${firstName(S.who.name)}'s lifts` : 'My lifts';
-  const lifts = liftData(), box = $('prog');
+  charts = [];
+  renderBody(); renderTests(); renderLifts();
+  const draw = () => charts.forEach((f) => f());
+  chartRO?.disconnect(); chartRO = new ResizeObserver(draw); chartRO.observe($('v-progress'));
+  draw();
+}
+function renderLifts() {
+  $('progTitle').textContent = `${who()} lifts`;
+  const lifts = S.plan ? liftData() : [], box = $('prog');
   if (!lifts.length) {
     box.innerHTML = `<div class="empty"><h3>No lifts logged yet</h3><p>Finish a workout with the weight (kg) filled in for your sets, and a chart for each lift appears here: your estimated best lift and your total volume, session by session.</p></div>`;
     return;
@@ -536,9 +681,7 @@ function renderProgress() {
     ${lifts.map((l) => { const a = l.pts[0].e1, b = l.pts.at(-1).e1; return `<tr><td><button type="button" data-lift="${esc(l.name)}">${esc(l.name)}</button></td><td class="r hs">${l.pts.length}</td><td class="r hs">${esc(kgTxt(a))}</td><td class="r">${esc(kgTxt(b))}</td><td class="r">${b > a ? '+' : ''}${esc(kgTxt(b - a))}</td></tr>`; }).join('')}
     </tbody></table>`;
   $('liftSel').onchange = (e) => { progLift = e.target.value; localStorage.setItem('ac-lift', progLift); renderProgress(); };
-  const draw = () => { if ($('c1')) { drawChart($('c1'), pts, 'e1', 'line'); drawChart($('c2'), pts, 'vol', 'bar'); } };
-  chartRO?.disconnect(); chartRO = new ResizeObserver(draw); chartRO.observe($('c1'));
-  draw();
+  charts.push(() => { if ($('c1')) { drawChart($('c1'), pts, 'e1', 'line'); drawChart($('c2'), pts, 'vol', 'bar'); } });
 }
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-lift]'); if (b) { progLift = b.dataset.lift; localStorage.setItem('ac-lift', progLift); renderProgress(); scrollTo({ top: $('v-progress').offsetTop - 60 }); } });
 function niceTicks(lo, hi, count = 4) {
@@ -547,6 +690,41 @@ function niceTicks(lo, hi, count = 4) {
   const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step, out = [];
   for (let v = a; v <= b + step / 2; v += step) out.push(Math.round(v * 100) / 100);
   return out;
+}
+// one series over time (x spaced by date), with a crosshair and tooltip: weight, test results
+function timeChart(wrap, pts, tipText, opts = {}) {
+  const svg = wrap?.querySelector('svg'); if (!svg) return;
+  const W = svg.clientWidth || 300, H = opts.h || 200, L = 44, R = 14, Tp = 16, B = 28;
+  const ts = pts.map((p) => parse(p.date).getTime()), vals = pts.map((p) => p.v);
+  let lo = opts.zero ? 0 : Math.min(...vals), hi = Math.max(...vals);
+  if (!opts.zero) { const padv = (hi - lo) * 0.2 || Math.abs(hi) * 0.05 || 1; lo -= padv; hi += padv; } else hi = hi * 1.15 || 1;
+  const ticks = niceTicks(lo, hi); lo = ticks[0]; hi = ticks.at(-1);
+  const t0 = Math.min(...ts), t1 = Math.max(...ts), pw = W - L - R, ph = H - Tp - B;
+  const x = (i) => L + (t1 === t0 ? pw / 2 : ((ts[i] - t0) / (t1 - t0)) * pw);
+  const y = (v) => Tp + ph - ((v - lo) / (hi - lo || 1)) * ph;
+  const grid = ticks.map((t) => `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)" stroke-width="1"/><text x="${L - 8}" y="${y(t) + 4}" text-anchor="end">${t}</text>`).join('');
+  const every = Math.max(1, Math.ceil(pts.length / Math.max(2, Math.floor(pw / 70))));
+  const xl = pts.map((p, i) => (i % every === 0 || i === pts.length - 1 && pts.length > 1 && (i % every) > every / 2 ? `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${esc(dm(p.date))}</text>` : '')).join('');
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i)},${y(p.v)}`).join('');
+  const lp = pts.length - 1, lab = opts.short ? opts.short(pts[lp].v) : String(v1(pts[lp].v));
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = grid + xl + `<path d="${d}" fill="none" stroke="var(--redink)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`
+    + pts.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.v)}" r="4" fill="var(--redink)" stroke="var(--card)" stroke-width="2"/>`).join('')
+    + `<text x="${Math.min(x(lp), W - R)}" y="${y(pts[lp].v) - 10}" text-anchor="end" style="fill:var(--ink);font-weight:700">${esc(lab)}</text>`
+    + `<line class="cross" x1="0" x2="0" y1="${Tp}" y2="${Tp + ph}" stroke="var(--mut)" stroke-width="1" visibility="hidden"/><rect x="0" y="0" width="${W}" height="${H}" fill="transparent"/>`;
+  let tip = wrap.querySelector('.tip'); if (!tip) { tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; wrap.appendChild(tip); }
+  const cross = svg.querySelector('.cross');
+  const show = (ev) => {
+    const r = svg.getBoundingClientRect(), mx = (ev.clientX - r.left) * (W / r.width);
+    let i = 0, bd = Infinity; pts.forEach((_, k) => { const dd = Math.abs(x(k) - mx); if (dd < bd) { bd = dd; i = k; } });
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible');
+    tip.textContent = ''; const a = document.createElement('b'); a.textContent = tipText(pts[i].v, pts[i]); tip.append(a, document.createElement('br'), long(pts[i].date));
+    tip.hidden = false;
+    const wr = wrap.getBoundingClientRect();
+    tip.style.left = `${Math.min(Math.max(r.left - wr.left + x(i) * (r.width / W), 90), wr.width - 90)}px`;
+    tip.style.top = `${r.top - wr.top + y(pts[i].v) * (r.height / H) - 10}px`;
+  };
+  svg.onpointermove = show; svg.onpointerdown = show; svg.onpointerleave = () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); };
 }
 function drawChart(wrap, pts, key, kind) {
   const svg = wrap.querySelector('svg'), W = svg.clientWidth || 300, H = 240, L = 48, R = 12, Tp = 14, B = 28;
@@ -634,7 +812,7 @@ document.addEventListener('click', async (e) => {
 async function viewClient(id) {
   const data = await call('GET', `/api/coach/clients/${id}`);
   mine = mine || { ...S };
-  S = { plan: data.plan, w: data.workouts || {}, readOnly: true, who: data.user };
+  S = { plan: data.plan, w: data.workouts || {}, readOnly: true, who: data.user, body: data.body || EMPTY_BODY };
   memo = new Map(); T = S.plan ? timeline() : null;
   if (S.plan) sel = { n: T.cur, date: T.dateOf[T.cur] }, weekRef = mondayOf(T.dateOf[T.cur]), monthRef = T.dateOf[T.cur].slice(0, 7);
   $('viewing').hidden = false; $('viewingTxt').textContent = `Looking at ${data.user.name}'s plan (read only)`;
@@ -672,10 +850,12 @@ function selectN(n, scroll) {
 function refresh(detail) {
   renderHeader();
   const v = view(), planView = PLAN_VIEWS.includes(v);
-  for (const k of VIEWS) { $(`v-${k}`).hidden = k !== v || (planView && !S.plan); $(`t-${k}`)?.classList.toggle('on', k === v); }
-  $('v-noplan').hidden = !(planView && !S.plan);
+  const needsPlan = planView && v !== 'progress' && !S.plan;
+  for (const k of VIEWS) { $(`v-${k}`).hidden = k !== v || needsPlan; $(`t-${k}`)?.classList.toggle('on', k === v); }
+  $('v-noplan').hidden = !needsPlan;
   $('detail').hidden = !S.plan || !['week', 'month', 'year'].includes(v);
-  if (planView && S.plan) { if (v === 'week') renderWeek(); else if (v === 'month') renderMonth(); else if (v === 'year') renderYear(); else renderProgress(); }
+  if (v === 'progress') renderProgress();
+  else if (planView && S.plan) { if (v === 'week') renderWeek(); else if (v === 'month') renderMonth(); else renderYear(); }
   if (v === 'clients') renderClients();
   if (v === 'help') $('saveWhere').textContent = navigator.onLine ? 'Your log is saved online, so it is the same on every device you log in on.' : 'Offline: your log is kept on this phone until you are back online.';
   if (detail) renderDetail();
@@ -687,12 +867,12 @@ function refresh(detail) {
   try {
     const data = await call('GET', '/api/me');
     if (data.user.mustChange) return start(data.user);
-    me = data.user; S = { plan: data.plan, w: data.workouts || {}, readOnly: false, who: me };
+    me = data.user; S = { plan: data.plan, w: data.workouts || {}, readOnly: false, who: me, body: data.body || EMPTY_BODY };
     await flushPending(); openApp();
   } catch (err) {
     if (err.status === 401 || err.status === 403) { show('login'); return; }
     const c = readJSON(CACHE); // offline: carry on from what this phone has
-    if (c?.user) { me = c.user; S = { plan: c.plan, w: c.w || {}, readOnly: false, who: me }; for (const [n, d] of Object.entries(pending().items)) S.w[n] = d; openApp(); $('offline').hidden = false; }
+    if (c?.user) { me = c.user; S = { plan: c.plan, w: c.w || {}, readOnly: false, who: me, body: c.body || EMPTY_BODY }; for (const [n, d] of Object.entries(pending().items)) S.w[n] = d; openApp(); $('offline').hidden = false; }
     else { show('login'); $('lErr').textContent = 'Could not reach the server. Check your connection.'; }
   }
 })();

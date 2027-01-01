@@ -55,6 +55,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS attempts (k TEXT PRIMARY KEY, fails INTEGER NOT NULL, first_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS api_keys (key_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS profiles (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS weights (user_id INTEGER NOT NULL, date TEXT NOT NULL, kg REAL NOT NULL, PRIMARY KEY (user_id, date))`,
 ];
 const ready = new WeakMap(); // once per database, per Worker instance
 function setup(env) {
@@ -154,6 +156,13 @@ async function workoutsOf(env, userId) {
   const w = {}; for (const r of results) w[r.n] = JSON.parse(r.data);
   return w;
 }
+// body: height, sex (for the rowing VO2max formula), the VO2max test they chose; and their weigh-ins
+async function bodyOf(env, userId) {
+  const p = await env.DB.prepare('SELECT data FROM profiles WHERE user_id = ?').bind(userId).first();
+  const { results } = await env.DB.prepare('SELECT date, kg FROM weights WHERE user_id = ? ORDER BY date').bind(userId).all();
+  return { profile: p ? JSON.parse(p.data) : {}, weights: results.map((r) => ({ date: r.date, kg: r.kg })) };
+}
+const VO2_METHODS = ['watch', 'row', 'run'];
 async function planOf(env, userId) {
   const p = await env.DB.prepare('SELECT plan, updated_at FROM plans WHERE user_id = ?').bind(userId).first();
   return p ? { ...JSON.parse(p.plan), updatedAt: p.updated_at } : null;
@@ -205,7 +214,7 @@ async function api(req, env, url) {
 
   if (path === '/api/me' && method === 'GET') {
     if (me.must_change) return json({ user: publicUser(me) });
-    return json({ user: publicUser(me), plan: await planOf(env, me.id), workouts: await workoutsOf(env, me.id) });
+    return json({ user: publicUser(me), plan: await planOf(env, me.id), workouts: await workoutsOf(env, me.id), body: await bodyOf(env, me.id) });
   }
 
   if (path === '/api/password' && method === 'POST') {
@@ -223,6 +232,31 @@ async function api(req, env, url) {
   }
 
   if (me.must_change) return fail(403, 'must_change');
+
+  if (path === '/api/profile' && method === 'POST') { // height, sex and VO2max test: only the fields sent change
+    const b = await body(req) || {}, cur = (await bodyOf(env, me.id)).profile;
+    if ('heightCm' in b) {
+      if (b.heightCm === null || b.heightCm === '') delete cur.heightCm;
+      else { const h = Number(b.heightCm); if (!(h >= 100 && h <= 250)) return fail(400, 'height', { message: 'Height in cm, between 100 and 250.' }); cur.heightCm = Math.round(h); }
+    }
+    if ('sex' in b) { if (!['', 'male', 'female'].includes(b.sex)) return fail(400, 'sex'); if (b.sex) cur.sex = b.sex; else delete cur.sex; }
+    if ('vo2Method' in b) { if (!['', ...VO2_METHODS].includes(b.vo2Method)) return fail(400, 'vo2'); if (b.vo2Method) cur.vo2Method = b.vo2Method; else delete cur.vo2Method; }
+    await env.DB.prepare('INSERT INTO profiles (user_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at').bind(me.id, JSON.stringify(cur), isoNow()).run();
+    return json({ profile: cur });
+  }
+
+  let wm = path.match(/^\/api\/weights\/(\d{4}-\d{2}-\d{2})$/);
+  if (wm && method === 'PUT') { // one weigh-in a day; a second one that day replaces it
+    const b = await body(req), kg = Number(b?.kg);
+    if (!(kg >= 20 && kg <= 400)) return fail(400, 'kg', { message: 'Weight in kg, between 20 and 400.' });
+    if (wm[1] > new Date(Date.now() + 86400000).toISOString().slice(0, 10)) return fail(400, 'date', { message: 'That date is still to come.' }); // a day ahead allows for time zones
+    await env.DB.prepare('INSERT INTO weights (user_id, date, kg) VALUES (?, ?, ?) ON CONFLICT(user_id, date) DO UPDATE SET kg = excluded.kg').bind(me.id, wm[1], Math.round(kg * 10) / 10).run();
+    return json({ weights: (await bodyOf(env, me.id)).weights });
+  }
+  if (wm && method === 'DELETE') {
+    await env.DB.prepare('DELETE FROM weights WHERE user_id = ? AND date = ?').bind(me.id, wm[1]).run();
+    return json({ weights: (await bodyOf(env, me.id)).weights });
+  }
 
   if (path === '/api/name' && method === 'POST') { // anyone can change the name the app shows for them
     const b = await body(req);
@@ -281,7 +315,7 @@ async function api(req, env, url) {
     const id = +m[1], action = m[2] || '';
     const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
     if (!u) return fail(404, 'not_found');
-    if (!action && method === 'GET') return json({ user: publicUser(u), plan: await planOf(env, id), workouts: await workoutsOf(env, id) });
+    if (!action && method === 'GET') return json({ user: publicUser(u), plan: await planOf(env, id), workouts: await workoutsOf(env, id), body: await bodyOf(env, id) });
     if (action === 'plan' && method === 'PUT') {
       const b = await body(req), plan = b?.plan, why = checkPlan(plan);
       if (why) return fail(400, 'bad_plan', { message: why });
@@ -308,7 +342,7 @@ async function api(req, env, url) {
       return json({ ok: true });
     }
     if (!action && method === 'DELETE') {
-      await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'plans WHERE user_id', 'workouts WHERE user_id'].map((t) => env.DB.prepare(`DELETE FROM ${t} = ?`).bind(id)));
+      await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'plans WHERE user_id', 'workouts WHERE user_id', 'profiles WHERE user_id', 'weights WHERE user_id'].map((t) => env.DB.prepare(`DELETE FROM ${t} = ?`).bind(id)));
       return json({ ok: true });
     }
   }

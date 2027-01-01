@@ -1135,7 +1135,7 @@ function renderReport() {
     </div>
     ${word ? `<p class="flag${R.pct >= 75 ? ' good' : ''}">${esc(word)}</p>` : ''}
     ${R.weeks.length ? `<div class="chart"><h3>Days done each week</h3><p>Monday to Sunday, out of 7. A dot above a bar is an own activity; grey is paused.</p>
-      <div class="wbars" role="img" aria-label="Days done each week: ${R.weeks.map((w) => `${dm(w.m)} ${w.days}`).join(', ')}">${R.weeks.map((w) => `<div class="wb" title="Week of ${esc(dm(w.m))}: ${w.days} of 7 days${w.paused ? ` (${w.paused} paused)` : ''}${w.extras ? `, ${w.extras} extra${w.extras > 1 ? 's' : ''}` : ''}"><span class="x">${'•'.repeat(Math.min(w.extras, 5))}</span>${w.paused ? `<i class="pz" style="height:${(Math.min(w.paused, maxW - w.days) / maxW) * 100}%"></i>` : ''}<i style="height:${(w.days / maxW) * 100}%"></i><b>${w.days}</b><small>${esc(dm(w.m))}</small></div>`).join('')}</div></div>` : ''}
+      <div class="wbars" role="img" aria-label="Days done each week: ${R.weeks.map((w) => `${dm(w.m)} ${w.days}`).join(', ')}">${R.weeks.map((w) => `<div class="wb" title="Week of ${esc(dm(w.m))}: ${w.days} of 7 days${w.paused ? ` (${w.paused} paused)` : ''}${w.extras ? `, ${w.extras} extra${w.extras > 1 ? 's' : ''}` : ''}"><span class="wbi"><span class="x">${'•'.repeat(Math.min(w.extras, 5))}</span>${w.paused ? `<i class="pz" style="height:${(Math.min(w.paused, maxW - w.days) / maxW) * 100}%"></i>` : ''}<i style="height:${(w.days / maxW) * 100}%"></i></span><b>${w.days}</b><small>${esc(dm(w.m))}</small></div>`).join('')}</div></div>` : ''}
     ${Object.keys(R.byWhat).length ? `<div class="chart"><h3>Own activities</h3><ul class="info">${Object.entries(R.byWhat).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `<li><span>${esc(k)}</span><span>${v.n} time${v.n > 1 ? 's' : ''}${v.mins ? ` · ${v.mins} min` : ''}</span></li>`).join('')}</ul></div>` : ''}
     ${rows.length ? `<div class="chart"><h3>What changed</h3><ul class="info">${rows.map(([l, [a, z], u, good]) => { const d = z.v - a.v, better = good === 0 ? '' : d * good > 0 ? ' ✓' : ''; return `<li><span>${esc(l)}</span><span>${v1(a.v)}${u} → <b>${v1(z.v)}${u}</b> (${esc(signed(d, u))})${better}</span></li>`; }).join('')}</ul><p class="note">First and latest in this period.</p></div>` : ''}`;
   for (const btn of box.querySelectorAll('[data-rp]')) btn.onclick = () => { repDays = +btn.dataset.rp; renderReport(); };
@@ -1145,7 +1145,6 @@ $('pdfBtn').onclick = () => {
   const name = S.readOnly ? S.who.name : me.name, R = report(repDays);
   $('phName').textContent = `Apex Coaching · progress report for ${name}`;
   $('phMeta').textContent = `${R.span ? `${long(R.from)} to ${long(R.end)}` : ''} · made on ${long(today())}`;
-  for (const d of document.querySelectorAll('#v-progress details.tbl')) d.open = true; // tables print open
   document.title = `Apex Coaching report, ${name}, ${today()}`;
   requestAnimationFrame(() => { window.print(); });
 };

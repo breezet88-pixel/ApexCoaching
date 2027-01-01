@@ -246,6 +246,7 @@ details.reveal[open]>summary{background:transparent;border:1px solid var(--line)
 .seg button[aria-pressed=true]{background:var(--red);border-color:var(--red)}
 .wbars{display:flex;align-items:flex-end;gap:4px;height:150px;padding-top:18px}
 .wb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;position:relative;min-width:0}
+.wb .wbi{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
 .wb i{display:block;width:70%;max-width:26px;background:var(--redink);border-radius:4px 4px 0 0;min-height:2px}
 .wb b{font-size:12px;margin-top:2px}.wb small{font-size:10px;color:var(--mut);white-space:nowrap;overflow:hidden;max-width:100%}
 .wb .x{color:var(--ink);font-size:10px;line-height:1;letter-spacing:-1px;height:10px}
@@ -290,6 +291,21 @@ details.cpause>summary{cursor:pointer;font-weight:700;color:var(--redink);paddin
   @page{margin:12mm}
   .noprint{display:none!important}.printonly{display:block!important}
   #v-progress .bar,#v-progress h2,#v-progress h3{break-after:avoid;page-break-after:avoid}
+  /* a short PDF (3 months in 3 or 4 pages): numbers and small tables; only the days-done chart stays */
+  #v-progress .minis,#cF,#v-progress h3.sub3,#v-progress details.tbl,#v-progress details.guide,#v-progress p.note,#v-progress .empty,#v-progress .sites{display:none!important}
+  html,body{font-size:11px;line-height:1.35}
+  #v-progress .bar{margin:10px 0 4px!important;padding:0!important}#v-progress .bar h2{font-size:17px}
+  #v-progress .stats{grid-template-columns:repeat(4,1fr)!important;gap:5px!important;margin:0 0 6px!important}
+  #v-progress .stats div{padding:5px 8px!important;border-radius:8px!important}
+  #v-progress .stats b{font-size:17px!important}#v-progress .stats span{font-size:9.5px!important;line-height:1.25}
+  #v-progress .chart{padding:6px 10px 4px!important;margin:0 0 6px!important;border-radius:8px!important}
+  #v-progress .chart h3{font-size:13px!important}#v-progress .chart p{font-size:9.5px!important;margin:0 0 3px!important}
+  #v-progress .flag{padding:5px 10px!important;margin:0 0 6px!important;font-size:10.5px}
+  #v-progress .meta{margin:2px 0 6px;font-size:10px}
+  #v-progress .wbars{height:120px!important}
+  #v-progress table.lifts{font-size:10px}#v-progress table.lifts td,#v-progress table.lifts th{padding:2px 6px!important}
+  #v-progress .info li{padding:2px 0!important;font-size:10.5px}
+  .printhead{margin-bottom:6px!important;padding-bottom:5px!important}
   html,body{background:#fff!important;color:#222}
   header,nav.tabs,#viewing,#offline,#detail,#restBar,main>section:not(#v-progress),#pdfBtn,.seg,details.fform,form.wform,#fForm,#mForm,[data-fdel],[data-mdel],[data-wdel],.tbl summary::marker,button{display:none!important}
   #v-progress{display:block!important}

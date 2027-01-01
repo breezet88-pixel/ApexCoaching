@@ -48,3 +48,9 @@ Main lifts (`C`) are heavier with lower reps, big-muscle accessories (`B`, for l
 ## Extras, calories and the progress report
 
 The My activity tab logs anything done outside the plan, on its own (it never changes the plan): a class or workout type (`EXTRAS` in `public/app.js`, or your own name with "Other exercise"), how long, optional calories burnt and a note (`POST /api/activities`, `DELETE /api/activities/:id`, table `activities`). Training days also have an optional calories-burnt box. Progress opens with the progress report: consistency (days done out of days passed, missed days, streaks, days done each week), training sessions, extras by class, time and calories, and what changed in the tests, body fat and weight, for the last 4 weeks, 3 months or since the start. Each test on test day has a guide (the 3–5 rep test, a true 1-rep max, and tips per lift: `TEST_GUIDE` in `public/plan.js`).
+
+## Privacy (POPIA) and the coach dashboard
+
+Clients read the privacy notice and tick two boxes (the notice, and their health information for their training) the first time they log in, and again when `PRIVACY_VERSION` in `worker/index.js` goes up (`POST /api/consent`, table `consents`). My profile → My data: **Download my data** (`GET /api/export`, everything in one JSON file, no password data) and **Ask to delete my account** (`POST /api/delete-request`, which the coach sees). The coach is not asked (they are the responsible party).
+
+The Clients tab opens with the dashboard: active clients, on track, who needs the coach (asked to delete, not logged in, not agreed to the notice, no plan, quiet for 3+ days, under 60% over 14 days), and each client's last workout, days done this week, 14-day consistency, streak, own activities, next workout and next test day. The server works these out with the plan engine (`summaryOf`, importing `public/plan.js`), in South African dates.

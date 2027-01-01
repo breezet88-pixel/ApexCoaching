@@ -237,3 +237,39 @@ test('own activities: added and deleted by their owner only, and checked', async
   assert.equal((await c('GET', `/api/coach/clients/${made.client.id}`)).body.body.activities.length, 2); // the coach sees them
   assert.equal((await s('DELETE', `/api/activities/${id}`)).body.activities.length, 1);
 });
+
+test('privacy: consent needs both boxes, export gives everything, a deletion request shows to the coach', async () => {
+  const env = fresh(), c = await coach(env);
+  const made = await newClient(env, c, 'Pat Client');
+  const s = await loginAndSet(env, made.client.username, made.tempPassword, 'Patc12', '5.6.7.12');
+  const me = (await s('GET', '/api/me')).body;
+  assert.equal(me.consent, null); assert.equal(me.privacyVersion, 1);
+  assert.equal((await s('POST', '/api/consent', { version: 1, agree: true })).status, 400);
+  const ok = await s('POST', '/api/consent', { version: 1, agree: true, health: true });
+  assert.equal(ok.status, 200); assert.equal(ok.body.consent.version, 1); assert.ok(ok.body.consent.at);
+  await s('POST', '/api/activities', { date: '2026-12-30', what: 'Yoga', mins: 45 });
+  const ex = await s('GET', '/api/export');
+  assert.equal(ex.status, 200); assert.equal(ex.body.account.username, made.client.username); assert.equal(ex.body.body.activities.length, 1);
+  assert.ok(!JSON.stringify(ex.body).includes('pass_hash') && !JSON.stringify(ex.body).includes('salt'));
+  assert.ok((await s('POST', '/api/delete-request', {})).body.consent.deleteAsked);
+  const list = (await c('GET', '/api/coach/clients')).body.clients, pat = list.find((x) => x.id === made.client.id);
+  assert.ok(pat.consent.deleteAsked); assert.equal(pat.consent.version, 1);
+  assert.equal((await s('POST', '/api/delete-request', { cancel: true })).body.consent.deleteAsked, null);
+});
+
+test('coach dashboard: each client has a summary (last workout, consistency, next workout and test)', async () => {
+  const env = fresh(), c = await coach(env);
+  const made = await newClient(env, c, 'Dee Client');
+  const s = await loginAndSet(env, made.client.username, made.tempPassword, 'Deec12', '5.6.7.13');
+  const day = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10), back = (n) => new Date(Date.parse(day) - n * 864e5).toISOString().slice(0, 10);
+  const plan = { title: 'T', start: back(5), cycles: 2, days: [{ name: 'Upper', kind: 'lift', versions: [[['Press', '3 × 10']]] }, { name: 'Rest', kind: 'rest' }],
+    phases: [{ name: 'Base' }], tests: { squat: 'Squat', chest: 'Press', deadlift: 'Deadlift', every: 2 } };
+  assert.equal((await c('PUT', `/api/coach/clients/${made.client.id}/plan`, { plan })).status, 200);
+  for (let n = 0; n < 3; n++) assert.equal((await s('PUT', `/api/workouts/${n}`, { data: { n, finished: true, date: back(5 - n), items: [] } })).status, 200);
+  const d = (await c('GET', '/api/coach/clients')).body.clients.find((x) => x.id === made.client.id).summary;
+  assert.equal(d.last, back(3));
+  assert.equal(d.quietDays, 2); // yesterday and the day before: nothing
+  assert.equal(d.done14, 3); assert.equal(d.days14, 5); assert.equal(d.pct14, 60);
+  assert.equal(d.next, 'Upper'); // 0 test, 1 Upper, 2 Rest, 3 Upper
+  assert.equal(d.nextTest, new Date(Date.parse(day) + 2 * 864e5).toISOString().slice(0, 10)); // workout 5 (test before cycle 2), due in 2 days
+});

@@ -33,6 +33,20 @@
   </form>
 </section>
 
+<!-- privacy consent (clients, once, and again when the notice changes) -->
+<section id="s-consent" class="screen" hidden>
+  <form class="panel wide" id="consentForm">
+    <div class="logo"><img src="icons/apex-logo.jpg" alt="Apex by Breeze logo" width="56" height="51"><h1>Your privacy</h1></div>
+    <p id="consentIntro">Before you start, please read how your information is kept.</p>
+    <div id="consentText"></div>
+    <label class="check"><input type="checkbox" id="cAgree"> I have read this and agree that Apex Coaching keeps my information as described.</label>
+    <label class="check"><input type="checkbox" id="cHealth"> I agree that my coach can use my health information (injuries, medical notes and body fat) to plan my training.</label>
+    <p class="err" id="consErr" role="alert"></p>
+    <button class="btn wide">Agree and continue</button>
+    <p class="note">If you don't agree, talk to your coach before you carry on. <button type="button" class="btn ghost" data-logout>Log out</button></p>
+  </form>
+</section>
+
 <!-- choose your own password (first log-in, or after a reset) -->
 <section id="s-change" class="screen" hidden>
   <form class="panel" id="changeForm">
@@ -112,7 +126,10 @@
     <div id="prog"></div>
   </section>
   <section id="v-clients" hidden>
-    <div class="bar"><h2>Clients</h2></div>
+    <div class="bar"><h2>Dashboard</h2></div>
+    <div id="dash"></div>
+    <div class="clients" id="clientList"></div>
+    <div class="bar"><h2>Add a client</h2></div>
     <div class="set">
       <h3>New client</h3>
       <p>Create their account, then send them the log-in. Send me their WhatsApp answers and I'll load their plan.</p>
@@ -124,7 +141,7 @@
       <p class="err" id="ncErr" role="alert"></p>
       <div id="cred"></div>
     </div>
-    <div class="clients" id="clientList"></div>
+    
     <div class="set" style="margin-top:14px">
       <h3>Key for Claude</h3>
       <p>Claude uses this key to load and update your clients' plans. Make one, then paste it into the secure form Claude shows you. Never send it in a chat.</p>
@@ -167,6 +184,12 @@
       <p>Log out of Apex Coaching on this device.</p>
       <button type="button" class="btn ghost" data-logout>Log out</button>
     </div>
+    <div class="set" id="myData"><h3>My data</h3>
+      <p class="note">Everything the app keeps about you, in one file (it opens in any text editor).</p>
+      <a class="btn ghost" href="/api/export" id="dlData" download>Download my data</a>
+      <p class="note" id="delState"></p>
+      <button type="button" class="btn ghost" id="delAsk">Ask to delete my account</button>
+    </div>
   </section>
   <section id="v-install" hidden>
     <h2 class="vt">Install the app</h2>
@@ -197,8 +220,29 @@
   <section id="v-privacy" hidden>
     <h2 class="vt">Privacy</h2>
     <div class="set">
-      <h3>Privacy</h3>
-      <p>Apex Coaching keeps your name, username, your plan, what you log (reps, weights, times, notes, test results), and your height, date of birth, body weight, skinfold readings, your own activities and calories burnt if you add them. Only you and your coach can see it. Your password is stored scrambled, so nobody can read it. Ask your coach to delete your account and everything in it at any time.</p>
+      <div id="privacyText" class="notice">
+        <h3>Who looks after your information</h3>
+        <p>Coach Breeze Kobola (Apex by Breeze) is responsible for your information. Questions or requests: ask your coach.</p>
+        <h3>What is kept</h3>
+        <ul><li>Your name and username. Your password is stored scrambled, so nobody can read it.</li>
+        <li>Your plan, including any injuries and medical notes you gave your coach.</li>
+        <li>What you log: workouts, reps, weights, times, notes and test results.</li>
+        <li>If you add them: height, date of birth, sex, body weight, skinfold readings and body fat, your own activities and calories burnt.</li></ul>
+        <h3>Why</h3>
+        <p>Only to plan, track and adjust your training. It is never sold, never used for marketing and never shared with anyone else.</p>
+        <h3>Who can see it</h3>
+        <p>Only you and your coach.</p>
+        <h3>Health information</h3>
+        <p>Injuries, medical notes and body fat are health information, which the law (POPIA) protects specially. It is kept only with your permission, and only for your training.</p>
+        <h3>Where and how long</h3>
+        <p>On secure Cloudflare servers, which may be outside South Africa. It is kept while you are a client and deleted with your account.</p>
+        <h3>Your rights</h3>
+        <ul><li>See and download a copy of everything: My profile, then Download my data.</li>
+        <li>Correct it: change it in the app, or ask your coach.</li>
+        <li>Ask for it to be deleted, or take back your permission at any time: My profile, then Ask to delete my account.</li>
+        <li>Complain to the Information Regulator (South Africa) if you are unhappy with how your information is handled.</li></ul>
+      </div>
+      <p class="note" id="consentState"></p>
     </div>
   </section>
   <section id="detail"></section>

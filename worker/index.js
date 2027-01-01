@@ -4,6 +4,10 @@
 // Passwords are stored as PBKDF2 hashes, sessions as SHA-256 hashes of random tokens: nothing readable.
 // Each client can only read and write their own plan and workouts; only the coach sees everyone.
 
+import { workout } from '../public/plan.js';
+
+// the privacy notice version: raise it when the notice changes, and clients are asked again
+export const PRIVACY_VERSION = 1;
 const enc = new TextEncoder();
 const ITER = 100000; // PBKDF2 rounds (the most Workers allow)
 const SESSION_DAYS = 60;
@@ -57,6 +61,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS profiles (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS weights (user_id INTEGER NOT NULL, date TEXT NOT NULL, kg REAL NOT NULL, PRIMARY KEY (user_id, date))`,
+  `CREATE TABLE IF NOT EXISTS consents (user_id INTEGER PRIMARY KEY, version INTEGER NOT NULL, at TEXT NOT NULL, delete_asked TEXT)`,
   `CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, date TEXT NOT NULL, data TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS skinfolds (user_id INTEGER NOT NULL, date TEXT NOT NULL, sites TEXT NOT NULL, PRIMARY KEY (user_id, date))`,
 ];
@@ -188,6 +193,40 @@ async function skinfoldRoute(env, userId, date, method, req) {
   return json({ skinfolds: (await bodyOf(env, userId)).skinfolds });
 }
 const VO2_METHODS = ['watch', 'row', 'run'];
+async function consentOf(env, userId) {
+  const c = await env.DB.prepare('SELECT version, at, delete_asked FROM consents WHERE user_id = ?').bind(userId).first();
+  return c ? { version: c.version, at: c.version ? c.at : null, deleteAsked: c.delete_asked || null } : null;
+}
+// South African dates (UTC+2, no daylight saving)
+const saDay = (ms = now()) => new Date(ms + 2 * 3600e3).toISOString().slice(0, 10);
+const dayAdd = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const dayDiff = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5);
+// how a client is doing, for the coach's dashboard
+async function summaryOf(env, userId) {
+  const plan = await planOf(env, userId), w = await workoutsOf(env, userId), t = saDay();
+  const done = Object.values(w).filter((x) => x?.finished && x.date).sort((a, b) => a.n - b.n);
+  const dates = new Set(done.map((x) => x.date)), last = done.length ? done.map((x) => x.date).sort().at(-1) : null;
+  const start = plan?.start || done[0]?.date || null;
+  const end = dates.has(t) ? t : dayAdd(t, -1);
+  let from = dayAdd(t, -13); if (start && from < start) from = start;
+  const span = start && end >= from ? dayDiff(from, end) + 1 : 0;
+  let in14 = 0; for (const d of dates) if (d >= from && d <= t) in14++;
+  const monday = dayAdd(t, -((new Date(t + 'T00:00:00Z').getUTCDay() + 6) % 7));
+  let week = 0; for (const d of dates) if (d >= monday && d <= t) week++;
+  let streak = 0; for (let d = end; dates.has(d); d = dayAdd(d, -1)) streak++;
+  const acts = await env.DB.prepare('SELECT COUNT(*) AS n FROM activities WHERE user_id = ? AND date >= ?').bind(userId, monday).first();
+  const out = { last, quietDays: null, pct14: span ? Math.round((in14 / span) * 100) : null, days14: span, done14: in14, week, streak, activitiesWeek: acts?.n || 0, next: null, nextTest: null };
+  if (!plan || !Array.isArray(plan.days) || !plan.days.length) return out;
+  let cur = 0; while (w[cur]?.finished) cur++;
+  const first = dates.has(t) ? dayAdd(t, 1) : t < plan.start ? plan.start : t; // the day the next workout is due
+  out.quietDays = dayDiff(last || plan.start || t, t) - (last ? 1 : 0);
+  if (out.quietDays < 0) out.quietDays = 0;
+  try {
+    out.next = workout(plan, cur).type.name;
+    for (let n = cur; n < cur + 400; n++) if (workout(plan, n).type.kind === 'test') { out.nextTest = dayAdd(first, n - cur); break; }
+  } catch { /* a plan the engine can't read: leave it blank */ }
+  return out;
+}
 async function planOf(env, userId) {
   const p = await env.DB.prepare('SELECT plan, updated_at FROM plans WHERE user_id = ?').bind(userId).first();
   return p ? { ...JSON.parse(p.plan), updatedAt: p.updated_at } : null;
@@ -240,7 +279,7 @@ async function api(req, env, url) {
   if (path === '/api/me' && method === 'GET') {
     const renew = cookieOf(req) ? { 'set-cookie': sessionCookie(cookieOf(req), SESSION_DAYS * 86400) } : {}; // the phone keeps the cookie as long as the server does
     if (me.must_change) return json({ user: publicUser(me) }, 200, renew);
-    return json({ user: publicUser(me), plan: await planOf(env, me.id), workouts: await workoutsOf(env, me.id), body: await bodyOf(env, me.id) }, 200, renew);
+    return json({ user: publicUser(me), consent: await consentOf(env, me.id), privacyVersion: PRIVACY_VERSION, plan: await planOf(env, me.id), workouts: await workoutsOf(env, me.id), body: await bodyOf(env, me.id) }, 200, renew);
   }
 
   if (path === '/api/password' && method === 'POST') {
@@ -286,6 +325,25 @@ async function api(req, env, url) {
   if (wm && method === 'DELETE') {
     await env.DB.prepare('DELETE FROM weights WHERE user_id = ? AND date = ?').bind(me.id, wm[1]).run();
     return json({ weights: (await bodyOf(env, me.id)).weights });
+  }
+
+  // ---------- privacy: consent, a copy of everything, asking for deletion ----------
+  if (path === '/api/consent' && method === 'POST') {
+    const b = await body(req);
+    if (b?.version !== PRIVACY_VERSION || b?.agree !== true || b?.health !== true) return fail(400, 'consent', { message: 'Tick both boxes to carry on.' });
+    await env.DB.prepare('INSERT INTO consents (user_id, version, at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET version = excluded.version, at = excluded.at').bind(me.id, PRIVACY_VERSION, isoNow()).run();
+    return json({ consent: await consentOf(env, me.id) });
+  }
+  if (path === '/api/delete-request' && method === 'POST') {
+    const b = await body(req);
+    await env.DB.prepare('INSERT INTO consents (user_id, version, at, delete_asked) VALUES (?, 0, ?, ?) ON CONFLICT(user_id) DO UPDATE SET delete_asked = excluded.delete_asked')
+      .bind(me.id, isoNow(), b?.cancel ? null : isoNow()).run();
+    return json({ consent: await consentOf(env, me.id) });
+  }
+  if (path === '/api/export' && method === 'GET') {
+    const out = { exported: isoNow(), account: { username: me.username, name: me.name, role: me.role, created: me.created_at }, consent: await consentOf(env, me.id),
+      plan: await planOf(env, me.id), workouts: await workoutsOf(env, me.id), body: await bodyOf(env, me.id) };
+    return new Response(JSON.stringify(out, null, 2), { headers: { 'content-type': 'application/json; charset=utf-8', 'content-disposition': `attachment; filename="apex-coaching-${me.username}.json"`, 'cache-control': 'no-store' } });
   }
 
   // own activity, separate from the plan: a class or workout, how long, calories burnt (optional)
@@ -342,7 +400,10 @@ async function api(req, env, url) {
         (SELECT COUNT(*) FROM workouts w WHERE w.user_id = u.id AND json_extract(w.data, '$.finished') = 1) AS done,
         (SELECT MAX(json_extract(w.data, '$.date')) FROM workouts w WHERE w.user_id = u.id AND json_extract(w.data, '$.finished') = 1) AS last
       FROM users u ORDER BY u.role = 'coach' DESC, u.name COLLATE NOCASE`).all();
-    return json({ clients: results.map((r) => ({ id: r.id, username: r.username, name: r.name, role: r.role, mustChange: !!r.must_change, disabled: !!r.disabled, createdAt: r.created_at, planAt: r.plan_at, done: r.done || 0, last: r.last })) });
+    const clients = [];
+    for (const r of results) clients.push({ id: r.id, username: r.username, name: r.name, role: r.role, mustChange: !!r.must_change, disabled: !!r.disabled, createdAt: r.created_at, planAt: r.plan_at, done: r.done || 0, last: r.last,
+      consent: await consentOf(env, r.id), summary: await summaryOf(env, r.id) });
+    return json({ clients, privacyVersion: PRIVACY_VERSION });
   }
 
   if (path === '/api/coach/clients' && method === 'POST') {
@@ -397,7 +458,7 @@ async function api(req, env, url) {
       return json({ ok: true });
     }
     if (!action && method === 'DELETE') {
-      await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'plans WHERE user_id', 'workouts WHERE user_id', 'profiles WHERE user_id', 'weights WHERE user_id', 'skinfolds WHERE user_id', 'activities WHERE user_id'].map((t) => env.DB.prepare(`DELETE FROM ${t} = ?`).bind(id)));
+      await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'plans WHERE user_id', 'workouts WHERE user_id', 'profiles WHERE user_id', 'weights WHERE user_id', 'skinfolds WHERE user_id', 'activities WHERE user_id', 'consents WHERE user_id'].map((t) => env.DB.prepare(`DELETE FROM ${t} = ?`).bind(id)));
       return json({ ok: true });
     }
   }

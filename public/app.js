@@ -68,7 +68,7 @@ document.addEventListener('click', (e) => { if (!$('menu').hidden && (!e.target.
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('menu').hidden) { menuOpen(false); $('who').focus(); } });
 
 // ---------- screens ----------
-function show(screen) { for (const s of ['login', 'change', 'app']) $(`s-${s}`).hidden = s !== screen; }
+function show(screen) { for (const s of ['login', 'change', 'consent', 'app']) $(`s-${s}`).hidden = s !== screen; }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-show]');
   if (b) { const i = $(b.dataset.show); i.type = i.type === 'password' ? 'text' : 'password'; b.textContent = i.type === 'password' ? 'Show' : 'Hide'; }
@@ -136,6 +136,24 @@ async function logout() {
 }
 
 // after logging in, or opening the app while logged in
+// ---------- privacy consent: clients agree once, and again when the notice changes ----------
+const needsConsent = (data) => data.user.role !== 'coach' && (!data.consent?.version || data.consent.version < (data.privacyVersion || 1));
+let consentData = null;
+function askConsent(data) {
+  consentData = data; $('consentText').innerHTML = $('privacyText').innerHTML;
+  $('consentIntro').textContent = data.consent?.version ? 'The privacy notice has changed. Please read it and agree again.' : `Welcome, ${firstName(data.user.name)}! Before you start, please read how your information is kept.`;
+  $('cAgree').checked = $('cHealth').checked = false; $('consErr').textContent = '';
+  show('consent');
+}
+$('consentForm').onsubmit = async (e) => {
+  e.preventDefault();
+  if (!$('cAgree').checked || !$('cHealth').checked) { $('consErr').textContent = 'Tick both boxes to carry on.'; return; }
+  try {
+    const { consent } = await call('POST', '/api/consent', { version: consentData.privacyVersion || 1, agree: true, health: true });
+    const d = consentData; me = d.user; S = { plan: d.plan, w: d.workouts || {}, readOnly: false, who: me, body: d.body || EMPTY_BODY, consent };
+    await flushPending(); openApp();
+  } catch (err) { $('consErr').textContent = err.message || 'Could not save. Check your connection.'; }
+};
 async function start(user) {
   me = user;
   if (user.mustChange) {
@@ -145,10 +163,23 @@ async function start(user) {
   }
   const data = await call('GET', '/api/me');
   me = data.user;
-  S = { plan: data.plan, w: data.workouts || {}, readOnly: false, who: me, body: data.body || EMPTY_BODY };
+  if (needsConsent(data)) return askConsent(data);
+  S = { plan: data.plan, w: data.workouts || {}, readOnly: false, who: me, body: data.body || EMPTY_BODY, consent: data.consent };
   await flushPending();
   openApp();
 }
+function showMyData() {
+  const c = S.consent, coachMe = me?.role === 'coach';
+  $('consentState').textContent = coachMe ? 'Clients agree to this notice the first time they log in.' : c?.at ? `You agreed to this on ${long(c.at.slice(0, 10))}.` : '';
+  $('delAsk').hidden = coachMe; $('delState').hidden = coachMe;
+  $('delState').textContent = c?.deleteAsked ? `You asked for your account to be deleted on ${long(c.deleteAsked.slice(0, 10))}. Your coach will delete it and everything in it.` : 'Asking to delete also takes back your permission. Your coach then deletes your account and everything in it.';
+  $('delAsk').textContent = c?.deleteAsked ? 'Cancel my request' : 'Ask to delete my account';
+}
+$('delAsk').onclick = async () => {
+  const asked = !!S.consent?.deleteAsked;
+  if (!asked && !confirm('Ask your coach to delete your account and everything in it? Download your data first if you want a copy.')) return;
+  try { const { consent } = await call('POST', '/api/delete-request', asked ? { cancel: true } : {}); S.consent = consent; saveCache(); showMyData(); } catch (err) { alert(err.message); }
+};
 function openApp() {
   memo = new Map(); T = S.plan ? timeline() : null;
   show('app');
@@ -156,7 +187,7 @@ function openApp() {
   $('t-clients').hidden = me?.role !== 'coach';
   $('signedAs').textContent = `Logged in as ${me.username}.`;
   $('nName').value = me.name;
-  fillBodyForm();
+  fillBodyForm(); showMyData();
   $('nHelp').textContent = me.role === 'coach' ? 'The name the app shows for you, in the header and on your clients list.' : 'The name the app shows for you. Your coach sees it too.';
   if (S.plan) sel = { n: T.cur, date: T.dateOf[T.cur] }, weekRef = mondayOf(T.dateOf[T.cur]), monthRef = T.dateOf[T.cur].slice(0, 7);
   saveCache();
@@ -1009,12 +1040,46 @@ function showCred(c, pw, what) {
 async function renderClients() {
   const list = $('clientList');
   try {
-    const { clients } = await call('GET', '/api/coach/clients');
-    list.innerHTML = clients.map((c) => `<div class="client">
-      <div class="top"><span><b>${esc(c.name)}</b> <small>${esc(c.username)}${c.role === 'coach' ? ' · you' : ''}</small></span><small>${c.done} workouts done${c.last ? ` · last ${esc(fmt(c.last, { day: 'numeric', month: 'short' }))}` : ''}</small></div>
-      <div>${c.disabled ? '<span class="pill off">Switched off</span>' : ''}${c.mustChange ? '<span class="pill warn">Has not logged in yet</span>' : ''}${c.planAt ? `<span class="pill">Plan loaded ${esc(fmt(c.planAt.slice(0, 10), { day: 'numeric', month: 'short' }))}</span>` : '<span class="pill warn">No plan yet</span>'}</div>
+    const { clients, privacyVersion } = await call('GET', '/api/coach/clients');
+    const t = today(), ago = (d) => { const n = Math.round((parse(t) - parse(d)) / 864e5); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; };
+    // what needs the coach: most urgent first
+    const flags = (c) => {
+      const f = [], s = c.summary || {};
+      if (c.role === 'coach') return f;
+      if (c.consent?.deleteAsked) f.push(['bad', `Asked to delete their account (${fmt(c.consent.deleteAsked.slice(0, 10), { day: 'numeric', month: 'short' })})`, 0]);
+      if (c.disabled) f.push(['off', 'Switched off', 9]);
+      else if (c.mustChange) f.push(['warn', 'Has not logged in yet', 3]);
+      else if (!c.consent?.version || c.consent.version < privacyVersion) f.push(['warn', 'Has not agreed to the privacy notice yet', 2]);
+      if (!c.planAt) f.push(['warn', 'No plan yet', 1]);
+      else if (s.quietDays >= 3) f.push(['bad', s.last ? `Quiet: last workout ${ago(s.last)}` : `Quiet: no workout for ${s.quietDays} days`, 1]);
+      else if (s.pct14 != null && s.pct14 < 60 && s.days14 >= 7) f.push(['warn', `Low consistency: ${s.pct14}% in 14 days`, 4]);
+      return f;
+    };
+    const rank = (c) => (c.role === 'coach' ? -1 : Math.min(99, ...flags(c).map((x) => x[2])));
+    const sorted = [...clients].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+    const people = clients.filter((c) => c.role !== 'coach' && !c.disabled), attention = people.filter((c) => flags(c).some((x) => x[0] !== 'off'));
+    const onTrack = people.filter((c) => c.planAt && !flags(c).length);
+    const tested = people.filter((c) => c.summary?.nextTest && Math.round((parse(c.summary.nextTest) - parse(t)) / 864e5) <= 7);
+    $('dash').innerHTML = `<div class="stats">
+        <div><b>${people.length}</b><span>Active clients</span></div>
+        <div><b>${onTrack.length}</b><span>On track</span></div>
+        <div><b>${attention.length}</b><span>Need you</span></div>
+        <div><b>${tested.length}</b><span>Test day within 7 days</span></div>
+      </div>
+      ${attention.length ? `<p class="flag">Start with: ${attention.map((c) => `<b>${esc(firstName(c.name))}</b> (${esc(flags(c)[0][1].split(':')[0].split(' (')[0].toLowerCase())})`).join(', ')}.</p>` : people.length ? '<p class="flag good">Everyone is on track.</p>' : ''}`;
+    list.innerHTML = sorted.map((c) => { const s = c.summary || {}, fl = flags(c);
+      return `<div class="client${fl.some((x) => x[0] === 'bad') ? ' needs' : ''}">
+      <div class="top"><span><b>${esc(c.name)}</b> <small>${esc(c.username)}${c.role === 'coach' ? ' · you' : ''}</small></span><small>${c.done} workouts done</small></div>
+      ${fl.length ? `<div>${fl.map(([k, txt]) => `<span class="pill ${k}">${esc(txt)}</span>`).join('')}</div>` : c.planAt ? '<div><span class="pill ok">On track</span></div>' : ''}
+      ${c.planAt ? `<ul class="info dsum">
+        <li><span>Last workout</span><span>${s.last ? `${esc(ago(s.last))} · ${esc(fmt(s.last, { weekday: 'short', day: 'numeric', month: 'short' }))}` : 'None yet'}</span></li>
+        <li><span>This week</span><span>${s.week} of 7 days${s.activitiesWeek ? ` · ${s.activitiesWeek} own activit${s.activitiesWeek > 1 ? 'ies' : 'y'}` : ''}</span></li>
+        <li><span>Last 14 days</span><span>${s.pct14 == null ? '–' : `${s.pct14}% (${s.done14} of ${s.days14} days)`}${s.streak > 1 ? ` · ${s.streak}-day streak` : ''}</span></li>
+        ${s.next ? `<li><span>Up next</span><span>${esc(s.next)}</span></li>` : ''}
+        ${s.nextTest ? `<li><span>Next test day</span><span>${esc(fmt(s.nextTest, { weekday: 'short', day: 'numeric', month: 'short' }))}${s.nextTest === t ? ' (today)' : ''}</span></li>` : ''}
+      </ul>` : ''}
       <div class="acts">${c.role === 'coach' ? '' : `<button type="button" data-view="${c.id}">View their plan</button><button type="button" data-reset="${c.id}">New password</button><button type="button" data-off="${c.id}" data-now="${c.disabled ? 1 : 0}">${c.disabled ? 'Switch on' : 'Switch off'}</button><button type="button" class="danger" data-del="${c.id}" data-name="${esc(c.name)}">Delete</button>`}</div>
-    </div>`).join('');
+    </div>`; }).join('');
   } catch (err) { list.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
   try { const { key } = await call('GET', '/api/coach/key'); $('keyState').textContent = key ? `A key was made on ${fmt(key.createdAt.slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' })}.` : 'No key yet.'; } catch { /* */ }
 }
@@ -1096,7 +1161,8 @@ function refresh(detail) {
   try {
     const data = await call('GET', '/api/me');
     if (data.user.mustChange) return start(data.user);
-    me = data.user; S = { plan: data.plan, w: data.workouts || {}, readOnly: false, who: me, body: data.body || EMPTY_BODY };
+    if (needsConsent(data)) { me = data.user; return askConsent(data); }
+    me = data.user; S = { plan: data.plan, w: data.workouts || {}, readOnly: false, who: me, body: data.body || EMPTY_BODY, consent: data.consent };
     await flushPending(); openApp();
   } catch (err) {
     if (err.status === 401 || err.status === 403) { show('login'); return; }

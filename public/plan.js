@@ -106,3 +106,27 @@ export function workout(plan, n) {
   const hasWC = list.length > 0;
   return { n, cycle, day, block, inBlock, len, cycles, phase: P, type, deload, list, extra, info, warm: hasWC ? type.warm || null : null, cool: hasWC ? type.cool || null : null };
 }
+
+// ---------- body fat: 7-site skinfold (Jackson-Pollock), body density to % fat with the Siri equation ----------
+export const SKINFOLD_SITES = [
+  ['chest', 'Chest', 'Diagonal fold between the front armpit fold and the nipple.'],
+  ['midaxillary', 'Midaxillary', 'Fold on the side of the body, straight down from the middle of the armpit, level with the bottom of the breastbone.'],
+  ['triceps', 'Triceps', 'Vertical fold on the back of the upper arm, halfway between the point of the shoulder and the elbow.'],
+  ['subscapular', 'Subscapular', 'Diagonal fold just below the bottom tip of the shoulder blade.'],
+  ['abdominal', 'Abdomen', 'Vertical fold 2 cm to the right of the belly button.'],
+  ['suprailiac', 'Suprailiac', 'Diagonal fold just above the top of the hip bone.'],
+  ['thigh', 'Thigh', 'Vertical fold on the front of the thigh, halfway between the hip crease and the kneecap.'],
+];
+export function ageOn(dob, date) {
+  if (!dob || !date) return null;
+  const [y, m, d] = dob.split('-').map(Number), [Y, M, D] = date.split('-').map(Number);
+  return Y - y - (M < m || (M === m && D < d) ? 1 : 0);
+}
+export function bodyFat(sites, age, sex) {
+  const vals = SKINFOLD_SITES.map(([k]) => Number(sites?.[k]));
+  if (vals.some((v) => !(v > 0)) || !(age > 0) || !['male', 'female'].includes(sex)) return null;
+  const S = vals.reduce((a, v) => a + v, 0);
+  const density = sex === 'female' ? 1.097 - 0.00046971 * S + 0.00000056 * S * S - 0.00012828 * age
+    : 1.112 - 0.00043499 * S + 0.00000055 * S * S - 0.00028826 * age;
+  return { sum: S, density, pct: 495 / density - 450 };
+}

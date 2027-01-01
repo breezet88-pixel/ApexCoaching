@@ -57,6 +57,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS profiles (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS weights (user_id INTEGER NOT NULL, date TEXT NOT NULL, kg REAL NOT NULL, PRIMARY KEY (user_id, date))`,
+  `CREATE TABLE IF NOT EXISTS skinfolds (user_id INTEGER NOT NULL, date TEXT NOT NULL, sites TEXT NOT NULL, PRIMARY KEY (user_id, date))`,
 ];
 const ready = new WeakMap(); // once per database, per Worker instance
 function setup(env) {
@@ -160,7 +161,26 @@ async function workoutsOf(env, userId) {
 async function bodyOf(env, userId) {
   const p = await env.DB.prepare('SELECT data FROM profiles WHERE user_id = ?').bind(userId).first();
   const { results } = await env.DB.prepare('SELECT date, kg FROM weights WHERE user_id = ? ORDER BY date').bind(userId).all();
-  return { profile: p ? JSON.parse(p.data) : {}, weights: results.map((r) => ({ date: r.date, kg: r.kg })) };
+  const sf = await env.DB.prepare('SELECT date, sites FROM skinfolds WHERE user_id = ? ORDER BY date').bind(userId).all();
+  return { profile: p ? JSON.parse(p.data) : {}, weights: results.map((r) => ({ date: r.date, kg: r.kg })), skinfolds: sf.results.map((r) => ({ date: r.date, sites: JSON.parse(r.sites) })) };
+}
+// the 7 skinfold sites (mm), measured by the coach or the person: body fat is worked out in the app from these, age and sex
+const SITES = ['chest', 'midaxillary', 'triceps', 'subscapular', 'abdominal', 'suprailiac', 'thigh'];
+function checkSites(b) {
+  const out = {};
+  for (const k of SITES) { const v = Number(b?.sites?.[k]); if (!(v >= 2 && v <= 80)) return null; out[k] = Math.round(v * 10) / 10; }
+  return out;
+}
+const tooSoon = (date) => date > new Date(Date.now() + 86400000).toISOString().slice(0, 10); // a day ahead allows for time zones
+async function skinfoldRoute(env, userId, date, method, req) {
+  if (method === 'PUT') {
+    if (tooSoon(date)) return fail(400, 'date', { message: 'That date is still to come.' });
+    const sites = checkSites(await body(req));
+    if (!sites) return fail(400, 'sites', { message: 'Fill in all 7 sites, in mm (2 to 80).' });
+    await env.DB.prepare('INSERT INTO skinfolds (user_id, date, sites) VALUES (?, ?, ?) ON CONFLICT(user_id, date) DO UPDATE SET sites = excluded.sites').bind(userId, date, JSON.stringify(sites)).run();
+  } else if (method === 'DELETE') await env.DB.prepare('DELETE FROM skinfolds WHERE user_id = ? AND date = ?').bind(userId, date).run();
+  else return fail(405, 'method');
+  return json({ skinfolds: (await bodyOf(env, userId)).skinfolds });
 }
 const VO2_METHODS = ['watch', 'row', 'run'];
 async function planOf(env, userId) {
@@ -240,6 +260,10 @@ async function api(req, env, url) {
       else { const h = Number(b.heightCm); if (!(h >= 100 && h <= 250)) return fail(400, 'height', { message: 'Height in cm, between 100 and 250.' }); cur.heightCm = Math.round(h); }
     }
     if ('sex' in b) { if (!['', 'male', 'female'].includes(b.sex)) return fail(400, 'sex'); if (b.sex) cur.sex = b.sex; else delete cur.sex; }
+    if ('dob' in b) {
+      if (!b.dob) delete cur.dob;
+      else { if (!/^\d{4}-\d{2}-\d{2}$/.test(b.dob) || b.dob < '1920-01-01' || b.dob > new Date(Date.now() - 10 * 365.25 * 86400000).toISOString().slice(0, 10)) return fail(400, 'dob', { message: 'Check the date of birth.' }); cur.dob = b.dob; }
+    }
     if ('vo2Method' in b) { if (!['', ...VO2_METHODS].includes(b.vo2Method)) return fail(400, 'vo2'); if (b.vo2Method) cur.vo2Method = b.vo2Method; else delete cur.vo2Method; }
     await env.DB.prepare('INSERT INTO profiles (user_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at').bind(me.id, JSON.stringify(cur), isoNow()).run();
     return json({ profile: cur });
@@ -249,7 +273,7 @@ async function api(req, env, url) {
   if (wm && method === 'PUT') { // one weigh-in a day; a second one that day replaces it
     const b = await body(req), kg = Number(b?.kg);
     if (!(kg >= 20 && kg <= 400)) return fail(400, 'kg', { message: 'Weight in kg, between 20 and 400.' });
-    if (wm[1] > new Date(Date.now() + 86400000).toISOString().slice(0, 10)) return fail(400, 'date', { message: 'That date is still to come.' }); // a day ahead allows for time zones
+    if (tooSoon(wm[1])) return fail(400, 'date', { message: 'That date is still to come.' });
     await env.DB.prepare('INSERT INTO weights (user_id, date, kg) VALUES (?, ?, ?) ON CONFLICT(user_id, date) DO UPDATE SET kg = excluded.kg').bind(me.id, wm[1], Math.round(kg * 10) / 10).run();
     return json({ weights: (await bodyOf(env, me.id)).weights });
   }
@@ -257,6 +281,9 @@ async function api(req, env, url) {
     await env.DB.prepare('DELETE FROM weights WHERE user_id = ? AND date = ?').bind(me.id, wm[1]).run();
     return json({ weights: (await bodyOf(env, me.id)).weights });
   }
+
+  const sm = path.match(/^\/api\/skinfolds\/(\d{4}-\d{2}-\d{2})$/);
+  if (sm) return skinfoldRoute(env, me.id, sm[1], method, req);
 
   if (path === '/api/name' && method === 'POST') { // anyone can change the name the app shows for them
     const b = await body(req);
@@ -310,6 +337,11 @@ async function api(req, env, url) {
     return json({ client: { id: r.meta.last_row_id, username, name }, tempPassword: temp }, 201);
   }
 
+  const cs = path.match(/^\/api\/coach\/clients\/(\d+)\/skinfolds\/(\d{4}-\d{2}-\d{2})$/);
+  if (cs) {
+    if (!(await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(+cs[1]).first())) return fail(404, 'not_found');
+    return skinfoldRoute(env, +cs[1], cs[2], method, req);
+  }
   m = path.match(/^\/api\/coach\/clients\/(\d+)(?:\/(plan|reset|disable))?$/);
   if (m) {
     const id = +m[1], action = m[2] || '';
@@ -342,7 +374,7 @@ async function api(req, env, url) {
       return json({ ok: true });
     }
     if (!action && method === 'DELETE') {
-      await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'plans WHERE user_id', 'workouts WHERE user_id', 'profiles WHERE user_id', 'weights WHERE user_id'].map((t) => env.DB.prepare(`DELETE FROM ${t} = ?`).bind(id)));
+      await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'plans WHERE user_id', 'workouts WHERE user_id', 'profiles WHERE user_id', 'weights WHERE user_id', 'skinfolds WHERE user_id'].map((t) => env.DB.prepare(`DELETE FROM ${t} = ?`).bind(id)));
       return json({ ok: true });
     }
   }

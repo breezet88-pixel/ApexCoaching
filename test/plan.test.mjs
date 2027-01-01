@@ -89,3 +89,16 @@ test('big-muscle accessories (B) get their own target, and suggested weights com
   assert.deepEqual(suggestKg(175, '2 × 6–8', { deload: true }), { kg: 82.5 });
   assert.equal(suggestKg(100, '20 min'), null);
 });
+
+test('7-site skinfold body fat (Jackson-Pollock and Siri) and age on a date', async () => {
+  const { bodyFat, ageOn } = await import('../public/plan.js');
+  assert.equal(ageOn('1990-05-17', '2027-05-16'), 36);
+  assert.equal(ageOn('1990-05-17', '2027-05-17'), 37);
+  const sites = { chest: 10, midaxillary: 12, triceps: 11, subscapular: 14, abdominal: 20, suprailiac: 15, thigh: 13 }; // sum 95
+  const m = bodyFat(sites, 35, 'male'), f = bodyFat(sites, 35, 'female');
+  assert.equal(m.sum, 95);
+  assert.equal(Math.round(m.pct * 10) / 10, 14.5); // by hand: density 1.06555
+  assert.equal(Math.round(f.pct * 10) / 10, 20.1); // by hand: density 1.05294
+  assert.equal(bodyFat(sites, 35, ''), null);
+  assert.equal(bodyFat({ ...sites, thigh: 0 }, 35, 'male'), null);
+});

@@ -175,7 +175,7 @@ test('height, sex, VO2max test and weigh-ins: own only, checked, and seen by the
   const env = fresh(), c = await coach(env);
   const made = await newClient(env, c, 'Lee Client');
   const s = await loginAndSet(env, made.client.username, made.tempPassword, 'Leec12', '5.6.7.9');
-  assert.deepEqual((await s('GET', '/api/me')).body.body, { profile: {}, weights: [] });
+  assert.deepEqual((await s('GET', '/api/me')).body.body, { profile: {}, weights: [], skinfolds: [] });
   assert.equal((await s('POST', '/api/profile', { heightCm: 90 })).status, 400);
   assert.equal((await s('POST', '/api/profile', { vo2Method: 'swim' })).status, 400);
   assert.deepEqual((await s('POST', '/api/profile', { heightCm: '178', sex: 'male', vo2Method: 'row' })).body.profile, { heightCm: 178, sex: 'male', vo2Method: 'row' });
@@ -192,4 +192,21 @@ test('height, sex, VO2max test and weigh-ins: own only, checked, and seen by the
   assert.equal(seen.profile.heightCm, 178); assert.equal(seen.weights.length, 1);
   assert.equal((await c('DELETE', `/api/coach/clients/${made.client.id}`)).status, 200);
   assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM weights').first()).n, 0);
+});
+
+test('skinfold tests: the person or their coach can add them; the sites are checked; date of birth is checked', async () => {
+  const env = fresh(), c = await coach(env);
+  const made = await newClient(env, c, 'Kim Client');
+  const s = await loginAndSet(env, made.client.username, made.tempPassword, 'Kimc12', '5.6.7.10');
+  const sites = { chest: 10, midaxillary: 12, triceps: 11, subscapular: 14, abdominal: 20, suprailiac: 15, thigh: 13 };
+  assert.equal((await s('PUT', '/api/skinfolds/2026-12-30', { sites: { ...sites, thigh: '' } })).status, 400);
+  assert.equal((await s('PUT', '/api/skinfolds/2099-12-30', { sites })).status, 400);
+  assert.equal((await s('PUT', '/api/skinfolds/2026-12-30', { sites })).body.skinfolds.length, 1);
+  const r = await c('PUT', `/api/coach/clients/${made.client.id}/skinfolds/2027-01-01`, { sites: { ...sites, abdominal: 18 } });
+  assert.equal(r.status, 200); assert.equal(r.body.skinfolds.length, 2);
+  assert.equal((await s('GET', '/api/me')).body.body.skinfolds[1].sites.abdominal, 18);
+  assert.equal((await s('PUT', `/api/coach/clients/${made.client.id}/skinfolds/2027-01-01`, { sites })).status, 403); // clients can't use coach routes
+  assert.equal((await c('DELETE', `/api/coach/clients/${made.client.id}/skinfolds/2027-01-01`)).body.skinfolds.length, 1);
+  assert.equal((await s('POST', '/api/profile', { dob: '2025-01-01' })).status, 400);
+  assert.equal((await s('POST', '/api/profile', { dob: '1990-05-17' })).body.profile.dob, '1990-05-17');
 });

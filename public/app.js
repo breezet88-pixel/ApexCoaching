@@ -1,6 +1,6 @@
 // Apex Coaching app: log in, follow your plan in order, log every set, see your progress.
 // The coach also gets a Clients tab: create accounts, reset passwords, look at each client's log.
-import { workout as planWorkout, fieldsFor, blockLength, blockStart, cyclesPerBlock, phaseOf, DEFAULT_NOTES, vo2max, e1rm, suggestKg, TEST_LIFTS } from './plan.js';
+import { workout as planWorkout, fieldsFor, blockLength, blockStart, cyclesPerBlock, phaseOf, DEFAULT_NOTES, vo2max, e1rm, suggestKg, TEST_LIFTS, SKINFOLD_SITES, bodyFat, ageOn } from './plan.js';
 
 // ---------- small helpers ----------
 const $ = (id) => document.getElementById(id);
@@ -36,7 +36,7 @@ const CACHE = 'ac-cache-v1', PENDING = 'ac-pending-v1';
 const readJSON = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } };
 const saveCache = () => { if (me && !S.readOnly) writeJSON(CACHE, { user: me, plan: S.plan, w: S.w, body: S.body }); };
-const EMPTY_BODY = { profile: {}, weights: [] };
+const EMPTY_BODY = { profile: {}, weights: [], skinfolds: [] };
 const myBody = () => (mine || S).body || EMPTY_BODY; // the logged-in person's own, even while the coach looks at a client
 
 let memo = new Map();
@@ -97,11 +97,11 @@ $('changeForm').onsubmit = async (e) => {
     await start(user);
   } catch (err) { $('cErr').textContent = err.message; if (err.code === 'wrong_current') { tempPw = ''; $('cTempWrap').hidden = false; } }
 };
-function fillBodyForm() { const p = myBody().profile; $('bHeight').value = p.heightCm ?? ''; $('bSex').value = p.sex || ''; $('bVo2').value = p.vo2Method || ''; }
+function fillBodyForm() { const p = myBody().profile; $('bHeight').value = p.heightCm ?? ''; $('bDob').value = p.dob || ''; $('bDob').max = today(); $('bSex').value = p.sex || ''; $('bVo2').value = p.vo2Method || ''; }
 $('bodyForm').onsubmit = async (e) => {
   e.preventDefault(); $('bErr').textContent = ''; $('bErr').className = 'err';
   try {
-    const { profile } = await call('POST', '/api/profile', { heightCm: $('bHeight').value, sex: $('bSex').value, vo2Method: $('bVo2').value });
+    const { profile } = await call('POST', '/api/profile', { heightCm: $('bHeight').value, dob: $('bDob').value, sex: $('bSex').value, vo2Method: $('bVo2').value });
     const own = mine || S; own.body = { ...(own.body || EMPTY_BODY), profile }; saveCache();
     $('bErr').className = 'okmsg'; $('bErr').textContent = 'Saved.';
   } catch (err) { $('bErr').textContent = err.message || 'Could not save. Check your connection.'; }
@@ -680,9 +680,64 @@ function renderTests() {
   if (pull.length) charts.push(() => timeChart($('cT-pull'), pull, (v) => `${v} pull-ups`, { zero: true }));
 }
 let charts = [];
+// body fat from the 7-site skinfold readings, with fat and lean mass from the weigh-in nearest before (within 2 weeks)
+function fatData() {
+  const b = S.body || EMPTY_BODY, { dob, sex } = b.profile;
+  return (b.skinfolds || []).map((x) => {
+    const r = bodyFat(x.sites, ageOn(dob, x.date), sex); if (!r) return { ...x, r: null };
+    const w = [...b.weights].reverse().find((y) => y.date <= x.date && (parse(x.date) - parse(y.date)) / 86400000 <= 14);
+    return { ...x, r, kg: w?.kg, fat: w ? (w.kg * r.pct) / 100 : null };
+  });
+}
+function renderFat() {
+  const b = S.body || EMPTY_BODY, box = $('fatBox'), coachOf = S.readOnly && mine && me?.role === 'coach';
+  $('fatTitle').textContent = `${who()} body fat`;
+  const can = !S.readOnly || coachOf, missing = !b.profile.dob || !b.profile.sex;
+  const form = !can ? '' : `<details class="set fform" id="fForm"><summary><h3>${coachOf ? `Add a skinfold test for ${esc(firstName(S.who.name))}` : 'Add a skinfold test'}</h3></summary>
+    <p class="note">7-site skinfold with calipers, on the right side of the body. Take each site 2 or 3 times and type in the average, in mm. Best done by the coach, on test day. The calf site on the guide is not part of the 7-site test.</p>
+    <details class="guide"><summary>Where to measure (guide)</summary><a href="/icons/skinfold-guide.webp" target="_blank" rel="noopener"><img src="/icons/skinfold-guide.webp" alt="Skinfold landmarks: chest, midaxillary, abdomen, suprailiac and thigh from the front; subscapular and triceps from the back." loading="lazy" width="2304" height="1728"></a><p class="note">Tap the picture to open it full size.</p></details>
+    ${missing ? `<p class="flag">Body fat needs ${coachOf ? `${esc(firstName(S.who.name))}'s` : 'your'} date of birth and sex${coachOf ? ' (they add them in My profile)' : ' in My profile'}. You can save the readings now; the % shows once they are there.</p>` : ''}
+    <label class="field">Date<input class="inp" id="fDate" type="date" value="${today()}" max="${today()}"></label>
+    <div class="sites">${SKINFOLD_SITES.map(([k, label, how]) => `<label class="field">${label} (mm)<input class="inp" type="number" inputmode="decimal" min="2" max="80" step="0.5" data-site="${k}"><small>${esc(how)}</small></label>`).join('')}</div>
+    <p class="est" id="fEst"></p><p class="err" id="fErr" role="alert"></p>
+    <button type="button" class="btn" id="fSave">Save</button></details>`;
+  const fs = fatData(), ok = fs.filter((x) => x.r);
+  if (!fs.length) { box.innerHTML = `${form}<div class="empty"><p>No skinfold tests yet.</p></div>`; bindFat(coachOf); return; }
+  const last = ok.at(-1), first = ok[0];
+  box.innerHTML = `${form}
+    ${ok.length ? `<div class="stats">
+      <div><b>${v1(last.r.pct)}%</b><span>Body fat (${esc(dm(last.date))})</span></div>
+      <div><b>${ok.length > 1 ? esc(signed(last.r.pct - first.r.pct, '%')) : '–'}</b><span>${ok.length > 1 ? `Since ${esc(dm(first.date))}` : 'Test again to see the change'}</span></div>
+      <div><b>${last.fat != null ? `${v1(last.fat)} kg` : '–'}</b><span>${last.fat != null ? `Fat mass · lean mass ${v1(last.kg - last.fat)} kg` : 'Fat and lean mass: log a weigh-in that week'}</span></div>
+    </div>` : `<p class="flag">Readings saved. Add date of birth and sex in My profile to see the body fat %.</p>`}
+    ${ok.length > 1 ? `<div class="chart" id="cF"><h3>Body fat</h3><p>% of body weight, from the 7-site skinfold test.</p><svg role="img" aria-label="Body fat over time"></svg></div>` : ''}
+    <details class="tbl"><summary>Every skinfold test (${fs.length})</summary><div class="scrollx"><table class="lifts"><thead><tr><th>Date</th><th class="r">Sum (mm)</th><th class="r">Body fat</th><th class="r">Fat / lean</th>${can ? '<th></th>' : ''}</tr></thead><tbody>
+      ${[...fs].reverse().map((x) => `<tr><td>${esc(dm(x.date))}</td><td class="r">${v1(SKINFOLD_SITES.reduce((a, [k]) => a + x.sites[k], 0))}</td><td class="r">${x.r ? `${v1(x.r.pct)}%` : '–'}</td><td class="r">${x.fat != null ? `${v1(x.fat)} / ${v1(x.kg - x.fat)} kg` : '–'}</td>${can ? `<td class="r"><button type="button" data-fdel="${x.date}">Delete</button></td>` : ''}</tr>`).join('')}
+    </tbody></table></div></details>`;
+  bindFat(coachOf);
+  if (ok.length > 1) charts.push(() => $('cF') && timeChart($('cF'), ok.map((x) => ({ date: x.date, v: x.r.pct })), (v) => `${v1(v)}% body fat`));
+}
+function bindFat(coachOf) {
+  if (!$('fSave')) return;
+  const base = coachOf ? `/api/coach/clients/${S.who.id}/skinfolds/` : '/api/skinfolds/';
+  const read = () => Object.fromEntries([...document.querySelectorAll('[data-site]')].map((i) => [i.dataset.site, i.value]));
+  $('fForm').oninput = () => {
+    const b = S.body || EMPTY_BODY, r = bodyFat(read(), ageOn(b.profile.dob, $('fDate').value), b.profile.sex);
+    $('fEst').textContent = r ? `Body fat: about ${v1(r.pct)}% (sum of the 7 sites ${v1(r.sum)} mm)` : '';
+  };
+  $('fSave').onclick = async () => {
+    $('fErr').textContent = '';
+    try { const { skinfolds } = await call('PUT', base + $('fDate').value, { sites: read() }); S.body = { ...S.body, skinfolds }; saveCache(); renderProgress(); }
+    catch (err) { $('fErr').textContent = err.message || 'Could not save. Check your connection.'; }
+  };
+  for (const btn of document.querySelectorAll('[data-fdel]')) btn.onclick = async () => {
+    if (!confirm(`Delete the skinfold test on ${long(btn.dataset.fdel)}?`)) return;
+    try { const { skinfolds } = await call('DELETE', base + btn.dataset.fdel); S.body = { ...S.body, skinfolds }; saveCache(); renderProgress(); } catch (err) { alert(err.message); }
+  };
+}
 function renderProgress() {
   charts = [];
-  renderBody(); renderTests(); renderLifts();
+  renderBody(); renderFat(); renderTests(); renderLifts();
   const draw = () => charts.forEach((f) => f());
   chartRO?.disconnect(); chartRO = new ResizeObserver(draw); chartRO.observe($('v-progress'));
   draw();

@@ -36,3 +36,11 @@ npm run dev       # the app on http://localhost:8788 with a local database (coac
 ```
 
 No npm dependencies. Node 22.13 or newer (uses the built-in `node:sqlite` for tests and the dev server).
+
+## Body fat (7-site skinfold)
+
+Progress → My body fat → Add a skinfold test. Seven sites in mm (chest, midaxillary, triceps, subscapular, abdomen, suprailiac, thigh), with a landmark guide (`public/icons/skinfold-guide.webp`). Body fat uses Jackson-Pollock 7-site body density and the Siri equation, so it needs date of birth and sex (My profile). Fat and lean mass use a weigh-in from the same two weeks. The coach can add a test for any client from their page (`PUT /api/coach/clients/:id/skinfolds/:date`).
+
+## Suggested weights
+
+Main lifts (`C`) are heavier with lower reps, big-muscle accessories (`B`, for legs, back and chest) get one set more than small-muscle ones (`A`). `plan.tests.relate` links moves to a tested lift (`['squat', 0.9, 'pair']`: 90% of the squat 1-rep max, shown per dumbbell), and the workout shows a suggested weight from the latest test.

@@ -235,3 +235,12 @@ details.reveal>summary{cursor:pointer;list-style:none;display:flex;align-items:c
 details.reveal>summary::-webkit-details-marker{display:none}
 details.reveal[open]>summary{background:transparent;border:1px solid var(--line)}
 .last.sug{color:var(--ink);font-weight:600}
+
+/* skinfold test */
+details.fform>summary{cursor:pointer;list-style:none}
+details.fform>summary::-webkit-details-marker{display:none}
+details.fform>summary h3{display:inline}
+details.fform>summary::after{content:" ▾";font-weight:700;color:var(--redink)}
+.sites{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.sites small{display:block;font-weight:400;color:var(--mut);font-size:12px;margin-top:4px}
+details.guide{margin:8px 0 12px}details.guide>summary{cursor:pointer;font-weight:700;color:var(--redink)}details.guide img{display:block;width:100%;height:auto;border-radius:10px;margin-top:8px}

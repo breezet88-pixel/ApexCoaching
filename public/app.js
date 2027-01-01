@@ -886,8 +886,9 @@ function renderBody() {
       <div><b>${ws.length > 1 ? esc(signed(last.kg - first.kg, ' kg')) : '–'}</b><span>${ws.length > 1 ? `Since ${esc(dm(first.date))}` : 'Log again to see the change'}</span></div>
       <div><b>${bmi ? v1(bmi) : '–'}</b><span>${bmi ? `BMI: ${bmiWord}. It can't tell muscle from fat.` : S.readOnly ? 'BMI: no height yet' : 'BMI: add your height in My profile'}</span></div>
     </div>
-    ${ws.length > 1 ? `<div class="chart" id="cW"><h3>Body weight</h3><p>Every weigh-in, in kg.</p><svg role="img" aria-label="Body weight over time"></svg></div>` : ''}
-    <details class="tbl"><summary>Every weigh-in (${ws.length})</summary><table class="lifts"><thead><tr><th>Date</th><th class="r">kg</th>${S.readOnly ? '' : '<th class="r"></th>'}</tr></thead><tbody>
+    ${ws.length > 1 ? `<div class="chart noprint" id="cW"><h3>Body weight</h3><p>Every weigh-in, in kg.</p><svg role="img" aria-label="Body weight over time"></svg></div>` : ''}
+    ${printWeighIns(ws)}
+    <details class="tbl noprint"><summary>Every weigh-in (${ws.length})</summary><table class="lifts"><thead><tr><th>Date</th><th class="r">kg</th>${S.readOnly ? '' : '<th class="r"></th>'}</tr></thead><tbody>
       ${[...ws].reverse().map((x) => `<tr><td>${esc(long(x.date))}</td><td class="r">${v1(x.kg)}</td>${S.readOnly ? '' : `<td class="r"><button type="button" data-wdel="${x.date}" aria-label="Delete the weigh-in on ${esc(long(x.date))}">Delete</button></td>`}</tr>`).join('')}
     </tbody></table></details>`;
   bindBody();
@@ -1156,6 +1157,35 @@ function renderProgress() {
   chartRO?.disconnect(); chartRO = new ResizeObserver(draw); chartRO.observe($('v-progress'));
   draw();
 }
+// the PDF shows the first weigh-in and the latest two, not every one
+function printWeighIns(ws) {
+  const pick = ws.length <= 3 ? ws : [ws[0], ...ws.slice(-2)];
+  return `<div class="printonly chart"><h3>Weigh-ins</h3><p>The first one and the latest two${ws.length > 3 ? ` (${ws.length} in all)` : ''}.</p><table class="lifts"><thead><tr><th>Date</th><th class="r">kg</th></tr></thead><tbody>
+    ${pick.map((x, i) => `<tr><td>${esc(long(x.date))}${ws.length > 3 && i === 0 ? ' (first)' : ''}</td><td class="r">${v1(x.kg)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+// which body part a lift works: from its library demo, else from its name (test lifts: the move after "test:")
+function bodyPartOf(name) {
+  const d = demoFor(name) || demoFor(String(name).split(': ').slice(1).join(': '));
+  if (d) return libGroup(d.key, d);
+  const n = String(name).toLowerCase();
+  if (/squat|lunge|deadlift|leg |hip thrust|glute|calf|step-up/.test(n)) return 'Legs and glutes';
+  if (/bench|chest|fly|push-up|dip/.test(n)) return 'Chest';
+  if (/row|pull|lat /.test(n)) return 'Back';
+  if (/shoulder|overhead|lateral|arnold/.test(n)) return 'Shoulders';
+  if (/curl|triceps|skull/.test(n)) return 'Arms';
+  return 'Other';
+}
+// the PDF: the best lift for each body part (highest estimated best lift, since the start), no volume
+function printBestByPart(lifts) {
+  const best = {};
+  for (const l of lifts) for (const p of l.pts) { const g = bodyPartOf(l.name); if (!best[g] || p.e1 > best[g].p.e1) best[g] = { l, p }; }
+  const order = [...LIB_GROUPS, 'Other'].filter((g) => best[g]);
+  if (!order.length) return '';
+  return `<div class="printonly chart"><h3>Best lift per body part</h3><p>Since the start. The lift with the highest estimated best lift for each body part: weight × (1 + reps ÷ 30), from its best set.</p>
+    <table class="lifts"><thead><tr><th>Body part</th><th>Lift</th><th class="r">Best set</th><th class="r">Estimated best</th><th class="r">Date</th></tr></thead><tbody>
+    ${order.map((g) => { const { l, p } = best[g]; return `<tr><td><b>${esc(g)}</b></td><td>${esc(l.name)}</td><td class="r">${p.best.reps} × ${esc(kgTxt(p.best.kg))}</td><td class="r">${esc(kgTxt(p.e1))}</td><td class="r">${esc(fmt(p.date, { day: 'numeric', month: 'short' }))}</td></tr>`; }).join('')}
+    </tbody></table></div>`;
+}
 function renderLifts() {
   $('progTitle').textContent = `${who()} lifts`;
   const lifts = S.plan ? liftData() : [], box = $('prog');
@@ -1167,7 +1197,7 @@ function renderLifts() {
   const L = lifts.find((l) => l.name === progLift), pts = L.pts, first = pts[0], last = pts.at(-1);
   const bestEver = pts.reduce((a, p) => (p.e1 > a.e1 ? p : a), pts[0]);
   const change = last.e1 - first.e1, pct = first.e1 ? (change / first.e1) * 100 : 0;
-  box.innerHTML = `
+  box.innerHTML = `${printBestByPart(lifts)}<div class="noprint">
     <div class="pick"><label>Lift<select id="liftSel">${lifts.map((l) => `<option value="${esc(l.name)}" ${l.name === progLift ? 'selected' : ''}>${esc(l.name)} (${l.pts.length})</option>`).join('')}</select></label></div>
     <div class="stats">
       <div><b>${esc(kgTxt(last.e1))}</b><span>Estimated best lift, last time</span></div>
@@ -1183,7 +1213,7 @@ function renderLifts() {
     <h3 style="font-size:22px;margin:18px 0 8px">All lifts</h3>
     <table class="lifts"><thead><tr><th>Lift</th><th class="r hs">Sessions</th><th class="r hs">First</th><th class="r">Latest</th><th class="r">Change</th></tr></thead><tbody>
     ${lifts.map((l) => { const a = l.pts[0].e1, b = l.pts.at(-1).e1; return `<tr><td><button type="button" data-lift="${esc(l.name)}">${esc(l.name)}</button></td><td class="r hs">${l.pts.length}</td><td class="r hs">${esc(kgTxt(a))}</td><td class="r">${esc(kgTxt(b))}</td><td class="r">${b > a ? '+' : ''}${esc(kgTxt(b - a))}</td></tr>`; }).join('')}
-    </tbody></table>`;
+    </tbody></table></div>`;
   $('liftSel').onchange = (e) => { progLift = e.target.value; localStorage.setItem('ac-lift', progLift); renderProgress(); };
   charts.push(() => { if ($('c1')) { drawChart($('c1'), pts, 'e1', 'line'); drawChart($('c2'), pts, 'vol', 'bar'); } });
 }

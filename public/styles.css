@@ -288,6 +288,8 @@ details.cpause>summary{cursor:pointer;font-weight:700;color:var(--redink);paddin
 .printhead{display:none}
 @media print{
   @page{margin:12mm}
+  .noprint{display:none!important}.printonly{display:block!important}
+  #v-progress .bar,#v-progress h2,#v-progress h3{break-after:avoid;page-break-after:avoid}
   html,body{background:#fff!important;color:#222}
   header,nav.tabs,#viewing,#offline,#detail,#restBar,main>section:not(#v-progress),#pdfBtn,.seg,details.fform,form.wform,#fForm,#mForm,[data-fdel],[data-mdel],[data-wdel],.tbl summary::marker,button{display:none!important}
   #v-progress{display:block!important}
@@ -362,3 +364,4 @@ details.libgrp>.wcl{margin:0;padding:0 14px 10px}
   #v-clients .vb:nth-child(2) i{transition-delay:.05s}#v-clients .vb:nth-child(3) i{transition-delay:.1s}#v-clients .vb:nth-child(4) i{transition-delay:.15s}
   #v-clients .vb:nth-child(5) i{transition-delay:.2s}#v-clients .vb:nth-child(6) i{transition-delay:.25s}#v-clients .vb:nth-child(7) i{transition-delay:.3s}#v-clients .vb:nth-child(8) i{transition-delay:.35s}
 }
+.printonly{display:none}

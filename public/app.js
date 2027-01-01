@@ -1353,7 +1353,32 @@ function donut(parts, total, label) {
     <circle r="${R}" cx="70" cy="70" fill="none" stroke="var(--soft)" stroke-width="18"/><g transform="rotate(-90 70 70)">${arcs}</g>
     <text x="70" y="70" text-anchor="middle" class="dn" data-count="${total}">${total}</text><text x="70" y="90" text-anchor="middle" class="dl">${esc(label)}</text></svg>`;
 }
-function dashCharts(people, g) {
+// the chart filter: all clients, clients with one goal, or one client (kept between visits)
+let dashFilter = localStorage.getItem('ac-dash') || 'all', dashLast = null;
+const goalKey = (c) => String(c.intake?.goal || '').trim().toLowerCase();
+function dashView(people, g) {
+  dashLast = { people, g };
+  const goals = new Map();
+  for (const c of people) { const k = goalKey(c); if (!goals.has(k)) goals.set(k, { label: k ? String(c.intake.goal).trim() : 'No goal given yet', n: 0 }); goals.get(k).n++; }
+  const opts = [['all', `All clients (${people.length})`]];
+  const gOpts = [...goals.entries()].sort((a, b) => (a[0] === '') - (b[0] === '') || a[1].label.localeCompare(b[1].label)).map(([k, v]) => [`goal:${k}`, `${v.label} (${v.n})`]);
+  const cOpts = [...people].sort((a, b) => a.name.localeCompare(b.name)).map((c) => [`client:${c.id}`, c.name]);
+  if (![...opts, ...gOpts, ...cOpts].some(([v]) => v === dashFilter)) dashFilter = 'all';
+  const pick = dashFilter === 'all' ? people
+    : dashFilter.startsWith('goal:') ? people.filter((c) => goalKey(c) === dashFilter.slice(5))
+      : people.filter((c) => `client:${c.id}` === dashFilter);
+  const keep = (arr) => arr.filter((c) => pick.includes(c));
+  const o = (list) => list.map(([v, l]) => `<option value="${esc(v)}"${v === dashFilter ? ' selected' : ''}>${esc(l)}</option>`).join('');
+  return `<label class="dfilter">Show <select id="dashSel">${o(opts)}<optgroup label="By goal">${o(gOpts)}</optgroup><optgroup label="One client">${o(cOpts)}</optgroup></select></label>
+    ${dashCharts(pick, { onTrack: keep(g.onTrack), attention: keep(g.attention), pausedNow: keep(g.pausedNow) }, pick.length === 1 ? pick[0] : null)}`;
+}
+document.addEventListener('change', (e) => {
+  if (e.target.id !== 'dashSel' || !dashLast) return;
+  dashFilter = e.target.value; localStorage.setItem('ac-dash', dashFilter);
+  $('dashCharts').innerHTML = dashView(dashLast.people, dashLast.g);
+  animateDash(true);
+});
+function dashCharts(people, g, one) {
   const notStarted = people.filter((c) => !c.planAt), need = g.attention.filter((c) => !c.summary?.pause && c.planAt);
   const parts = [
     { label: 'On track', n: g.onTrack.length, col: DASH_COL.ok },
@@ -1371,10 +1396,10 @@ function dashCharts(people, g) {
     return `<div class="hb" data-tip="${esc(`${c.name}: ${c.summary.done14} of ${c.summary.days14} days`)}"><span class="hn">${esc(firstName(c.name))}</span><span class="ht"><i style="--w:${v}%;background:${col}"></i></span><b>${v}%</b></div>`; }).join('');
   const thisWeek = wk[7], lastWeek = wk[6], diff = thisWeek - lastWeek;
   return `<div class="dgrid">
-    <div class="chart dcard"><h3>Your clients</h3><p>Where everyone stands today. Each client is counted once${notStarted.some((c) => g.attention.includes(c)) ? ', so anyone not started shows there, not under Need you' : ''}.</p>
+    <div class="chart dcard"><h3>${one ? esc(one.name) : 'Your clients'}</h3><p>${one ? 'Where they stand today' : 'Where everyone stands today'}${one ? '' : '. Each client is counted once'}${one ? '' : notStarted.some((c) => g.attention.includes(c)) ? ', so anyone not started shows there, not under Need you' : ''}.</p>
       <div class="dwrap">${donut(parts, total, total === 1 ? 'client' : 'clients')}
       <ul class="dleg">${parts.map((p) => `<li${p.n ? '' : ' class="zero"'}><i style="background:${p.col}"></i><span>${p.label}</span><b>${p.n}</b><small>${Math.round((p.n / total) * 100)}%</small></li>`).join('')}</ul></div></div>
-    <div class="chart dcard"><h3>Workouts done</h3><p>All clients, week by week. This week: <b>${thisWeek}</b>${lastWeek || thisWeek ? ` (${diff > 0 ? `<span class="up">▲ ${diff}</span>` : diff < 0 ? `<span class="down">▼ ${-diff}</span>` : 'same as'} ${diff ? 'on' : ''} last week)` : ''}.</p>
+    <div class="chart dcard"><h3>Workouts done</h3><p>${one ? esc(firstName(one.name)) : dashFilter === 'all' ? 'All clients' : `These ${people.length} clients`}, week by week. This week: <b>${thisWeek}</b>${lastWeek || thisWeek ? ` (${diff > 0 ? `<span class="up">▲ ${diff}</span>` : diff < 0 ? `<span class="down">▼ ${-diff}</span>` : 'same as'} ${diff ? 'on' : ''} last week)` : ''}.</p>
       <div class="vbars" role="img" aria-label="${esc(wk.map((v, i) => `${fmt(ws[i], { day: 'numeric', month: 'short' })}: ${v}`).join(', '))}">${bars}</div></div>
     ${rows ? `<div class="chart dcard wide"><h3>Consistency, last 14 days</h3><p>Days trained out of days on the plan (paused days left out). Green 80% and up, amber 60 to 79%, red under 60%.</p><div class="hbars">${rows}</div></div>` : ''}
   </div>`;
@@ -1392,11 +1417,11 @@ function clientViz(s) {
     <div class="cstrip"><div>${strip}</div><small>Last 14 days: <i class="sd on"></i> done <i class="sd pz"></i> paused</small></div>
   </div>`;
 }
-function animateDash() {
+function animateDash(chartsOnly) {
   const box = $('v-clients'); box.classList.remove('go');
   requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add('go')));
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  for (const el of box.querySelectorAll('.stats b, [data-count]')) {
+  for (const el of box.querySelectorAll(chartsOnly ? '#dashCharts [data-count]' : '.stats b, [data-count]')) {
     const to = +(el.dataset.count ?? el.textContent); if (!Number.isFinite(to) || calm || to < 2) continue;
     const t0 = performance.now(), run = (now) => { const k = Math.min(1, (now - t0) / 700); el.textContent = Math.round(to * (1 - (1 - k) ** 3)); if (k < 1) requestAnimationFrame(run); };
     el.textContent = '0'; requestAnimationFrame(run);
@@ -1448,7 +1473,7 @@ async function renderClients() {
         ${pausedNow.length ? `<div><b>${pausedNow.length}</b><span>Paused now</span></div>` : ''}
       </div>
       ${attention.length ? `<p class="flag">Start with: ${attention.map((c) => `<b>${esc(firstName(c.name))}</b> (${esc(flags(c)[0][1].split(':')[0].split(' (')[0].toLowerCase())})`).join(', ')}.</p>` : people.length ? '<p class="flag good">Everyone is on track.</p>' : ''}
-      ${people.length ? dashCharts(people, { onTrack, attention, pausedNow }) : ''}`;
+      ${people.length ? `<div id="dashCharts">${dashView(people, { onTrack, attention, pausedNow })}</div>` : ''}`;
     list.innerHTML = sorted.map((c) => { const s = c.summary || {}, fl = flags(c);
       return `<div class="client${fl.some((x) => x[0] === 'bad') ? ' needs' : ''}">
       <div class="top"><span><b>${esc(c.name)}</b> <small>${esc(c.username)}${c.role === 'coach' ? ' · you' : ''}</small></span><small>${c.done} workouts done</small></div>

@@ -384,3 +384,4 @@ details.libgrp>.wcl{margin:0;padding:0 14px 10px}
 .printonly{display:none}
 /* typing boxes stay at 16px so phones don't zoom in when tapped */
 input,select,textarea{font-size:16px}
+.dfilter{display:flex;align-items:center;gap:10px;font-weight:700;margin:0 0 10px}.dfilter select{flex:1;max-width:420px}

@@ -270,7 +270,7 @@ function renderNoPlan() {
   const box = $('noplanBox'), a = S.intake;
   if (S.readOnly) { box.innerHTML = `<div class="nop"><h2>${esc(firstName(S.who.name))} has no plan yet</h2>${a ? `<p class="note">Their answers are in: send them to Claude to build the plan.</p>${answersList(a)}` : '<p class="note">They have not answered the questions yet.</p>'}</div>`; return; }
   if (!a) { box.innerHTML = `<div class="nop"><h2>A few questions first</h2><p class="note">Your coach builds your personal plan from these answers. It takes about 5 minutes.</p></div>${intakeForm()}`; bindIntake(renderNoPlan); return; }
-  box.innerHTML = `<div class="nop"><h2>Your plan is on its way</h2><p class="note">Thanks! Your coach has your answers and is building your personal plan. It appears here as soon as it's ready: pull down or reopen the app to check.</p></div>
+  box.innerHTML = `<div class="nop"><h2>Your plan is on its way</h2><p class="note">Thanks for answering your questions! Coach Breeze will send you a WhatsApp message about payment: reply to it and the banking details will be sent to you. Your program takes about 7 days to be ready once payment is made, and it appears here as soon as it's ready.</p></div>
     ${healthYes(a).length ? '<div class="flag bad"><b>Please see your doctor before you start.</b> You answered yes to a health question. Tell your coach what your doctor says.</div>' : ''}
     <details class="set"><summary><b>My answers</b> (change them if something changes)</summary>${answersList(a)}${intakeForm(a)}</details>`;
   bindIntake(renderNoPlan);
@@ -1403,6 +1403,15 @@ Temporary password: ${pw}
 
 Log in and choose your own password: exactly 4 letters and 2 numbers, with at least 1 capital letter.
 Coach Breeze`);
+// once the questions are answered: the payment welcome. The coach sends it with one tap (the app never sends messages itself)
+const payText = (c) => `Hi ${firstName(c.name)}! Thanks for answering your questions 💪
+
+Coach Breeze is now building your personal Apex Coaching program. It takes about 7 days to be ready once payment is made.
+
+To make payment, please reply to this message and the banking details will be sent to you.
+
+Your program will show in the app as soon as it's ready.`;
+const waHref = (text) => `https://wa.me/?text=${encodeURIComponent(text)}`;
 function showCred(c, pw, what) {
   const text = waText(c, pw, what === 'Account created');
   $('cred').innerHTML = `<div class="newcred"><b>${esc(what)}: ${esc(c.name)}</b>
@@ -1436,6 +1445,7 @@ function todoFor(txt) {
   const r = [[/^Forgot their password/, 'tap New password on their tile and send it to them'],
     [/^Asked to delete/, 'confirm with them, then tap Delete on their tile'],
     [/^Health check/, "ask for a doctor's go-ahead before they train (see their answers)"],
+    [/^Send the welcome message/, 'tap Send on WhatsApp, pick their chat and send it; when they reply, send the banking details'],
     [/^Answers in/, 'build their plan from their answers'],
     [/^Plan finished/, 'build the next block'],
     [/^Plan ends/, 'start on the next block'],
@@ -1546,6 +1556,7 @@ async function renderClients() {
       else if (!c.consent?.version || c.consent.version < privacyVersion) f.push(['warn', 'Has not agreed to the privacy notice and terms yet', 2]);
       if (s.pause) f.push(['off', `⏸️ Paused until ${fmt(s.pause.to, { day: 'numeric', month: 'short' })} (${REASON[s.pause.reason].toLowerCase()})`, 8]);
       if (healthYes(c.intake).length) f.push(['bad', `Health check: ${healthYes(c.intake).length} yes: get a doctor's go-ahead`, 0]);
+      if (!c.planAt && c.intake) f.push(['bad', 'Send the welcome message: payment and banking details', 1]);
       if (!c.planAt) f.push(c.intake ? ['bad', 'Answers in: ready for their plan', 1] : ['warn', 'No plan yet: waiting for their answers', 5]);
       else if (s.planLeft != null && s.planLeft <= 0) f.push(['bad', 'Plan finished: build the next block', 1]);
       else if (s.planLeft != null && s.planLeft <= 14) f.push(['warn', `Plan ends ${fmt(s.planEnds, { day: 'numeric', month: 'short' })} (${s.planLeft} workout${s.planLeft === 1 ? '' : 's'} left)`, 3]);
@@ -1559,7 +1570,7 @@ async function renderClients() {
     };
     // the coach can mark a To do item Resolved; it comes back by itself if the situation changes
     const fkey = (c, [, txt]) => { const kind = txt.split(': ')[0].split(' (')[0].replace(/^Plan ends.*/, 'Plan ends').replace(/^Skipped.*/, 'Skipped').replace(/^Test day moved.*/, 'Test day moved'), s = c.summary || {};
-      const anchor = { 'Forgot their password': c.resetAsked, 'Asked to delete their account': c.consent?.deleteAsked, 'Health check': c.intake?.at, 'Answers in': c.intake?.at,
+      const anchor = { 'Forgot their password': c.resetAsked, 'Asked to delete their account': c.consent?.deleteAsked, 'Health check': c.intake?.at, 'Answers in': c.intake?.at, 'Send the welcome message': c.intake?.at,
         'Plan finished': s.planEnds, 'Plan ends': s.planEnds, Quiet: s.last || 'none', 'Low consistency': mondayOf(t), Skipped: s.skips?.[0]?.date, 'Test day moved': s.moved?.to, 'Has not agreed to the privacy notice and terms yet': privacyVersion }[kind] || '';
       return `${c.id}|${kind}|${anchor}`; };
     const flags = (c) => rawFlags(c).filter((x) => x[0] === 'off' || !resolved.has(fkey(c, x)));
@@ -1577,7 +1588,7 @@ async function renderClients() {
         <div><b>${tested.length}</b><span>Test day within 7 days</span></div>
         ${pausedNow.length ? `<div><b>${pausedNow.length}</b><span>Paused now</span></div>` : ''}
       </div>
-      ${attention.length ? `<div class="set todo" id="todo"><h3>To do (${attention.length} client${attention.length === 1 ? '' : 's'})</h3><p class="meta">Most urgent first. Tap a name to open their tile.</p><ul>${[...attention].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => `<li><a href="#clients" data-goto="${c.id}">${esc(c.name)}</a>${flags(c).filter((x) => x[0] !== 'off').map(([k, txt]) => `<span class="tdo ${k}"><span><b>${esc(/^(Skipped|Test day moved)/.test(txt) ? txt : txt.split(': ')[0].split(' (')[0])}</b>${todoFor(txt) ? ` <em>→ ${esc(todoFor(txt))}</em>` : ''}</span><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>`).join('')}</li>`).join('')}</ul>${resolvedList(resolvedNow)}</div>` : people.length ? `<p class="flag good">Everyone is on track.</p>${resolvedNow.length ? `<div class="set todo">${resolvedList(resolvedNow)}</div>` : ''}` : ''}
+      ${attention.length ? `<div class="set todo" id="todo"><h3>To do (${attention.length} client${attention.length === 1 ? '' : 's'})</h3><p class="meta">Most urgent first. Tap a name to open their tile.</p><ul>${[...attention].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => `<li><a href="#clients" data-goto="${c.id}">${esc(c.name)}</a>${flags(c).filter((x) => x[0] !== 'off').map(([k, txt]) => `<span class="tdo ${k}${/^Send the welcome message/.test(txt) ? ' two' : ''}"><span><b>${esc(/^(Skipped|Test day moved)/.test(txt) ? txt : txt.split(': ')[0].split(' (')[0])}</b>${todoFor(txt) ? ` <em>→ ${esc(todoFor(txt))}</em>` : ''}</span>${/^Send the welcome message/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waHref(payText(c)))}" target="_blank" rel="noopener" data-wasent="${esc(fkey(c, [k, txt]))}">💬 Send on WhatsApp</a><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : `<button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button>`}</span>`).join('')}</li>`).join('')}</ul>${resolvedList(resolvedNow)}</div>` : people.length ? `<p class="flag good">Everyone is on track.</p>${resolvedNow.length ? `<div class="set todo">${resolvedList(resolvedNow)}</div>` : ''}` : ''}
       ${people.length ? `<div id="dashCharts">${dashView(people, { onTrack, attention, pausedNow })}</div>` : ''}`;
     list.innerHTML = sorted.map((c) => { const s = c.summary || {}, fl = flags(c);
       return `<details class="client tile${fl.some((x) => x[0] === 'bad') ? ' needs' : ''}" data-cid="${c.id}"${cOpen.has(String(c.id)) ? ' open' : ''}>
@@ -1601,7 +1612,7 @@ async function renderClients() {
         ${s.nextTest ? `<li><span>Next test day</span><span>${esc(fmt(s.nextTest, { weekday: 'short', day: 'numeric', month: 'short' }))}${s.nextTest === t ? ' (today)' : ''}</span></li>` : ''}
         <li><span>Username</span><span>${esc(c.username)}</span></li>
       </ul>` : `<ul class="info dsum"><li><span>Username</span><span>${esc(c.username)}</span></li></ul>`}
-      <div class="acts">${c.planAt ? `<button type="button" data-edit="${c.id}">✏️ ${c.role === 'coach' ? 'Edit my plan' : 'Edit plan'}</button>` : ''}${c.role === 'coach' ? '' : `<button type="button" data-view="${c.id}">View their plan</button><button type="button" data-reset="${c.id}">New password</button><button type="button" data-off="${c.id}" data-now="${c.disabled ? 1 : 0}">${c.disabled ? 'Switch on' : 'Switch off'}</button><button type="button" class="danger" data-del="${c.id}" data-name="${esc(c.name)}">Delete</button>`}</div>
+      <div class="acts">${c.planAt ? `<button type="button" data-edit="${c.id}">✏️ ${c.role === 'coach' ? 'Edit my plan' : 'Edit plan'}</button>` : ''}${c.role === 'coach' ? '' : `<button type="button" data-view="${c.id}">View their plan</button>${c.intake && !c.planAt ? `<a class="wa" href="${esc(waHref(payText(c)))}" target="_blank" rel="noopener">💬 Send welcome on WhatsApp</a>` : ''}<button type="button" data-reset="${c.id}">New password</button><button type="button" data-off="${c.id}" data-now="${c.disabled ? 1 : 0}">${c.disabled ? 'Switch on' : 'Switch off'}</button><button type="button" class="danger" data-del="${c.id}" data-name="${esc(c.name)}">Delete</button>`}</div>
       ${c.intake ? `<details class="cpause"><summary>Their answers (${esc(fmt(c.intake.at.slice(0, 10), { day: 'numeric', month: 'short' }))})</summary>${answersList(c.intake)}</details>` : ''}
       ${c.role === 'coach' ? '' : `<details class="cpause"><summary>Add a pause (holiday, illness, injury)</summary><div class="xadd">
         <label class="field">First day<input class="inp" type="date" data-pf value="${t}"></label><label class="field">Last day<input class="inp" type="date" data-pt value="${addDays(t, 6)}"></label>
@@ -1611,6 +1622,9 @@ async function renderClients() {
     </div></details>`; }).join('');
     animateDash();
     const dash = $('dash');
+    for (const a of dash.querySelectorAll('[data-wasent]')) a.addEventListener('click', () => { // WhatsApp opens; the item moves to Resolved (Undo brings it back)
+      setTimeout(() => { resolved.add(a.dataset.wasent); localStorage.setItem('ac-resolved', JSON.stringify([...resolved])); renderClients(); }, 400);
+    });
     for (const x of dash.querySelectorAll('[data-res],[data-unres]')) x.onclick = () => {
       if (x.dataset.res) resolved.add(x.dataset.res); else resolved.delete(x.dataset.unres);
       localStorage.setItem('ac-resolved', JSON.stringify([...resolved])); renderClients();

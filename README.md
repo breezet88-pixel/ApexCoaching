@@ -73,6 +73,7 @@ My profile → Pause my plan (or the coach, from a client's card on the dashboar
 
 - **Health check:** the new-client questions include 8 yes/no health questions (heart, chest pain, dizziness, other conditions, medicine, joints, medical supervision, pregnancy). Any "yes" shows the client "see your doctor before you start" and puts a red "Health check" flag on the coach dashboard: get a doctor's go-ahead before they train.
 - **Welcome message:** when the coach adds a client, the card shows the full WhatsApp welcome (link, log-in, password rule, how to add the app to the home screen, privacy). New passwords get a short version.
+- **Payment welcome** (the coach's decision: one tap, sent by the coach): once a client has answered the questions, the To do list shows "Send the welcome message" with a **Send on WhatsApp** button (also on their tile). It opens WhatsApp with the message ready (`payText` in `public/app.js`): the program takes about 7 days to be ready once payment is made; reply for the banking details. The coach picks their chat and sends it; the item then moves to Resolved (Undo brings it back). The client's "Your plan is on its way" screen says the same. The app never sends messages itself.
 - **Plan end:** a plan runs `blocks` blocks (default: once through its phases). The dashboard warns when 14 or fewer workouts are left, and flags "Plan finished" when it is done, so the next block gets built in time.
 - **Contact:** the privacy notice gives the coach's email for questions and requests.
 

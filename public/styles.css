@@ -203,6 +203,8 @@ h2.vt{font-size:21px;margin:18px 0 12px}
 .client .acts{display:flex;gap:6px;flex-wrap:wrap}
 .client .acts button{border:1px solid var(--line);background:var(--bg);border-radius:10px;font-weight:700;font-size:13.5px;min-height:40px;padding:0 12px}
 .client .acts button.danger{color:var(--redink)}
+.client .acts a.wa{display:inline-flex;align-items:center;border:1px solid var(--line);background:var(--bg);border-radius:10px;font-weight:700;font-size:13.5px;min-height:40px;padding:0 12px;color:var(--ink);text-decoration:none}
+.todo a.resbtn.wa{text-decoration:none;color:var(--ink);display:inline-flex;align-items:center}
 .pill{display:inline-block;border-radius:999px;padding:1px 10px;font-size:12.5px;font-weight:700;background:var(--soft);color:var(--mut);margin-right:4px}
 .pill.warn{background:#f6d7a7;color:#5a3a00}.pill.off{background:#d8d8d8;color:#444}
 .newcred{background:var(--soft);border-radius:14px;padding:14px;margin:10px 0 0;display:grid;gap:8px}
@@ -409,6 +411,7 @@ input,select,textarea{font-size:16px}
 .todo .tdo.bad{border-left-color:var(--redink)}.todo .tdo em{font-style:normal;color:var(--mut)}
 .stats a.tolink{display:block;border-radius:14px;padding:12px;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--redink)}.stats a.tolink span{color:var(--redink);font-weight:700}
 .todo .tdo{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.todo .tdo.two{flex-direction:column;align-items:flex-start}.todo .tbtns{display:flex;gap:6px;flex-wrap:wrap}
 .resbtn{flex:none;border:1px solid var(--line);background:var(--bg);border-radius:999px;font:700 12.5px Inter,sans-serif;color:var(--ink);padding:5px 10px;min-height:32px;cursor:pointer}
 .resd{margin-top:8px}.resd summary{cursor:pointer;color:var(--mut);font-weight:700}.resd li{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--mut)}
 .skipbox{margin-top:14px}.skipbox summary{cursor:pointer;font-weight:700}.skipbox .acts{display:flex;flex-wrap:wrap;gap:8px}

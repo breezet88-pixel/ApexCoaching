@@ -61,6 +61,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS profiles (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS weights (user_id INTEGER NOT NULL, date TEXT NOT NULL, kg REAL NOT NULL, PRIMARY KEY (user_id, date))`,
+  `CREATE TABLE IF NOT EXISTS intakes (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS measures (user_id INTEGER NOT NULL, date TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (user_id, date))`,
   `CREATE TABLE IF NOT EXISTS pauses (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, from_d TEXT NOT NULL, to_d TEXT NOT NULL, reason TEXT NOT NULL, note TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS consents (user_id INTEGER PRIMARY KEY, version INTEGER NOT NULL, at TEXT NOT NULL, delete_asked TEXT)`,
   `CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, date TEXT NOT NULL, data TEXT NOT NULL)`,
@@ -173,7 +175,8 @@ async function bodyOf(env, userId) {
   const sf = await env.DB.prepare('SELECT date, sites FROM skinfolds WHERE user_id = ? ORDER BY date').bind(userId).all();
   const ac = await env.DB.prepare('SELECT id, date, data FROM activities WHERE user_id = ? ORDER BY date, id').bind(userId).all();
   const pz = await env.DB.prepare('SELECT id, from_d, to_d, reason, note FROM pauses WHERE user_id = ? ORDER BY from_d').bind(userId).all();
-  return { pauses: pz.results.map((r) => ({ id: r.id, from: r.from_d, to: r.to_d, reason: r.reason, note: r.note })), profile: p ? JSON.parse(p.data) : {}, weights: results.map((r) => ({ date: r.date, kg: r.kg })), skinfolds: sf.results.map((r) => ({ date: r.date, sites: JSON.parse(r.sites) })),
+  const ms = await env.DB.prepare('SELECT date, data FROM measures WHERE user_id = ? ORDER BY date').bind(userId).all();
+  return { measures: ms.results.map((r) => ({ date: r.date, ...JSON.parse(r.data) })), pauses: pz.results.map((r) => ({ id: r.id, from: r.from_d, to: r.to_d, reason: r.reason, note: r.note })), profile: p ? JSON.parse(p.data) : {}, weights: results.map((r) => ({ date: r.date, kg: r.kg })), skinfolds: sf.results.map((r) => ({ date: r.date, sites: JSON.parse(r.sites) })),
     activities: ac.results.map((r) => ({ id: r.id, date: r.date, ...JSON.parse(r.data) })) };
 }
 // the 7 skinfold sites (mm), measured by the coach or the person: body fat is worked out in the app from these, age and sex
@@ -213,6 +216,19 @@ async function pauseRoute(env, userId, id, method, req) {
   }
   return fail(405, 'method');
 }
+// tape measurements in cm: any of these, at least one
+const MEASURES = ['waist', 'hips', 'chest', 'arm', 'thigh', 'calf'];
+async function measureRoute(env, userId, date, method, req) {
+  if (method === 'PUT') {
+    if (tooSoon(date)) return fail(400, 'date', { message: 'That date is still to come.' });
+    const b = await body(req), out = {};
+    for (const k of MEASURES) { const raw = b?.[k]; if (raw === '' || raw == null) continue; const v = Number(raw); if (!(v >= 10 && v <= 250)) return fail(400, k, { message: 'Measurements are in cm, 10 to 250.' }); out[k] = Math.round(v * 10) / 10; }
+    if (!Object.keys(out).length) return fail(400, 'empty', { message: 'Fill in at least one measurement.' });
+    await env.DB.prepare('INSERT INTO measures (user_id, date, data) VALUES (?, ?, ?) ON CONFLICT(user_id, date) DO UPDATE SET data = excluded.data').bind(userId, date, JSON.stringify(out)).run();
+  } else if (method === 'DELETE') await env.DB.prepare('DELETE FROM measures WHERE user_id = ? AND date = ?').bind(userId, date).run();
+  else return fail(405, 'method');
+  return json({ measures: (await bodyOf(env, userId)).measures });
+}
 async function skinfoldRoute(env, userId, date, method, req) {
   if (method === 'PUT') {
     if (tooSoon(date)) return fail(400, 'date', { message: 'That date is still to come.' });
@@ -224,6 +240,29 @@ async function skinfoldRoute(env, userId, date, method, req) {
   return json({ skinfolds: (await bodyOf(env, userId)).skinfolds });
 }
 const VO2_METHODS = ['watch', 'row', 'run'];
+// the new-client questions (the coach's WhatsApp questions, answered in the app)
+const INTAKE = {
+  goal: { req: true, max: 60 }, goalMore: { max: 300 }, dob: { req: true, date: true }, sex: { req: true, one: ['male', 'female'] }, heightCm: { req: true, num: [100, 250] }, weightKg: { req: true, num: [20, 400] },
+  years: { req: true, one: ['new', 'under1', '1to3', 'over3'] }, days: { req: true, num: [1, 7] }, mins: { num: [15, 180] }, where: { req: true, one: ['gym', 'home', 'both'] },
+  kit: { max: 400 }, injuries: { max: 600 }, medical: { max: 600 }, likes: { max: 400 }, start: { date: true },
+};
+function checkIntake(b) {
+  const out = {};
+  for (const [k, r] of Object.entries(INTAKE)) {
+    let v = b?.[k]; v = v == null ? '' : String(v).trim();
+    if (!v) { if (r.req) return [k, null]; continue; }
+    if (r.num) { const n = Number(v); if (!(n >= r.num[0] && n <= r.num[1])) return [k, null]; out[k] = Math.round(n * 10) / 10; continue; }
+    if (r.date) { if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return [k, null]; out[k] = v; continue; }
+    if (r.one && !r.one.includes(v)) return [k, null];
+    if (r.max && v.length > r.max) return [k, null];
+    out[k] = v;
+  }
+  return [null, out];
+}
+async function intakeOf(env, userId) {
+  const r = await env.DB.prepare('SELECT data, at FROM intakes WHERE user_id = ?').bind(userId).first();
+  return r ? { ...JSON.parse(r.data), at: r.at } : null;
+}
 async function consentOf(env, userId) {
   const c = await env.DB.prepare('SELECT version, at, delete_asked FROM consents WHERE user_id = ?').bind(userId).first();
   return c ? { version: c.version, at: c.version ? c.at : null, deleteAsked: c.delete_asked || null } : null;
@@ -313,7 +352,7 @@ async function api(req, env, url) {
   if (path === '/api/me' && method === 'GET') {
     const renew = cookieOf(req) ? { 'set-cookie': sessionCookie(cookieOf(req), SESSION_DAYS * 86400) } : {}; // the phone keeps the cookie as long as the server does
     if (me.must_change) return json({ user: publicUser(me) }, 200, renew);
-    return json({ user: publicUser(me), consent: await consentOf(env, me.id), privacyVersion: PRIVACY_VERSION, plan: await planOf(env, me.id), workouts: await workoutsOf(env, me.id), body: await bodyOf(env, me.id) }, 200, renew);
+    return json({ user: publicUser(me), consent: await consentOf(env, me.id), privacyVersion: PRIVACY_VERSION, intake: await intakeOf(env, me.id), plan: await planOf(env, me.id), workouts: await workoutsOf(env, me.id), body: await bodyOf(env, me.id) }, 200, renew);
   }
 
   if (path === '/api/password' && method === 'POST') {
@@ -362,6 +401,18 @@ async function api(req, env, url) {
   }
 
   // ---------- privacy: consent, a copy of everything, asking for deletion ----------
+  if (path === '/api/intake' && method === 'POST') {
+    const [bad, out] = checkIntake(await body(req));
+    if (bad) return fail(400, bad, { message: { goal: 'Choose your goal.', dob: 'Check your date of birth.', sex: 'Choose male or female.', heightCm: 'Height in cm: 100 to 250.', weightKg: 'Weight in kg: 20 to 400.', years: 'Choose how long you have been training.', days: 'Days a week: 1 to 7.', mins: 'Minutes a session: 15 to 180.', where: 'Choose gym, home or both.' }[bad] || 'Keep the answers shorter.' });
+    await env.DB.prepare('INSERT INTO intakes (user_id, data, at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, at = excluded.at').bind(me.id, JSON.stringify(out), isoNow()).run();
+    // the answers fill in the profile (what is not set yet) and today's weigh-in
+    const p = await env.DB.prepare('SELECT data FROM profiles WHERE user_id = ?').bind(me.id).first(), cur = p ? JSON.parse(p.data) : {};
+    const next = { ...cur, heightCm: cur.heightCm || out.heightCm, dob: cur.dob || out.dob, sex: cur.sex || out.sex };
+    await env.DB.prepare('INSERT INTO profiles (user_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at').bind(me.id, JSON.stringify(next), isoNow()).run();
+    const day = new Date(now() + 2 * 3600e3).toISOString().slice(0, 10);
+    await env.DB.prepare('INSERT INTO weights (user_id, date, kg) VALUES (?, ?, ?) ON CONFLICT(user_id, date) DO UPDATE SET kg = excluded.kg').bind(me.id, day, out.weightKg).run();
+    return json({ intake: await intakeOf(env, me.id), body: await bodyOf(env, me.id) });
+  }
   if (path === '/api/consent' && method === 'POST') {
     const b = await body(req);
     if (b?.version !== PRIVACY_VERSION || b?.agree !== true || b?.health !== true) return fail(400, 'consent', { message: 'Tick both boxes to carry on.' });
@@ -375,7 +426,7 @@ async function api(req, env, url) {
     return json({ consent: await consentOf(env, me.id) });
   }
   if (path === '/api/export' && method === 'GET') {
-    const out = { exported: isoNow(), account: { username: me.username, name: me.name, role: me.role, created: me.created_at }, consent: await consentOf(env, me.id),
+    const out = { exported: isoNow(), account: { username: me.username, name: me.name, role: me.role, created: me.created_at }, consent: await consentOf(env, me.id), answers: await intakeOf(env, me.id),
       plan: await planOf(env, me.id), workouts: await workoutsOf(env, me.id), body: await bodyOf(env, me.id) };
     return new Response(JSON.stringify(out, null, 2), { headers: { 'content-type': 'application/json; charset=utf-8', 'content-disposition': `attachment; filename="apex-coaching-${me.username}.json"`, 'cache-control': 'no-store' } });
   }
@@ -397,6 +448,8 @@ async function api(req, env, url) {
     await env.DB.prepare('DELETE FROM activities WHERE id = ? AND user_id = ?').bind(+am[1], me.id).run();
     return json({ activities: (await bodyOf(env, me.id)).activities });
   }
+  const mm = path.match(/^\/api\/measures\/(\d{4}-\d{2}-\d{2})$/);
+  if (mm) return measureRoute(env, me.id, mm[1], method, req);
   const pm = path.match(/^\/api\/pauses(?:\/(\d+))?$/);
   if (pm) return pauseRoute(env, me.id, pm[1] ? +pm[1] : null, method, req);
   const sm = path.match(/^\/api\/skinfolds\/(\d{4}-\d{2}-\d{2})$/);
@@ -438,7 +491,7 @@ async function api(req, env, url) {
       FROM users u ORDER BY u.role = 'coach' DESC, u.name COLLATE NOCASE`).all();
     const clients = [];
     for (const r of results) clients.push({ id: r.id, username: r.username, name: r.name, role: r.role, mustChange: !!r.must_change, disabled: !!r.disabled, createdAt: r.created_at, planAt: r.plan_at, done: r.done || 0, last: r.last,
-      consent: await consentOf(env, r.id), summary: await summaryOf(env, r.id) });
+      consent: await consentOf(env, r.id), intake: await intakeOf(env, r.id), summary: await summaryOf(env, r.id) });
     return json({ clients, privacyVersion: PRIVACY_VERSION });
   }
 
@@ -457,6 +510,11 @@ async function api(req, env, url) {
     return json({ client: { id: r.meta.last_row_id, username, name }, tempPassword: temp }, 201);
   }
 
+  const cm = path.match(/^\/api\/coach\/clients\/(\d+)\/measures\/(\d{4}-\d{2}-\d{2})$/);
+  if (cm) {
+    if (!(await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(+cm[1]).first())) return fail(404, 'not_found');
+    return measureRoute(env, +cm[1], cm[2], method, req);
+  }
   const cp = path.match(/^\/api\/coach\/clients\/(\d+)\/pauses(?:\/(\d+))?$/);
   if (cp) {
     if (!(await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(+cp[1]).first())) return fail(404, 'not_found');
@@ -472,7 +530,7 @@ async function api(req, env, url) {
     const id = +m[1], action = m[2] || '';
     const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
     if (!u) return fail(404, 'not_found');
-    if (!action && method === 'GET') return json({ user: publicUser(u), plan: await planOf(env, id), workouts: await workoutsOf(env, id), body: await bodyOf(env, id) });
+    if (!action && method === 'GET') return json({ user: publicUser(u), intake: await intakeOf(env, id), plan: await planOf(env, id), workouts: await workoutsOf(env, id), body: await bodyOf(env, id) });
     if (action === 'plan' && method === 'PUT') {
       const b = await body(req), plan = b?.plan, why = checkPlan(plan);
       if (why) return fail(400, 'bad_plan', { message: why });
@@ -499,7 +557,7 @@ async function api(req, env, url) {
       return json({ ok: true });
     }
     if (!action && method === 'DELETE') {
-      await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'plans WHERE user_id', 'workouts WHERE user_id', 'profiles WHERE user_id', 'weights WHERE user_id', 'skinfolds WHERE user_id', 'activities WHERE user_id', 'consents WHERE user_id', 'pauses WHERE user_id'].map((t) => env.DB.prepare(`DELETE FROM ${t} = ?`).bind(id)));
+      await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'plans WHERE user_id', 'workouts WHERE user_id', 'profiles WHERE user_id', 'weights WHERE user_id', 'skinfolds WHERE user_id', 'activities WHERE user_id', 'consents WHERE user_id', 'pauses WHERE user_id', 'measures WHERE user_id', 'intakes WHERE user_id'].map((t) => env.DB.prepare(`DELETE FROM ${t} = ?`).bind(id)));
       return json({ ok: true });
     }
   }

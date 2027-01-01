@@ -175,7 +175,7 @@ test('height, sex, VO2max test and weigh-ins: own only, checked, and seen by the
   const env = fresh(), c = await coach(env);
   const made = await newClient(env, c, 'Lee Client');
   const s = await loginAndSet(env, made.client.username, made.tempPassword, 'Leec12', '5.6.7.9');
-  assert.deepEqual((await s('GET', '/api/me')).body.body, { pauses: [], profile: {}, weights: [], skinfolds: [], activities: [] });
+  assert.deepEqual((await s('GET', '/api/me')).body.body, { measures: [], pauses: [], profile: {}, weights: [], skinfolds: [], activities: [] });
   assert.equal((await s('POST', '/api/profile', { heightCm: 90 })).status, 400);
   assert.equal((await s('POST', '/api/profile', { vo2Method: 'swim' })).status, 400);
   assert.deepEqual((await s('POST', '/api/profile', { heightCm: '178', sex: 'male', vo2Method: 'row' })).body.profile, { heightCm: 178, sex: 'male', vo2Method: 'row' });
@@ -304,4 +304,44 @@ test('pauses: checked, no overlaps, end early; paused days are not missed on the
   assert.equal(cp.status, 201); assert.equal(cp.body.pauses.length, 2);
   assert.equal((await s('DELETE', `/api/pauses/${cp.body.pauses[1].id}`)).body.pauses.length, 1);
   assert.equal((await c('DELETE', `/api/pauses/${id}`)).status, 404); // not the coach's own pause
+});
+
+test('tape measurements: at least one, in cm; the coach can add them for a client', async () => {
+  const env = fresh(), c = await coach(env);
+  const made = await newClient(env, c, 'Max Client');
+  const s = await loginAndSet(env, made.client.username, made.tempPassword, 'Maxc12', '5.6.7.15');
+  assert.equal((await s('PUT', '/api/measures/2026-12-30', { waist: '' })).status, 400);
+  assert.equal((await s('PUT', '/api/measures/2026-12-30', { waist: 500 })).status, 400);
+  assert.equal((await s('PUT', '/api/measures/2099-12-30', { waist: 80 })).status, 400);
+  const r = await s('PUT', '/api/measures/2026-12-30', { waist: '82.34', arm: 35, nonsense: 9 });
+  assert.deepEqual(r.body.measures, [{ date: '2026-12-30', waist: 82.3, arm: 35 }]);
+  assert.equal((await c('PUT', `/api/coach/clients/${made.client.id}/measures/2027-01-01`, { waist: 81 })).body.measures.length, 2);
+  assert.equal((await s('DELETE', '/api/measures/2026-12-30')).body.measures.length, 1);
+});
+
+test('an old finished workout can be corrected (kept finished), but not un-finished', async () => {
+  const env = fresh(), c = await coach(env);
+  const made = await newClient(env, c, 'Fix Client');
+  const s = await loginAndSet(env, made.client.username, made.tempPassword, 'Fixc12', '5.6.7.16');
+  for (let n = 0; n < 3; n++) await s('PUT', `/api/workouts/${n}`, { data: { n, finished: true, date: '2026-12-2' + n, items: [{ done: true, sets: [{ reps: 10, kg: 20 }] }] } });
+  const fix = await s('PUT', '/api/workouts/0', { data: { n: 0, finished: true, date: '2026-12-20', editedAt: '2026-12-31', items: [{ done: true, sets: [{ reps: 12, kg: 22.5 }] }] } });
+  assert.equal(fix.status, 200);
+  assert.equal((await s('GET', '/api/me')).body.workouts[0].items[0].sets[0].kg, 22.5);
+  assert.equal((await s('PUT', '/api/workouts/0', { data: { n: 0, finished: false, items: [] } })).status, 409);
+});
+
+test('new-client questions: required answers checked; they fill the profile and a weigh-in; the coach sees them', async () => {
+  const env = fresh(), c = await coach(env);
+  const made = await newClient(env, c, 'Ivy Client');
+  const s = await loginAndSet(env, made.client.username, made.tempPassword, 'Ivyc12', '5.6.7.17');
+  const good = { goal: 'Build muscle', dob: '1995-06-01', sex: 'female', heightCm: 165, weightKg: 62.5, years: 'under1', days: 4, mins: 60, where: 'both', kit: 'Dumbbells 2–10 kg, mat', injuries: 'Sore lower back sometimes', medical: 'None', start: '2027-01-11' };
+  assert.equal((await s('POST', '/api/intake', { ...good, goal: '' })).status, 400);
+  assert.equal((await s('POST', '/api/intake', { ...good, days: 9 })).status, 400);
+  assert.equal((await s('POST', '/api/intake', { ...good, where: 'beach' })).status, 400);
+  const r = await s('POST', '/api/intake', good);
+  assert.equal(r.status, 200); assert.equal(r.body.intake.days, 4); assert.ok(r.body.intake.at);
+  assert.equal(r.body.body.profile.dob, '1995-06-01'); assert.equal(r.body.body.profile.heightCm, 165); assert.equal(r.body.body.weights[0].kg, 62.5);
+  assert.equal((await s('GET', '/api/me')).body.intake.kit, 'Dumbbells 2–10 kg, mat');
+  assert.equal((await c('GET', `/api/coach/clients/${made.client.id}`)).body.intake.injuries, 'Sore lower back sometimes');
+  assert.ok((await c('GET', '/api/coach/clients')).body.clients.find((x) => x.id === made.client.id).intake.at);
 });

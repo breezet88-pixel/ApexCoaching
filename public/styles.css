@@ -274,3 +274,27 @@ label.check{display:flex;gap:10px;align-items:flex-start;margin:10px 0;font-weig
 
 .wb i.pz{background:#b9b9b9;border-radius:0}
 details.cpause>summary{cursor:pointer;font-weight:700;color:var(--redink);padding:4px 0}
+
+/* rest timer */
+#restBar{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:50;display:flex;align-items:center;gap:8px;background:var(--dull);color:#f2f2f2;border-radius:16px;padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.25);max-width:560px;margin:0 auto}
+#restBar .rt{flex:1;display:flex;flex-direction:column;min-width:0}#restBar b{font-size:26px;font-variant-numeric:tabular-nums;line-height:1.1}#restBar small{font-size:12px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#restBar button{background:#4a4a4a;color:#fff;border:0;border-radius:10px;font-weight:700;min-height:44px;padding:0 12px}
+#restBar.done{background:var(--redink)}
+.restbtn{margin-top:4px}
+.fixrow{margin:6px 0}.fixrow .note{display:block;margin-top:4px}
+.qform textarea.inp{min-height:64px;resize:vertical}.answers li span:last-child{text-align:right;white-space:pre-wrap}
+
+/* the printed (PDF) progress report */
+.printhead{display:none}
+@media print{
+  @page{margin:12mm}
+  html,body{background:#fff!important;color:#222}
+  header,nav.tabs,#viewing,#offline,#detail,#restBar,main>section:not(#v-progress),#pdfBtn,.seg,details.fform,form.wform,#fForm,#mForm,[data-fdel],[data-mdel],[data-wdel],.tbl summary::marker,button{display:none!important}
+  #v-progress{display:block!important}
+  .printhead{display:flex;gap:12px;align-items:center;border-bottom:2px solid #b3403a;padding-bottom:8px;margin-bottom:10px}
+  .printhead b{display:block;font-size:18px}.printhead span{font-size:12px;color:#555}
+  .chart,.stats>div,.set,.flag{break-inside:avoid;box-shadow:none!important;background:#fff!important;border:1px solid #ccc!important}
+  .stats{grid-template-columns:repeat(3,1fr)!important}
+  .minis{grid-template-columns:repeat(2,1fr)!important}
+  a{color:inherit;text-decoration:none}
+}

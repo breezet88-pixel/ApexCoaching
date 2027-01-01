@@ -94,7 +94,7 @@
 </div></nav>
 <main class="wrap">
   <section id="v-noplan" hidden>
-    <div class="nop"><h2>Your plan is on its way</h2><p class="note">Your coach is building your personal plan. It appears here as soon as it's ready: pull down or reopen the app to check.</p></div>
+    <div id="noplanBox"></div>
   </section>
   <section id="v-week" hidden>
     <div class="bar"><h2 id="weekTitle">This week</h2><div class="arrows"><button type="button" id="wPrev" aria-label="Previous week">‹</button><button type="button" id="wNext" aria-label="Next week">›</button></div></div>
@@ -114,10 +114,13 @@
     <div class="year" id="yearList"></div>
   </section>
   <section id="v-progress" hidden>
-    <div class="bar"><h2 id="repTitle">My progress report</h2></div>
+    <div id="printHead" class="printhead"><img src="icons/apex-logo.jpg" alt="" width="48" height="44"><div><b id="phName"></b><span id="phMeta"></span></div></div>
+    <div class="bar"><h2 id="repTitle">My progress report</h2><button type="button" class="btn ghost" id="pdfBtn">📄 Save as PDF</button></div>
     <div id="repBox"></div>
     <div class="bar"><h2 id="bodyTitle">My weight</h2></div>
     <div id="bodyBox"></div>
+    <div class="bar"><h2 id="msTitle">My measurements</h2></div>
+    <div id="msBox"></div>
     <div class="bar"><h2 id="fatTitle">My body fat</h2></div>
     <div id="fatBox"></div>
     <div class="bar"><h2 id="testTitle">My tests</h2></div>
@@ -184,6 +187,7 @@
       <p>Log out of Apex Coaching on this device.</p>
       <button type="button" class="btn ghost" data-logout>Log out</button>
     </div>
+    <div class="set" id="myAnswers" hidden></div>
     <div class="set" id="pauseSet"><h3>Pause my plan</h3>
       <p class="note">Going on holiday, ill or injured? Pause your plan: it waits for you, and the paused days don't count as missed in your progress report.</p>
       <div id="pauseBox"></div>
@@ -229,9 +233,9 @@
         <p>Coach Breeze Kobola (Apex by Breeze) is responsible for your information. Questions or requests: ask your coach.</p>
         <h3>What is kept</h3>
         <ul><li>Your name and username. Your password is stored scrambled, so nobody can read it.</li>
-        <li>Your plan, including any injuries and medical notes you gave your coach.</li>
+        <li>Your answers to your coach's questions, and your plan, including any injuries and medical notes.</li>
         <li>What you log: workouts, reps, weights, times, notes and test results.</li>
-        <li>If you add them: height, date of birth, sex, body weight, skinfold readings and body fat, your own activities and calories burnt.</li></ul>
+        <li>If you add them: height, date of birth, sex, body weight, tape measurements, skinfold readings and body fat, your own activities and calories burnt.</li></ul>
         <h3>Why</h3>
         <p>Only to plan, track and adjust your training. It is never sold, never used for marketing and never shared with anyone else.</p>
         <h3>Who can see it</h3>

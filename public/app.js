@@ -36,7 +36,7 @@ const CACHE = 'ac-cache-v1', PENDING = 'ac-pending-v1';
 const readJSON = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } };
 const saveCache = () => { if (me && !S.readOnly) writeJSON(CACHE, { user: me, plan: S.plan, w: S.w, body: S.body }); };
-const EMPTY_BODY = { profile: {}, weights: [], skinfolds: [], activities: [] };
+const EMPTY_BODY = { profile: {}, weights: [], skinfolds: [], activities: [], measures: [], pauses: [] };
 const myBody = () => (mine || S).body || EMPTY_BODY; // the logged-in person's own, even while the coach looks at a client
 
 let memo = new Map();
@@ -157,7 +157,7 @@ $('consentForm').onsubmit = async (e) => {
   if (!$('cAgree').checked || !$('cHealth').checked) { $('consErr').textContent = 'Tick both boxes to carry on.'; return; }
   try {
     const { consent } = await call('POST', '/api/consent', { version: consentData.privacyVersion || 1, agree: true, health: true });
-    const d = consentData; me = d.user; S = { plan: d.plan, w: d.workouts || {}, readOnly: false, who: me, body: d.body || EMPTY_BODY, consent };
+    const d = consentData; me = d.user; S = { plan: d.plan, w: d.workouts || {}, readOnly: false, who: me, body: d.body || EMPTY_BODY, consent, intake: d.intake };
     await flushPending(); openApp();
   } catch (err) { $('consErr').textContent = err.message || 'Could not save. Check your connection.'; }
 };
@@ -171,7 +171,7 @@ async function start(user) {
   const data = await call('GET', '/api/me');
   me = data.user;
   if (needsConsent(data)) return askConsent(data);
-  S = { plan: data.plan, w: data.workouts || {}, readOnly: false, who: me, body: data.body || EMPTY_BODY, consent: data.consent };
+  S = { plan: data.plan, w: data.workouts || {}, readOnly: false, who: me, body: data.body || EMPTY_BODY, consent: data.consent, intake: data.intake };
   await flushPending();
   openApp();
 }
@@ -199,8 +199,60 @@ document.addEventListener('click', (e) => {
   const end = e.target.closest('[data-pend]'); if (end) { if (confirm('End the pause now? Your plan carries on from today.')) pauseCall('PATCH', `/api/pauses/${end.dataset.pend}`); return; }
   const del = e.target.closest('[data-pdel]'); if (del && confirm('Delete this pause? Those days count as normal days again.')) pauseCall('DELETE', `/api/pauses/${del.dataset.pdel}`);
 });
+// ---------- the new-client questions ----------
+const YEARS = { new: 'New to training', under1: 'Less than 1 year', '1to3': '1 to 3 years', over3: 'More than 3 years' };
+const WHERE = { gym: 'Gym', home: 'Home', both: 'Both' };
+const GOALS = ['Lose fat', 'Build muscle', 'Get stronger', 'Get fitter', 'Tone up', 'Better health', 'Sport performance'];
+function intakeForm(a = {}) {
+  const p = (S.body || EMPTY_BODY).profile, val = (k, d = '') => esc(a[k] ?? d), opt = (o, cur) => Object.entries(o).map(([k, v]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${esc(v)}</option>`).join('');
+  return `<form class="set qform" id="qForm">
+    <label class="field">Your main goal<select class="inp" name="goal" required><option value="">Choose</option>${GOALS.map((g) => `<option ${a.goal === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
+    <label class="field">More about your goal (optional)<textarea class="inp" name="goalMore" maxlength="300" placeholder="e.g. Fit into my suit by June, run 5 km">${val('goalMore')}</textarea></label>
+    <div class="xadd">
+      <label class="field">Date of birth<input class="inp" type="date" name="dob" required value="${val('dob', p.dob || '')}" max="${addDays(today(), -3650)}"></label>
+      <label class="field">Sex<select class="inp" name="sex" required><option value="">Choose</option>${opt({ male: 'Male', female: 'Female' }, a.sex || p.sex)}</select></label>
+      <label class="field">Height (cm)<input class="inp" type="number" inputmode="numeric" name="heightCm" min="100" max="250" required value="${val('heightCm', p.heightCm || '')}"></label>
+      <label class="field">Weight (kg)<input class="inp" type="number" inputmode="decimal" name="weightKg" min="20" max="400" step="0.1" required value="${val('weightKg')}"></label>
+      <label class="field">How long have you trained?<select class="inp" name="years" required><option value="">Choose</option>${opt(YEARS, a.years)}</select></label>
+      <label class="field">Days a week you can train<select class="inp" name="days" required><option value="">Choose</option>${[2, 3, 4, 5, 6, 7].map((d) => `<option ${+a.days === d ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
+      <label class="field">Time for a session<select class="inp" name="mins"><option value="">Choose</option>${[30, 45, 60, 75, 90].map((m) => `<option value="${m}" ${+a.mins === m ? 'selected' : ''}>${m} min</option>`).join('')}</select></label>
+      <label class="field">Where will you train?<select class="inp" name="where" required><option value="">Choose</option>${opt(WHERE, a.where)}</select></label>
+    </div>
+    <label class="field">Kit you have at home (if you train at home)<textarea class="inp" name="kit" maxlength="400" placeholder="e.g. Dumbbells 2 to 12 kg, bench, bands, mat">${val('kit')}</textarea></label>
+    <label class="field">Injuries, or anything that hurts<textarea class="inp" name="injuries" maxlength="600" placeholder="e.g. Left knee aches on stairs. Write None if nothing.">${val('injuries')}</textarea></label>
+    <label class="field">Medical: conditions, medicine, pregnancy, anything your coach should know<textarea class="inp" name="medical" maxlength="600" placeholder="Write None if nothing.">${val('medical')}</textarea></label>
+    <label class="field">Moves or training you like or don't like (optional)<textarea class="inp" name="likes" maxlength="400">${val('likes')}</textarea></label>
+    <label class="field">When would you like to start? (optional)<input class="inp" type="date" name="start" value="${val('start')}" min="${today()}"></label>
+    <p class="note">Only you and your coach see these answers.</p>
+    <p class="err" id="qErr" role="alert"></p>
+    <button class="btn wide">${a.at ? 'Save my answers' : 'Send my answers to my coach'}</button>
+  </form>`;
+}
+function bindIntake(done) {
+  const f = $('qForm'); if (!f) return;
+  f.onsubmit = async (e) => {
+    e.preventDefault(); $('qErr').textContent = '';
+    try { const r = await call('POST', '/api/intake', Object.fromEntries(new FormData(f))); S.intake = r.intake; S.body = { ...S.body, ...r.body }; saveCache(); fillBodyForm(); done(); }
+    catch (err) { $('qErr').textContent = err.message || 'Could not save. Check your connection.'; }
+  };
+}
+function answersList(a) {
+  if (!a) return '';
+  const rows = [['Goal', `${a.goal}${a.goalMore ? `: ${a.goalMore}` : ''}`], ['Date of birth', a.dob ? long(a.dob) : ''], ['Sex', a.sex === 'male' ? 'Male' : a.sex === 'female' ? 'Female' : ''], ['Height', a.heightCm ? `${a.heightCm} cm` : ''], ['Weight', a.weightKg ? `${a.weightKg} kg` : ''],
+    ['Training', YEARS[a.years] || ''], ['Days a week', a.days || ''], ['Session', a.mins ? `${a.mins} min` : ''], ['Where', WHERE[a.where] || ''], ['Home kit', a.kit], ['Injuries', a.injuries], ['Medical', a.medical], ['Likes / dislikes', a.likes], ['Start', a.start ? long(a.start) : '']];
+  return `<ul class="info answers">${rows.filter(([, v]) => v).map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(String(v))}</span></li>`).join('')}</ul><p class="note">Answered on ${esc(long(a.at.slice(0, 10)))}.</p>`;
+}
+function renderNoPlan() {
+  const box = $('noplanBox'), a = S.intake;
+  if (S.readOnly) { box.innerHTML = `<div class="nop"><h2>${esc(firstName(S.who.name))} has no plan yet</h2>${a ? `<p class="note">Their answers are in: send them to Claude to build the plan.</p>${answersList(a)}` : '<p class="note">They have not answered the questions yet.</p>'}</div>`; return; }
+  if (!a) { box.innerHTML = `<div class="nop"><h2>A few questions first</h2><p class="note">Your coach builds your personal plan from these answers. It takes about 5 minutes.</p></div>${intakeForm()}`; bindIntake(renderNoPlan); return; }
+  box.innerHTML = `<div class="nop"><h2>Your plan is on its way</h2><p class="note">Thanks! Your coach has your answers and is building your personal plan. It appears here as soon as it's ready: pull down or reopen the app to check.</p></div>
+    <details class="set"><summary><b>My answers</b> (change them if something changes)</summary>${answersList(a)}${intakeForm(a)}</details>`;
+  bindIntake(renderNoPlan);
+}
 function showMyData() {
   renderPauses();
+  const ia = $('myAnswers'); if (ia) { ia.hidden = !S.intake || me?.role === 'coach'; if (S.intake) { ia.innerHTML = `<h3>My answers</h3><p class="note">What you told your coach when you started.</p>${answersList(S.intake)}<details><summary class="linkish">Change my answers</summary>${intakeForm(S.intake)}</details>`; bindIntake(showMyData); } }
   const c = S.consent, coachMe = me?.role === 'coach';
   $('consentState').textContent = coachMe ? 'Clients agree to this notice the first time they log in.' : c?.at ? `You agreed to this on ${long(c.at.slice(0, 10))}.` : '';
   $('delAsk').hidden = coachMe; $('delState').hidden = coachMe;
@@ -468,7 +520,8 @@ function renderDetail() {
   const status = r?.finished ? 'done' : n === cur ? 'current' : 'locked';
   const date = T.dateOf[n];
   box.style.setProperty('--c', w.type.c);
-  const editable = status !== 'locked' && !S.readOnly;
+  const fixing = status === 'done' && fixes.has(n); // a finished workout opens for changes only with "Fix a mistake"
+  const editable = (status === 'current' || fixing) && !S.readOnly;
   const notes = { ...DEFAULT_NOTES, ...(S.plan.notes || {}) };
   const items = w.list.map((e, i) => {
     const it = r?.items?.[i], f = fieldsFor(e.target);
@@ -494,13 +547,15 @@ function renderDetail() {
       ${prev ? `<p class="last">Last time: ${esc(prev)}</p>` : ''}
       ${(() => { const sg = suggestion(e, w); return sg ? `<p class="last sug">${esc(sg)}</p>` : ''; })()}
       <div class="sets">${fields}</div>
+      ${f.kind !== 'time' && f.kind !== 'vo2' && f.kind !== 'skin' && status === 'current' && !S.readOnly ? `<button type="button" class="linkish restbtn" data-rest="${i}">⏱️ Rest ${esc(fmtSec(restFor(e, w)))}</button>` : ''}
       ${e.test && e.test !== 'pullup' ? `<p class="est" id="est-${i}"></p>` : ''}
       <div class="tickrow"><label><input type="checkbox" data-tick="${i}" ${it?.done ? 'checked' : ''} ${!unlocked || r?.finished || laterDone ? 'disabled' : ''}> Done</label><span class="why" id="why-${i}"></span></div>
     </div>`;
   }).join('');
   const who = S.readOnly ? firstName(S.who.name) : 'you';
   const lockMsg = status === 'locked' ? `<p class="flag lock">🔒 Locked. ${S.readOnly ? `${esc(who)} finishes` : 'Finish'} ${esc(workout(cur).type.name)} (up next) first.${S.readOnly ? '' : ' You can look at this one, but not log it yet.'}</p>` : '';
-  const doneMsg = status === 'done' ? `<p class="flag good">✓ Finished on ${esc(long(r.date))}${r.time ? ` in ${esc(r.time)} min` : ''}.</p>` : '';
+  const doneMsg = status === 'done' ? `<p class="flag good">✓ Finished on ${esc(long(r.date))}${r.time ? ` in ${esc(r.time)} min` : ''}.${r.editedAt ? ` Corrected on ${esc(long(r.editedAt))}.` : ''}</p>
+    ${S.readOnly ? '' : `<p class="fixrow"><button type="button" class="btn ghost" data-fix="${n}">${fixing ? '✓ Done fixing' : '✏️ Fix a mistake'}</button>${fixing ? ' <span class="note">Change any number or note: it saves as you type. The workout stays finished.</span>' : ''}</p>`}` : '';
   const training = w.type.kind !== 'rest';
   const flag = w.type.flag && S.plan.flags?.[w.type.flag];
   const open = revealed.has(n);
@@ -520,7 +575,7 @@ function renderDetail() {
     <div class="finish">
       <h3>${status === 'done' ? 'Workout log' : w.type.kind === 'rest' ? 'Rest day' : 'Finish the workout'}</h3>
       ${training ? `<div class="row"><label>Workout time (minutes)<input class="n" type="number" inputmode="decimal" min="0" step="any" id="wTime" value="${esc(r?.time ?? '')}" ${editable ? '' : 'disabled'}></label></div>` : ''}
-      ${w.type.kind !== 'rest' ? `<div class="row"><label>Calories burnt (optional, e.g. from your watch)<input class="n" type="number" inputmode="numeric" min="0" max="5000" id="wCal" placeholder="kcal" value="${esc(r?.cal ?? '')}" ${editable || (status === 'done' && !S.readOnly) ? '' : 'disabled'}></label></div>` : ''}
+      ${w.type.kind !== 'rest' ? `<div class="row"><label>Calories burnt (optional, e.g. from your watch)<input class="n" type="number" inputmode="numeric" min="0" max="5000" id="wCal" placeholder="kcal" value="${esc(r?.cal ?? '')}" ${editable ? '' : 'disabled'}></label></div>` : ''}
       <label class="note" for="wNote">Notes${w.list.length ? ': swaps, how it felt' : ': what you did'}</label>
       <textarea id="wNote" ${editable ? '' : 'disabled'} placeholder="${w.type.kind === 'rest' ? 'e.g. 30 min walk, slept 8 hours' : 'e.g. Felt strong. Swapped cable fly for dips.'}"></textarea>
       ${status === 'current' && !S.readOnly ? `<button type="button" class="btn" id="finishBtn">${w.type.kind === 'rest' ? 'Rest day taken: unlock the next workout' : 'Finish workout and unlock the next'}</button><p class="status" id="finishWhy"></p>` : ''}
@@ -574,8 +629,15 @@ const timers = {};
 let chain = Promise.resolve();
 const setStatus = (t) => { const s = $('saveStatus'); if (s) s.textContent = t; };
 function pending() { const p = readJSON(PENDING); return p && p.user === me?.id ? p : { user: me?.id, items: {} }; }
+const fixes = new Set(); // finished workouts open for fixing
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-fix]'); if (!b) return;
+  const n = +b.dataset.fix; if (fixes.has(n)) fixes.delete(n); else { fixes.add(n); revealed.add(n); }
+  renderDetail();
+});
 function persist(n, now) {
   if (S.readOnly) return;
+  if (S.w[n]?.finished && n < T.cur) S.w[n].editedAt = today();
   saveCache();
   const p = pending(); p.items[n] = JSON.parse(JSON.stringify(S.w[n])); writeJSON(PENDING, p);
   clearTimeout(timers[n]);
@@ -624,6 +686,55 @@ document.addEventListener('input', (e) => {
   if (t.dataset.sk) { it.sf = { ...(it.sf || {}), [t.dataset.sk]: t.value }; persist(n); gates(); return; }
   if (t.dataset.f === 'time') it.time = t.value; else it.sets[+t.dataset.s][t.dataset.f] = t.value;
   persist(n); gates();
+});
+// ---------- the rest timer: starts when a set's reps go in, from the plan's rest times ----------
+const fmtSec = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s} sec`);
+function restFor(e, w) {
+  if (e.test) return 180;
+  const txt = String(w.phase?.rest || ''), parts = txt.split(/,|;/), big = e.big || e.code === 'C';
+  const part = parts.length > 1 ? (parts.find((p) => (big ? /big/i : /rest|other|small/i).test(p)) || parts[big ? 0 : parts.length - 1]) : txt;
+  const m = part.match(/(\d+)(?:\s*[–-]\s*(\d+))?\s*(min|sec|s\b)/i);
+  if (!m) return big ? 120 : 90;
+  const n = +(m[2] || m[1]); return /min/i.test(m[3]) ? n * 60 : n;
+}
+const timer = { end: 0, id: null, label: '' };
+function restBar() {
+  let bar = $('restBar');
+  if (!bar) {
+    bar = document.createElement('div'); bar.id = 'restBar'; bar.hidden = true; bar.setAttribute('role', 'timer'); bar.setAttribute('aria-live', 'polite');
+    bar.innerHTML = '<span class="rt"><b id="restLeft"></b><small id="restWhat"></small></span><button type="button" id="restMore">+30 s</button><button type="button" id="restSkip">Skip</button>';
+    document.body.append(bar);
+    $('restMore').onclick = () => { timer.end += 30000; tickRest(); };
+    $('restSkip').onclick = () => stopRest();
+  }
+  return bar;
+}
+function startRest(sec, label) {
+  const bar = restBar(); timer.end = Date.now() + sec * 1000; timer.label = label; bar.hidden = false; bar.classList.remove('done');
+  clearInterval(timer.id); timer.id = setInterval(tickRest, 250); tickRest();
+}
+function stopRest() { clearInterval(timer.id); timer.id = null; const bar = $('restBar'); if (bar) bar.hidden = true; }
+function tickRest() {
+  const left = Math.max(0, Math.round((timer.end - Date.now()) / 1000));
+  $('restLeft').textContent = left ? fmtSec(left).replace(' sec', 's') : 'Go!';
+  $('restWhat').textContent = left ? `Rest · then ${timer.label}` : `Time for ${timer.label}`;
+  if (!left) {
+    clearInterval(timer.id); timer.id = null; $('restBar').classList.add('done');
+    try { navigator.vibrate?.([200, 100, 200]); } catch { /* */ }
+    try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = 0.15; o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + 0.35); } catch { /* */ }
+    setTimeout(() => { if (!timer.id) stopRest(); }, 6000);
+  }
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-rest]'); if (!b || sel.n == null) return;
+  const w = workout(sel.n), i = +b.dataset.rest; startRest(restFor(w.list[i], w), 'your next set');
+});
+document.addEventListener('change', (e) => { // reps in for a set: rest before the next one
+  const t = e.target;
+  if (!S.plan || sel.n == null || S.readOnly || t.dataset.f !== 'reps' || !t.value || sel.n !== T.cur) return;
+  const w = workout(sel.n), i = +t.dataset.i, s = +t.dataset.s, e2 = w.list[i], f = fieldsFor(e2.target);
+  if (s < f.count - 1) startRest(restFor(e2, w), f.kind === 'round' ? `round ${s + 2}` : `set ${s + 2} of ${e2.name.split(/[,(:]/)[0].trim()}`);
+  else if (w.list[i + 1]) startRest(restFor(e2, w), w.list[i + 1].name.split(/[,(:]/)[0].trim());
 });
 document.addEventListener('change', (e) => {
   const t = e.target;
@@ -792,6 +903,38 @@ function fatData() {
     return { ...x, r, kg: w?.kg, fat: w ? (w.kg * r.pct) / 100 : null };
   });
 }
+// ---------- tape measurements (cm) ----------
+const MEASURE_SITES = [['waist', 'Waist', 'At the belly button, relaxed, after breathing out.'], ['hips', 'Hips', 'Around the widest part of the bum, feet together.'],
+  ['chest', 'Chest', 'Around the fullest part, under the armpits, arms down.'], ['arm', 'Arm', 'Right upper arm, halfway between shoulder and elbow, relaxed.'],
+  ['thigh', 'Thigh', 'Right thigh, halfway between the hip crease and the knee.'], ['calf', 'Calf', 'Right calf, at the widest part.']];
+function renderMeasures() {
+  const b = S.body || EMPTY_BODY, box = $('msBox'), coachOf = S.readOnly && mine && me?.role === 'coach', can = !S.readOnly || coachOf, ms = b.measures || [];
+  $('msTitle').textContent = `${who()} measurements`;
+  const base = coachOf ? `/api/coach/clients/${S.who.id}/measures/` : '/api/measures/';
+  const form = !can ? '' : `<details class="set fform" id="mForm"><summary><h3>${coachOf ? `Add measurements for ${esc(firstName(S.who.name))}` : 'Add measurements'}</h3></summary>
+    <p class="note">With a soft tape, snug but not tight, on bare skin, at the same time of day. Fill in the ones you measure.</p>
+    <label class="field">Date<input class="inp" id="mDate" type="date" value="${today()}" max="${today()}"></label>
+    <div class="sites">${MEASURE_SITES.map(([k, l, how]) => `<label class="field">${l} (cm)<input class="inp" type="number" inputmode="decimal" min="10" max="250" step="0.5" data-ms="${k}"><small>${esc(how)}</small></label>`).join('')}</div>
+    <p class="err" id="mErr" role="alert"></p><button type="button" class="btn" id="mSave">Save</button></details>`;
+  const series = MEASURE_SITES.map(([k, l]) => ({ k, l, pts: ms.filter((x) => x[k]).map((x) => ({ date: x.date, v: x[k] })) })).filter((s) => s.pts.length);
+  box.innerHTML = form + (!ms.length ? '<div class="empty"><p>No measurements yet.</p></div>' : `
+    <div class="stats">${series.map((s) => `<div><b>${v1(s.pts.at(-1).v)} cm</b><span>${s.l}${s.pts.length > 1 ? ` · ${esc(signed(s.pts.at(-1).v - s.pts[0].v, ' cm'))} since ${esc(dm(s.pts[0].date))}` : ''}</span></div>`).join('')}</div>
+    ${series.some((s) => s.pts.length > 1) ? `<div class="minis">${series.filter((s) => s.pts.length > 1).map((s) => `<div class="chart mini" id="cM-${s.k}"><h3>${s.l}</h3><p>cm</p><svg role="img" aria-label="${s.l} over time"></svg></div>`).join('')}</div>` : ''}
+    <details class="tbl"><summary>Every measurement (${ms.length})</summary><div class="scrollx"><table class="lifts"><thead><tr><th>Date</th>${MEASURE_SITES.map(([, l]) => `<th class="r">${l}</th>`).join('')}${can ? '<th></th>' : ''}</tr></thead><tbody>
+      ${[...ms].reverse().map((x) => `<tr><td>${esc(dm(x.date))}</td>${MEASURE_SITES.map(([k]) => `<td class="r">${x[k] ? v1(x[k]) : '–'}</td>`).join('')}${can ? `<td class="r"><button type="button" data-mdel="${x.date}">Delete</button></td>` : ''}</tr>`).join('')}
+    </tbody></table></div></details>`);
+  for (const s of series) if (s.pts.length > 1) charts.push(() => $(`cM-${s.k}`) && timeChart($(`cM-${s.k}`), s.pts, (v) => `${v1(v)} cm`, { h: 160 }));
+  if (!can) return;
+  $('mSave').onclick = async () => {
+    const data = Object.fromEntries([...document.querySelectorAll('[data-ms]')].map((i) => [i.dataset.ms, i.value]));
+    try { const { measures } = await call('PUT', base + $('mDate').value, data); S.body = { ...S.body, measures }; saveCache(); renderProgress(); }
+    catch (err) { $('mErr').textContent = err.message || 'Could not save. Check your connection.'; }
+  };
+  for (const btn of box.querySelectorAll('[data-mdel]')) btn.onclick = async () => {
+    if (!confirm(`Delete the measurements on ${long(btn.dataset.mdel)}?`)) return;
+    try { const { measures } = await call('DELETE', base + btn.dataset.mdel); S.body = { ...S.body, measures }; saveCache(); renderProgress(); } catch (err) { alert(err.message); }
+  };
+}
 function renderFat() {
   const b = S.body || EMPTY_BODY, box = $('fatBox'), coachOf = S.readOnly && mine && me?.role === 'coach';
   $('fatTitle').textContent = `${who()} body fat`;
@@ -915,6 +1058,7 @@ function changeRows(from) {
   const vo = pair(ts.filter((x) => x.vo2).map((x) => ({ date: x.date, v: x.vo2 }))); if (vo) rows.push(['VO2max', vo, '', 1]);
   const bf = pair(fatData().filter((x) => x.r).map((x) => ({ date: x.date, v: x.r.pct }))); if (bf) rows.push(['Body fat', bf, '%', -1]);
   const wt = pair(b.weights.map((x) => ({ date: x.date, v: x.kg }))); if (wt) rows.push(['Weight', wt, ' kg', 0]);
+  for (const [k, l] of MEASURE_SITES) { const m = pair((b.measures || []).filter((x) => x[k]).map((x) => ({ date: x.date, v: x[k] }))); if (m) rows.push([l, m, ' cm', 0]); }
   return rows;
 }
 function renderReport() {
@@ -940,9 +1084,19 @@ function renderReport() {
     ${rows.length ? `<div class="chart"><h3>What changed</h3><ul class="info">${rows.map(([l, [a, z], u, good]) => { const d = z.v - a.v, better = good === 0 ? '' : d * good > 0 ? ' ✓' : ''; return `<li><span>${esc(l)}</span><span>${v1(a.v)}${u} → <b>${v1(z.v)}${u}</b> (${esc(signed(d, u))})${better}</span></li>`; }).join('')}</ul><p class="note">First and latest in this period.</p></div>` : ''}`;
   for (const btn of box.querySelectorAll('[data-rp]')) btn.onclick = () => { repDays = +btn.dataset.rp; renderReport(); };
 }
+// ---------- the report as a PDF: the phone's print screen, with a clean print layout ----------
+$('pdfBtn').onclick = () => {
+  const name = S.readOnly ? S.who.name : me.name, R = report(repDays);
+  $('phName').textContent = `Apex Coaching · progress report for ${name}`;
+  $('phMeta').textContent = `${R.span ? `${long(R.from)} to ${long(R.end)}` : ''} · made on ${long(today())}`;
+  for (const d of document.querySelectorAll('#v-progress details.tbl')) d.open = true; // tables print open
+  document.title = `Apex Coaching report, ${name}, ${today()}`;
+  requestAnimationFrame(() => { window.print(); });
+};
+addEventListener('afterprint', () => { document.title = 'Apex Coaching'; });
 function renderProgress() {
   charts = [];
-  renderReport(); renderBody(); renderFat(); renderTests(); renderLifts();
+  renderReport(); renderBody(); renderMeasures(); renderFat(); renderTests(); renderLifts();
   const draw = () => charts.forEach((f) => f());
   chartRO?.disconnect(); chartRO = new ResizeObserver(draw); chartRO.observe($('v-progress'));
   draw();
@@ -1087,7 +1241,7 @@ async function renderClients() {
       else if (c.mustChange) f.push(['warn', 'Has not logged in yet', 3]);
       else if (!c.consent?.version || c.consent.version < privacyVersion) f.push(['warn', 'Has not agreed to the privacy notice yet', 2]);
       if (s.pause) f.push(['off', `⏸️ Paused until ${fmt(s.pause.to, { day: 'numeric', month: 'short' })} (${REASON[s.pause.reason].toLowerCase()})`, 8]);
-      if (!c.planAt) f.push(['warn', 'No plan yet', 1]);
+      if (!c.planAt) f.push(c.intake ? ['bad', 'Answers in: ready for their plan', 1] : ['warn', 'No plan yet: waiting for their answers', 5]);
       else if (s.pause) { /* nothing to chase while paused */ }
       else if (s.quietDays >= 3) f.push(['bad', s.last ? `Quiet: last workout ${ago(s.last)}` : `Quiet: no workout for ${s.quietDays} days`, 1]);
       else if (s.pct14 != null && s.pct14 < 60 && s.days14 >= 7) f.push(['warn', `Low consistency: ${s.pct14}% in 14 days`, 4]);
@@ -1119,6 +1273,7 @@ async function renderClients() {
         ${s.nextTest ? `<li><span>Next test day</span><span>${esc(fmt(s.nextTest, { weekday: 'short', day: 'numeric', month: 'short' }))}${s.nextTest === t ? ' (today)' : ''}</span></li>` : ''}
       </ul>` : ''}
       <div class="acts">${c.role === 'coach' ? '' : `<button type="button" data-view="${c.id}">View their plan</button><button type="button" data-reset="${c.id}">New password</button><button type="button" data-off="${c.id}" data-now="${c.disabled ? 1 : 0}">${c.disabled ? 'Switch on' : 'Switch off'}</button><button type="button" class="danger" data-del="${c.id}" data-name="${esc(c.name)}">Delete</button>`}</div>
+      ${c.intake ? `<details class="cpause"><summary>Their answers (${esc(fmt(c.intake.at.slice(0, 10), { day: 'numeric', month: 'short' }))})</summary>${answersList(c.intake)}</details>` : ''}
       ${c.role === 'coach' ? '' : `<details class="cpause"><summary>Add a pause (holiday, illness, injury)</summary><div class="xadd">
         <label class="field">First day<input class="inp" type="date" data-pf value="${t}"></label><label class="field">Last day<input class="inp" type="date" data-pt value="${addDays(t, 6)}"></label>
         <label class="field">Reason<select class="inp" data-pw><option value="">Choose</option>${Object.entries(REASON).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
@@ -1156,7 +1311,7 @@ document.addEventListener('click', async (e) => {
 async function viewClient(id) {
   const data = await call('GET', `/api/coach/clients/${id}`);
   mine = mine || { ...S };
-  S = { plan: data.plan, w: data.workouts || {}, readOnly: true, who: data.user, body: data.body || EMPTY_BODY };
+  S = { plan: data.plan, w: data.workouts || {}, readOnly: true, who: data.user, body: data.body || EMPTY_BODY, intake: data.intake };
   memo = new Map(); T = S.plan ? timeline() : null;
   if (S.plan) sel = { n: T.cur, date: T.dateOf[T.cur] }, weekRef = mondayOf(T.dateOf[T.cur]), monthRef = T.dateOf[T.cur].slice(0, 7);
   $('viewing').hidden = false; $('viewingTxt').textContent = `Looking at ${data.user.name}'s plan (read only)`;
@@ -1197,11 +1352,13 @@ function refresh(detail) {
   const needsPlan = planView && v !== 'progress' && v !== 'activity' && !S.plan;
   for (const k of VIEWS) { $(`v-${k}`).hidden = k !== v || needsPlan; $(`t-${k}`)?.classList.toggle('on', k === v); }
   $('v-noplan').hidden = !needsPlan;
+  if (needsPlan) renderNoPlan();
   $('detail').hidden = !S.plan || !['week', 'month', 'year'].includes(v);
   if (v === 'progress') renderProgress();
   else if (v === 'activity') renderActivity();
   else if (planView && S.plan) { if (v === 'week') renderWeek(); else if (v === 'month') renderMonth(); else renderYear(); }
   if (v === 'clients') renderClients();
+  if (v === 'profile') showMyData();
   if (v === 'help') $('saveWhere').textContent = navigator.onLine ? 'Your log is saved online, so it is the same on every device you log in on.' : 'Offline: your log is kept on this phone until you are back online.';
   if (detail) renderDetail();
 }
@@ -1213,7 +1370,7 @@ function refresh(detail) {
     const data = await call('GET', '/api/me');
     if (data.user.mustChange) return start(data.user);
     if (needsConsent(data)) { me = data.user; return askConsent(data); }
-    me = data.user; S = { plan: data.plan, w: data.workouts || {}, readOnly: false, who: me, body: data.body || EMPTY_BODY, consent: data.consent };
+    me = data.user; S = { plan: data.plan, w: data.workouts || {}, readOnly: false, who: me, body: data.body || EMPTY_BODY, consent: data.consent, intake: data.intake };
     await flushPending(); openApp();
   } catch (err) {
     if (err.status === 401 || err.status === 403) { show('login'); return; }

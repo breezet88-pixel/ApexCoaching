@@ -58,3 +58,11 @@ The Clients tab opens with the dashboard: active clients, on track, who needs th
 ## Pauses (holiday, illness, injury)
 
 My profile → Pause my plan (or the coach, from a client's card on the dashboard): first and last day (up to 60 days back, up to 90 days long, no overlaps), a reason and a note (`/api/pauses`, `/api/coach/clients/:id/pauses`, table `pauses`). Planned workouts move to after the pause; paused days show in the week and month, are left out of consistency, don't break a streak and don't make a client "quiet" on the dashboard. Training during a pause still counts. "End the pause now" makes yesterday the last paused day.
+
+## Measurements, rest timer, fixing workouts, new-client questions, PDF report
+
+- **Measurements:** Progress → My measurements: waist, hips, chest, arm, thigh and calf in cm (any of them), with charts and a table (`/api/measures/:date`, coach: `/api/coach/clients/:id/measures/:date`, table `measures`). Changes show in the report's What changed.
+- **Rest timer:** when a set's reps go in on today's workout, a countdown starts from the plan's rest (`phases[].rest`, e.g. "2–3 min on big lifts, 90 sec on the rest"; tests 3 min), with +30 s and Skip, and a buzz at the end. Each exercise also has a ⏱️ Rest button.
+- **Fixing a workout:** finished workouts are locked; "✏️ Fix a mistake" opens them. Changes save as you type, the workout stays finished and shows "Corrected on …".
+- **New-client questions:** a client with no plan answers the coach's questions in the app (goal, date of birth, sex, height, weight, training years, days a week, session time, gym/home/both, home kit, injuries, medical, likes, start date): `POST /api/intake`, table `intakes`. The answers fill the profile and a weigh-in; the coach sees them on the dashboard ("Answers in: ready for their plan") and in the client view, and Claude reads them from `GET /api/coach/clients/:id` (`intake`) to build the plan.
+- **PDF report:** Progress → 📄 Save as PDF opens the phone's print screen with a clean layout (logo, name, period; no buttons or forms): Save as PDF or share.

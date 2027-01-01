@@ -269,3 +269,8 @@ label.check{display:flex;gap:10px;align-items:flex-start;margin:10px 0;font-weig
 .pill.bad{background:#f2c4c0;color:#6b1a14}.pill.ok{background:#cfe6d6;color:#1f4a2c}
 .client.needs{border-left:5px solid var(--redink)}
 .dsum{margin:0}.dsum li{padding:5px 0}
+.pausebar{background:#5a5a5a;border-radius:10px;padding:8px 12px;margin:8px 0;color:#f0f0f0}.pausebar .linkish{color:#ffd0cc}
+.cell .paused{display:block;font-size:11px;font-weight:700;color:var(--mut);background:var(--soft);border-radius:6px;padding:1px 4px;margin-top:2px}
+
+.wb i.pz{background:#b9b9b9;border-radius:0}
+details.cpause>summary{cursor:pointer;font-weight:700;color:var(--redink);padding:4px 0}

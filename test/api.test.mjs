@@ -175,7 +175,7 @@ test('height, sex, VO2max test and weigh-ins: own only, checked, and seen by the
   const env = fresh(), c = await coach(env);
   const made = await newClient(env, c, 'Lee Client');
   const s = await loginAndSet(env, made.client.username, made.tempPassword, 'Leec12', '5.6.7.9');
-  assert.deepEqual((await s('GET', '/api/me')).body.body, { profile: {}, weights: [], skinfolds: [], activities: [] });
+  assert.deepEqual((await s('GET', '/api/me')).body.body, { pauses: [], profile: {}, weights: [], skinfolds: [], activities: [] });
   assert.equal((await s('POST', '/api/profile', { heightCm: 90 })).status, 400);
   assert.equal((await s('POST', '/api/profile', { vo2Method: 'swim' })).status, 400);
   assert.deepEqual((await s('POST', '/api/profile', { heightCm: '178', sex: 'male', vo2Method: 'row' })).body.profile, { heightCm: 178, sex: 'male', vo2Method: 'row' });
@@ -272,4 +272,36 @@ test('coach dashboard: each client has a summary (last workout, consistency, nex
   assert.equal(d.done14, 3); assert.equal(d.days14, 5); assert.equal(d.pct14, 60);
   assert.equal(d.next, 'Upper'); // 0 test, 1 Upper, 2 Rest, 3 Upper
   assert.equal(d.nextTest, new Date(Date.parse(day) + 2 * 864e5).toISOString().slice(0, 10)); // workout 5 (test before cycle 2), due in 2 days
+});
+
+test('pauses: checked, no overlaps, end early; paused days are not missed on the dashboard', async () => {
+  const env = fresh(), c = await coach(env);
+  const made = await newClient(env, c, 'Kay Client');
+  const s = await loginAndSet(env, made.client.username, made.tempPassword, 'Kayc12', '5.6.7.14');
+  const day = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10), at = (n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
+  assert.equal((await s('POST', '/api/pauses', { from: at(2), to: at(1), reason: 'holiday' })).status, 400);
+  assert.equal((await s('POST', '/api/pauses', { from: at(-90), to: at(-80), reason: 'illness' })).status, 400);
+  assert.equal((await s('POST', '/api/pauses', { from: at(0), to: at(120), reason: 'holiday' })).status, 400);
+  assert.equal((await s('POST', '/api/pauses', { from: at(0), to: at(3), reason: 'sleep' })).status, 400);
+  // a plan and 3 workouts, then 4 days ill (3 of them already passed) up to tomorrow
+  const plan = { title: 'T', start: at(-6), cycles: 2, days: [{ name: 'Upper', kind: 'lift', versions: [[['Press', '3 × 10']]] }, { name: 'Rest', kind: 'rest' }], phases: [{ name: 'Base' }] };
+  await c('PUT', `/api/coach/clients/${made.client.id}/plan`, { plan });
+  for (let n = 0; n < 3; n++) await s('PUT', `/api/workouts/${n}`, { data: { n, finished: true, date: at(-6 + n), items: [] } });
+  const ill = await s('POST', '/api/pauses', { from: at(-3), to: at(1), reason: 'illness', note: 'flu' });
+  assert.equal(ill.status, 201); const id = ill.body.pauses[0].id;
+  assert.equal((await s('POST', '/api/pauses', { from: at(1), to: at(4), reason: 'holiday' })).status, 409);
+  let d = (await c('GET', '/api/coach/clients')).body.clients.find((x) => x.id === made.client.id).summary;
+  assert.equal(d.quietDays, 0); // the days since the last workout are all paused
+  assert.deepEqual(d.pause, { to: at(1), reason: 'illness' });
+  assert.equal(d.days14, 3); assert.equal(d.pct14, 100); assert.equal(d.streak, 3);
+  // end it now: the last paused day becomes yesterday
+  const end = await s('PATCH', `/api/pauses/${id}`);
+  assert.equal(end.body.pauses[0].to, at(-1));
+  d = (await c('GET', '/api/coach/clients')).body.clients.find((x) => x.id === made.client.id).summary;
+  assert.equal(d.pause, null);
+  // the coach can add one for a client; a client can't touch another's
+  const cp = await c('POST', `/api/coach/clients/${made.client.id}/pauses`, { from: at(5), to: at(8), reason: 'holiday' });
+  assert.equal(cp.status, 201); assert.equal(cp.body.pauses.length, 2);
+  assert.equal((await s('DELETE', `/api/pauses/${cp.body.pauses[1].id}`)).body.pauses.length, 1);
+  assert.equal((await c('DELETE', `/api/pauses/${id}`)).status, 404); // not the coach's own pause
 });

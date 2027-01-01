@@ -61,6 +61,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS profiles (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS weights (user_id INTEGER NOT NULL, date TEXT NOT NULL, kg REAL NOT NULL, PRIMARY KEY (user_id, date))`,
+  `CREATE TABLE IF NOT EXISTS pauses (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, from_d TEXT NOT NULL, to_d TEXT NOT NULL, reason TEXT NOT NULL, note TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS consents (user_id INTEGER PRIMARY KEY, version INTEGER NOT NULL, at TEXT NOT NULL, delete_asked TEXT)`,
   `CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, date TEXT NOT NULL, data TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS skinfolds (user_id INTEGER NOT NULL, date TEXT NOT NULL, sites TEXT NOT NULL, PRIMARY KEY (user_id, date))`,
@@ -171,7 +172,8 @@ async function bodyOf(env, userId) {
   const { results } = await env.DB.prepare('SELECT date, kg FROM weights WHERE user_id = ? ORDER BY date').bind(userId).all();
   const sf = await env.DB.prepare('SELECT date, sites FROM skinfolds WHERE user_id = ? ORDER BY date').bind(userId).all();
   const ac = await env.DB.prepare('SELECT id, date, data FROM activities WHERE user_id = ? ORDER BY date, id').bind(userId).all();
-  return { profile: p ? JSON.parse(p.data) : {}, weights: results.map((r) => ({ date: r.date, kg: r.kg })), skinfolds: sf.results.map((r) => ({ date: r.date, sites: JSON.parse(r.sites) })),
+  const pz = await env.DB.prepare('SELECT id, from_d, to_d, reason, note FROM pauses WHERE user_id = ? ORDER BY from_d').bind(userId).all();
+  return { pauses: pz.results.map((r) => ({ id: r.id, from: r.from_d, to: r.to_d, reason: r.reason, note: r.note })), profile: p ? JSON.parse(p.data) : {}, weights: results.map((r) => ({ date: r.date, kg: r.kg })), skinfolds: sf.results.map((r) => ({ date: r.date, sites: JSON.parse(r.sites) })),
     activities: ac.results.map((r) => ({ id: r.id, date: r.date, ...JSON.parse(r.data) })) };
 }
 // the 7 skinfold sites (mm), measured by the coach or the person: body fat is worked out in the app from these, age and sex
@@ -182,6 +184,35 @@ function checkSites(b) {
   return out;
 }
 const tooSoon = (date) => date > new Date(Date.now() + 86400000).toISOString().slice(0, 10); // a day ahead allows for time zones
+// pauses: holiday, illness or injury. The plan waits, and the days don't count as missed
+const REASONS = ['holiday', 'illness', 'injury', 'other'];
+async function pauseRoute(env, userId, id, method, req) {
+  const list = async () => json({ pauses: (await bodyOf(env, userId)).pauses });
+  const today = new Date(now() + 2 * 3600e3).toISOString().slice(0, 10), day = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const clash = async (from, to, skip = 0) => env.DB.prepare('SELECT id FROM pauses WHERE user_id = ? AND id != ? AND from_d <= ? AND to_d >= ?').bind(userId, skip, to, from).first();
+  if (id == null && method === 'POST') {
+    const b = await body(req), from = String(b?.from || ''), to = String(b?.to || ''), reason = String(b?.reason || ''), note = String(b?.note || '').trim();
+    const ok = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d);
+    if (!ok(from) || !ok(to) || to < from) return fail(400, 'dates', { message: 'Check the dates: the last day can\'t be before the first.' });
+    if (from < day(today, -60)) return fail(400, 'dates', { message: 'A pause can start at most 60 days back.' });
+    if (to > day(today, 365) || (Date.parse(to) - Date.parse(from)) / 864e5 > 89) return fail(400, 'dates', { message: 'A pause can be up to 90 days. Add another one after it if you need more.' });
+    if (!REASONS.includes(reason)) return fail(400, 'reason', { message: 'Choose a reason.' });
+    if (note.length > 120) return fail(400, 'note', { message: 'Keep the note under 120 characters.' });
+    if (await clash(from, to)) return fail(409, 'overlap', { message: 'That overlaps a pause you already have.' });
+    await env.DB.prepare('INSERT INTO pauses (user_id, from_d, to_d, reason, note) VALUES (?, ?, ?, ?, ?)').bind(userId, from, to, reason, note).run();
+    return json({ pauses: (await bodyOf(env, userId)).pauses }, 201);
+  }
+  if (id == null) return fail(405, 'method');
+  const p = await env.DB.prepare('SELECT from_d, to_d FROM pauses WHERE id = ? AND user_id = ?').bind(id, userId).first();
+  if (!p) return fail(404, 'not_found');
+  if (method === 'DELETE') { await env.DB.prepare('DELETE FROM pauses WHERE id = ?').bind(id).run(); return list(); }
+  if (method === 'PATCH') { // end it early: the last paused day becomes yesterday (or it goes, if it hasn't started)
+    if (p.from_d >= today) await env.DB.prepare('DELETE FROM pauses WHERE id = ?').bind(id).run();
+    else await env.DB.prepare('UPDATE pauses SET to_d = ? WHERE id = ?').bind(p.to_d < today ? p.to_d : day(today, -1), id).run();
+    return list();
+  }
+  return fail(405, 'method');
+}
 async function skinfoldRoute(env, userId, date, method, req) {
   if (method === 'PUT') {
     if (tooSoon(date)) return fail(400, 'date', { message: 'That date is still to come.' });
@@ -204,23 +235,26 @@ const dayDiff = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(
 // how a client is doing, for the coach's dashboard
 async function summaryOf(env, userId) {
   const plan = await planOf(env, userId), w = await workoutsOf(env, userId), t = saDay();
+  const pz = (await env.DB.prepare('SELECT from_d, to_d, reason FROM pauses WHERE user_id = ?').bind(userId).all()).results;
+  const paused = (d) => pz.some((p) => d >= p.from_d && d <= p.to_d);
+  const pauseNow = pz.find((p) => t >= p.from_d && t <= p.to_d) || null;
   const done = Object.values(w).filter((x) => x?.finished && x.date).sort((a, b) => a.n - b.n);
   const dates = new Set(done.map((x) => x.date)), last = done.length ? done.map((x) => x.date).sort().at(-1) : null;
   const start = plan?.start || done[0]?.date || null;
   const end = dates.has(t) ? t : dayAdd(t, -1);
   let from = dayAdd(t, -13); if (start && from < start) from = start;
-  const span = start && end >= from ? dayDiff(from, end) + 1 : 0;
-  let in14 = 0; for (const d of dates) if (d >= from && d <= t) in14++;
+  let span = 0; if (start) for (let d = from; d <= end; d = dayAdd(d, 1)) if (!paused(d)) span++;
+  let in14 = 0; for (const d of dates) if (d >= from && d <= t && !paused(d)) in14++;
   const monday = dayAdd(t, -((new Date(t + 'T00:00:00Z').getUTCDay() + 6) % 7));
   let week = 0; for (const d of dates) if (d >= monday && d <= t) week++;
-  let streak = 0; for (let d = end; dates.has(d); d = dayAdd(d, -1)) streak++;
+  let streak = 0; for (let d = end, k = 0; k < 800 && (dates.has(d) || paused(d)); d = dayAdd(d, -1), k++) if (dates.has(d)) streak++; // a pause doesn't break it
   const acts = await env.DB.prepare('SELECT COUNT(*) AS n FROM activities WHERE user_id = ? AND date >= ?').bind(userId, monday).first();
-  const out = { last, quietDays: null, pct14: span ? Math.round((in14 / span) * 100) : null, days14: span, done14: in14, week, streak, activitiesWeek: acts?.n || 0, next: null, nextTest: null };
+  const out = { pause: pauseNow ? { to: pauseNow.to_d, reason: pauseNow.reason } : null, pausedWeek: [...Array(7)].filter((_, i) => dayAdd(monday, i) <= t && paused(dayAdd(monday, i))).length, last, quietDays: null, pct14: span ? Math.round((in14 / span) * 100) : null, days14: span, done14: in14, week, streak, activitiesWeek: acts?.n || 0, next: null, nextTest: null };
   if (!plan || !Array.isArray(plan.days) || !plan.days.length) return out;
   let cur = 0; while (w[cur]?.finished) cur++;
   const first = dates.has(t) ? dayAdd(t, 1) : t < plan.start ? plan.start : t; // the day the next workout is due
-  out.quietDays = dayDiff(last || plan.start || t, t) - (last ? 1 : 0);
-  if (out.quietDays < 0) out.quietDays = 0;
+  out.quietDays = 0; // days with nothing since the last workout, paused days left out
+  for (let d = last ? dayAdd(last, 1) : plan.start || t; d < t; d = dayAdd(d, 1)) if (!paused(d)) out.quietDays++;
   try {
     out.next = workout(plan, cur).type.name;
     for (let n = cur; n < cur + 400; n++) if (workout(plan, n).type.kind === 'test') { out.nextTest = dayAdd(first, n - cur); break; }
@@ -363,6 +397,8 @@ async function api(req, env, url) {
     await env.DB.prepare('DELETE FROM activities WHERE id = ? AND user_id = ?').bind(+am[1], me.id).run();
     return json({ activities: (await bodyOf(env, me.id)).activities });
   }
+  const pm = path.match(/^\/api\/pauses(?:\/(\d+))?$/);
+  if (pm) return pauseRoute(env, me.id, pm[1] ? +pm[1] : null, method, req);
   const sm = path.match(/^\/api\/skinfolds\/(\d{4}-\d{2}-\d{2})$/);
   if (sm) return skinfoldRoute(env, me.id, sm[1], method, req);
 
@@ -421,6 +457,11 @@ async function api(req, env, url) {
     return json({ client: { id: r.meta.last_row_id, username, name }, tempPassword: temp }, 201);
   }
 
+  const cp = path.match(/^\/api\/coach\/clients\/(\d+)\/pauses(?:\/(\d+))?$/);
+  if (cp) {
+    if (!(await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(+cp[1]).first())) return fail(404, 'not_found');
+    return pauseRoute(env, +cp[1], cp[2] ? +cp[2] : null, method, req);
+  }
   const cs = path.match(/^\/api\/coach\/clients\/(\d+)\/skinfolds\/(\d{4}-\d{2}-\d{2})$/);
   if (cs) {
     if (!(await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(+cs[1]).first())) return fail(404, 'not_found');
@@ -458,7 +499,7 @@ async function api(req, env, url) {
       return json({ ok: true });
     }
     if (!action && method === 'DELETE') {
-      await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'plans WHERE user_id', 'workouts WHERE user_id', 'profiles WHERE user_id', 'weights WHERE user_id', 'skinfolds WHERE user_id', 'activities WHERE user_id', 'consents WHERE user_id'].map((t) => env.DB.prepare(`DELETE FROM ${t} = ?`).bind(id)));
+      await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'plans WHERE user_id', 'workouts WHERE user_id', 'profiles WHERE user_id', 'weights WHERE user_id', 'skinfolds WHERE user_id', 'activities WHERE user_id', 'consents WHERE user_id', 'pauses WHERE user_id'].map((t) => env.DB.prepare(`DELETE FROM ${t} = ?`).bind(id)));
       return json({ ok: true });
     }
   }

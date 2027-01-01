@@ -46,13 +46,20 @@ const current = () => { let n = 0; while (S.w[n]?.finished) n++; return n; };
 const where = (t) => (t.where && S.plan.where?.[t.where]) || '';
 
 // where every workout falls: finished ones on the day they were finished, the rest from today on, one a day
+// ---------- pauses: holiday, illness, injury. The plan waits and the days don't count as missed ----------
+const REASON = { holiday: 'Holiday', illness: 'Illness', injury: 'Injury', other: 'Other' };
+const pausesOf = () => (S.body || EMPTY_BODY).pauses || [];
+const pauseOn = (d) => pausesOf().find((p) => d >= p.from && d <= p.to) || null;
 function timeline() {
   const byDate = {}, dateOf = {}, t = today(), start = S.plan.start || t;
   for (const x of finished()) { (byDate[x.date] ||= []).push({ n: x.n, status: 'done' }); dateOf[x.n] = x.date; }
   const cur = current();
   let d = t < start ? start : t;
   if (d === t && byDate[t]?.length) d = addDays(d, 1);
-  for (let k = 0; k < 430; k++) { const n = cur + k, dd = addDays(d, k); (byDate[dd] ||= []).push({ n, status: k === 0 ? 'current' : 'planned' }); dateOf[n] = dd; }
+  for (let k = 0, dd = d; k < 430; k++, dd = addDays(dd, 1)) { // planned workouts skip paused days
+    for (let g = 0; g < 400 && pauseOn(dd); g++) dd = addDays(dd, 1);
+    const n = cur + k; (byDate[dd] ||= []).push({ n, status: k === 0 ? 'current' : 'planned' }); dateOf[n] = dd;
+  }
   return { byDate, dateOf, cur };
 }
 let T = null;
@@ -168,7 +175,32 @@ async function start(user) {
   await flushPending();
   openApp();
 }
+function renderPauses() {
+  const box = $('pauseBox'); if (!box) return;
+  const t = today(), list = pausesOf().slice().reverse();
+  box.innerHTML = `${list.length ? `<ul class="xlist">${list.map((p) => { const now = t >= p.from && t <= p.to, past = p.to < t;
+      return `<li><span><b>${esc(REASON[p.reason])}</b> · ${esc(dm(p.from))}${p.to !== p.from ? ` to ${esc(dm(p.to))}` : ''}${now ? ' · <b>now</b>' : past ? '' : ' · coming up'}${p.note ? `<br><small>${esc(p.note)}</small>` : ''}</span>
+        <span>${now ? `<button type="button" class="linkish" data-pend="${p.id}">End now</button>` : ''}<button type="button" class="linkish" data-pdel="${p.id}">Delete</button></span></li>`; }).join('')}</ul>` : ''}
+    <div class="xadd">
+      <label class="field">First day<input class="inp" id="pFrom" type="date" value="${t}" min="${addDays(t, -60)}"></label>
+      <label class="field">Last day<input class="inp" id="pTo" type="date" value="${addDays(t, 6)}" min="${addDays(t, -60)}"></label>
+      <label class="field">Reason<select class="inp" id="pWhy"><option value="">Choose</option>${Object.entries(REASON).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+      <label class="field">Note (optional)<input class="inp" id="pNote" maxlength="120" placeholder="e.g. Durban, back on the 12th"></label>
+      <button type="button" class="btn ghost" id="pAdd">Pause my plan</button>
+    </div><p class="err" id="pErr" role="alert"></p>`;
+}
+async function pauseCall(method, url, body) {
+  try { const { pauses } = await call(method, url, body); S.body = { ...S.body, pauses }; saveCache(); memo = new Map(); T = S.plan ? timeline() : null; if (S.plan) sel = { n: T.cur, date: T.dateOf[T.cur] }; refresh(true); renderPauses(); return true; }
+  catch (err) { if ($('pErr')) $('pErr').textContent = err.message; else alert(err.message); return false; }
+}
+document.addEventListener('click', (e) => {
+  if (S.readOnly || !me) return;
+  if (e.target.id === 'pAdd') { if (!$('pWhy').value) { $('pErr').textContent = 'Choose a reason.'; return; } pauseCall('POST', '/api/pauses', { from: $('pFrom').value, to: $('pTo').value, reason: $('pWhy').value, note: $('pNote').value }); return; }
+  const end = e.target.closest('[data-pend]'); if (end) { if (confirm('End the pause now? Your plan carries on from today.')) pauseCall('PATCH', `/api/pauses/${end.dataset.pend}`); return; }
+  const del = e.target.closest('[data-pdel]'); if (del && confirm('Delete this pause? Those days count as normal days again.')) pauseCall('DELETE', `/api/pauses/${del.dataset.pdel}`);
+});
 function showMyData() {
+  renderPauses();
   const c = S.consent, coachMe = me?.role === 'coach';
   $('consentState').textContent = coachMe ? 'Clients agree to this notice the first time they log in.' : c?.at ? `You agreed to this on ${long(c.at.slice(0, 10))}.` : '';
   $('delAsk').hidden = coachMe; $('delState').hidden = coachMe;
@@ -219,6 +251,7 @@ function renderHeader() {
   const ticked = w.list.filter((_, i) => rec?.items?.[i]?.done).length;
   const t = today(), when = T.dateOf[cur] === t ? 'Today' : T.dateOf[cur] > t ? short(T.dateOf[cur]) : 'Waiting for you';
   $('today').innerHTML = `<p class="when">Up next · ${esc(when)}${where(w.type) ? ` · ${esc(where(w.type))}` : ''}</p>
+    ${pauseOn(t) ? `<p class="pausebar">⏸️ Paused until ${esc(long(pauseOn(t).to))} (${esc(REASON[pauseOn(t).reason].toLowerCase())}). Your plan waits. You can still train if you feel up to it.${S.readOnly ? '' : ` <button type="button" class="linkish" data-pend="${pauseOn(t).id}">End the pause now</button>`}</p>` : ''}
     <h2>${esc(w.type.name)}${w.extra ? `: ${esc(w.extra.title)}` : ''}</h2>
     <span class="chip" style="background:${esc(w.type.c)};color:${esc(w.type.t)}">${esc(w.deload ? 'Deload: lighter' : String(w.type.focus || '').split('.')[0])}</span>
     <p class="sum">${esc(summaryLine(w))}</p>
@@ -234,8 +267,8 @@ function renderWeek() {
   $('weekList').innerHTML = days.map((d) => {
     const es = entryOn(d);
     if (!es.length) {
-      const txt = d < (S.plan.start || t) ? 'Before the plan starts' : 'No workout done';
-      return `<button type="button" class="wrow${d === t ? ' today' : ''}" data-date="${d}" style="--c:var(--line)"><span class="d">${esc(fmt(d, { weekday: 'long' }))}<small>${esc(fmt(d, { day: 'numeric', month: 'short' }))}</small></span><span class="t">${txt}<small></small></span><span></span></button>`;
+      const pz = pauseOn(d), txt = pz ? `⏸️ Paused: ${REASON[pz.reason]}` : d < (S.plan.start || t) ? 'Before the plan starts' : d > t ? 'Nothing planned' : 'No workout done';
+      return `<button type="button" class="wrow${d === t ? ' today' : ''}" data-date="${d}" style="--c:var(--line)"><span class="d">${esc(fmt(d, { weekday: 'long' }))}<small>${esc(fmt(d, { day: 'numeric', month: 'short' }))}</small></span><span class="t">${esc(txt)}<small>${pz?.note ? esc(pz.note) : ''}</small></span><span></span></button>`;
     }
     return es.map((e) => {
       const w = workout(e.n);
@@ -258,7 +291,7 @@ function renderMonth() {
     const more = es.length > 1 ? ` +${es.length - 1}` : '';
     return `<button type="button" class="${cls}" ${e ? `data-n="${e.n}"` : `data-date="${d}"`} aria-label="${esc(long(d))}: ${esc(w ? `${w.type.name}, ${stateLabel(e)}` : 'no workout')}">
       <span class="n"><span>${parse(d).getDate()}</span><span class="tick">${es.some((x) => x.status === 'done') ? '✓' : ''}</span></span>
-      ${w ? `<span class="lab${e.status === 'planned' ? ' plan' : ''}" style="background:${esc(w.type.c)};color:${esc(w.type.t)}"><span class="lg">${esc(w.type.name)}${more}</span><span class="sm">${esc(w.type.tiny || w.type.name)}</span></span>` : d >= (S.plan.start || t) && d < t ? '<span class="miss">Missed</span>' : ''}</button>`;
+      ${w ? `<span class="lab${e.status === 'planned' ? ' plan' : ''}" style="background:${esc(w.type.c)};color:${esc(w.type.t)}"><span class="lg">${esc(w.type.name)}${more}</span><span class="sm">${esc(w.type.tiny || w.type.name)}</span></span>` : pauseOn(d) ? `<span class="paused" title="Paused: ${esc(REASON[pauseOn(d).reason])}">Paused</span>` : d >= (S.plan.start || t) && d < t ? '<span class="miss">Missed</span>' : ''}</button>`;
   }).join('');
 }
 function renderYear() {
@@ -850,26 +883,29 @@ function report(days) {
   for (const x of all) (byDate[x.date] ||= []).push(x);
   const end = byDate[t] ? t : addDays(t, -1); // today only counts once something is done
   let from = days ? addDays(t, -(days - 1)) : start; if (from < start) from = start;
-  const span = end < from ? 0 : Math.round((parse(end) - parse(from)) / 864e5) + 1;
+  let span = 0, paused = 0; for (let d = from; d <= end; d = addDays(d, 1)) if (pauseOn(d)) paused++; else span++; // paused days are left out
   const inWin = all.filter((x) => x.date >= from && x.date <= t);
-  const trained = new Set(inWin.map((x) => x.date)).size;
+  const trained = new Set(inWin.filter((x) => !pauseOn(x.date)).map((x) => x.date)).size;
   const sessions = inWin.filter((x) => workout(x.n).type.kind !== 'rest');
   const acts = ((S.body || EMPTY_BODY).activities || []).filter((x) => x.date >= from && x.date <= t);
   const extras = [...inWin.flatMap((x) => x.extras || []), ...acts];
   const cal = inWin.reduce((a, x) => a + (Number(x.cal) || 0), 0) + extras.reduce((a, x) => a + (Number(x.cal) || 0), 0);
   const mins = sessions.reduce((a, x) => a + (Number(x.time) || 0), 0) + extras.reduce((a, x) => a + (Number(x.mins) || 0), 0);
   // streaks: days in a row with a workout finished (a rest day taken counts: it is part of the plan)
-  let cur = 0; for (let d = byDate[t] ? t : addDays(t, -1); byDate[d]; d = addDays(d, -1)) cur++;
+  let cur = 0; for (let d = byDate[t] ? t : addDays(t, -1), k = 0; k < 800 && (byDate[d] || pauseOn(d)); d = addDays(d, -1), k++) if (byDate[d]) cur++; // a pause doesn't break a streak
   let best = 0, run = 0, prev = null;
-  for (const d of Object.keys(byDate).sort()) { run = prev && addDays(prev, 1) === d ? run + 1 : 1; best = Math.max(best, run); prev = d; }
+  for (const d of Object.keys(byDate).sort()) {
+    let joined = !!prev; if (prev) for (let g = addDays(prev, 1); g < d; g = addDays(g, 1)) if (!pauseOn(g)) { joined = false; break; }
+    run = joined ? run + 1 : 1; best = Math.max(best, run); prev = d;
+  }
   const byWhat = {}; for (const x of extras) { const k = x.what || 'Other'; byWhat[k] = byWhat[k] || { n: 0, mins: 0 }; byWhat[k].n++; byWhat[k].mins += Number(x.mins) || 0; }
   // weeks (Monday to Sunday), the last 12 that reach into the window
   const weeks = []; for (let m = mondayOf(t), i = 0; i < 12 && addDays(m, 6) >= start; i++, m = addDays(m, -7)) {
     const ds = all.filter((x) => x.date >= m && x.date <= addDays(m, 6));
     const own = ((S.body || EMPTY_BODY).activities || []).filter((x) => x.date >= m && x.date <= addDays(m, 6)).length;
-    weeks.unshift({ m, days: new Set(ds.map((x) => x.date)).size, extras: own + ds.reduce((a, x) => a + (x.extras?.length || 0), 0) });
+    weeks.unshift({ m, paused: [...Array(7)].filter((_, i) => pauseOn(addDays(m, i))).length, days: new Set(ds.map((x) => x.date)).size, extras: own + ds.reduce((a, x) => a + (x.extras?.length || 0), 0) });
   }
-  return { from, end, span, trained, missed: Math.max(0, span - trained), pct: span ? Math.round((trained / span) * 100) : null, done: inWin.length, cal, sessions: sessions.length, extras, byWhat, mins, cur, best, weeks };
+  return { from, end, span, paused, trained, missed: Math.max(0, span - trained), pct: span ? Math.round((trained / span) * 100) : null, done: inWin.length, cal, sessions: sessions.length, extras, byWhat, mins, cur, best, weeks };
 }
 function changeRows(from) {
   const rows = [], ts = testData(), b = S.body || EMPTY_BODY;
@@ -888,7 +924,7 @@ function renderReport() {
   const word = R.pct == null ? '' : R.pct >= 90 ? 'Excellent consistency.' : R.pct >= 75 ? 'Good consistency.' : R.pct >= 50 ? 'Fair: aim for a workout (or the rest day) every day.' : 'Low: the plan waits for you, so pick it up again today.';
   const maxW = 7, rows = changeRows(R.from);
   box.innerHTML = `<div class="seg" role="group" aria-label="Report period">${opts.map(([d, l]) => `<button type="button" data-rp="${d}" aria-pressed="${repDays === d}">${l}</button>`).join('')}</div>
-    <p class="meta">${R.span ? `${esc(long(R.from))} to ${esc(long(R.end))} · ${R.span} day${R.span > 1 ? 's' : ''}` : 'Nothing to report yet in this period.'}</p>
+    <p class="meta">${R.span ? `${esc(long(R.from))} to ${esc(long(R.end))} · ${R.span} day${R.span > 1 ? 's' : ''}${R.paused ? ` (and ${R.paused} paused day${R.paused > 1 ? 's' : ''}, left out)` : ''}` : 'Nothing to report yet in this period.'}</p>
     <div class="stats">
       <div><b>${R.pct == null ? '–' : `${R.pct}%`}</b><span>Consistency: ${R.trained} of ${R.span} days done</span></div>
       <div><b>${R.cur}</b><span>Day streak now · best ${R.best}</span></div>
@@ -898,8 +934,8 @@ function renderReport() {
       ${R.cal ? `<div><b>${R.cal.toLocaleString('en-ZA')}</b><span>Calories burnt (where logged)</span></div>` : ''}
     </div>
     ${word ? `<p class="flag${R.pct >= 75 ? ' good' : ''}">${esc(word)}</p>` : ''}
-    ${R.weeks.length ? `<div class="chart"><h3>Days done each week</h3><p>Monday to Sunday, out of 7. A dot above a bar is an own activity.</p>
-      <div class="wbars" role="img" aria-label="Days done each week: ${R.weeks.map((w) => `${dm(w.m)} ${w.days}`).join(', ')}">${R.weeks.map((w) => `<div class="wb" title="Week of ${esc(dm(w.m))}: ${w.days} of 7 days${w.extras ? `, ${w.extras} extra${w.extras > 1 ? 's' : ''}` : ''}"><span class="x">${'•'.repeat(Math.min(w.extras, 5))}</span><i style="height:${(w.days / maxW) * 100}%"></i><b>${w.days}</b><small>${esc(dm(w.m))}</small></div>`).join('')}</div></div>` : ''}
+    ${R.weeks.length ? `<div class="chart"><h3>Days done each week</h3><p>Monday to Sunday, out of 7. A dot above a bar is an own activity; grey is paused.</p>
+      <div class="wbars" role="img" aria-label="Days done each week: ${R.weeks.map((w) => `${dm(w.m)} ${w.days}`).join(', ')}">${R.weeks.map((w) => `<div class="wb" title="Week of ${esc(dm(w.m))}: ${w.days} of 7 days${w.paused ? ` (${w.paused} paused)` : ''}${w.extras ? `, ${w.extras} extra${w.extras > 1 ? 's' : ''}` : ''}"><span class="x">${'•'.repeat(Math.min(w.extras, 5))}</span>${w.paused ? `<i class="pz" style="height:${(Math.min(w.paused, maxW - w.days) / maxW) * 100}%"></i>` : ''}<i style="height:${(w.days / maxW) * 100}%"></i><b>${w.days}</b><small>${esc(dm(w.m))}</small></div>`).join('')}</div></div>` : ''}
     ${Object.keys(R.byWhat).length ? `<div class="chart"><h3>Own activities</h3><ul class="info">${Object.entries(R.byWhat).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `<li><span>${esc(k)}</span><span>${v.n} time${v.n > 1 ? 's' : ''}${v.mins ? ` · ${v.mins} min` : ''}</span></li>`).join('')}</ul></div>` : ''}
     ${rows.length ? `<div class="chart"><h3>What changed</h3><ul class="info">${rows.map(([l, [a, z], u, good]) => { const d = z.v - a.v, better = good === 0 ? '' : d * good > 0 ? ' ✓' : ''; return `<li><span>${esc(l)}</span><span>${v1(a.v)}${u} → <b>${v1(z.v)}${u}</b> (${esc(signed(d, u))})${better}</span></li>`; }).join('')}</ul><p class="note">First and latest in this period.</p></div>` : ''}`;
   for (const btn of box.querySelectorAll('[data-rp]')) btn.onclick = () => { repDays = +btn.dataset.rp; renderReport(); };
@@ -1050,7 +1086,9 @@ async function renderClients() {
       if (c.disabled) f.push(['off', 'Switched off', 9]);
       else if (c.mustChange) f.push(['warn', 'Has not logged in yet', 3]);
       else if (!c.consent?.version || c.consent.version < privacyVersion) f.push(['warn', 'Has not agreed to the privacy notice yet', 2]);
+      if (s.pause) f.push(['off', `⏸️ Paused until ${fmt(s.pause.to, { day: 'numeric', month: 'short' })} (${REASON[s.pause.reason].toLowerCase()})`, 8]);
       if (!c.planAt) f.push(['warn', 'No plan yet', 1]);
+      else if (s.pause) { /* nothing to chase while paused */ }
       else if (s.quietDays >= 3) f.push(['bad', s.last ? `Quiet: last workout ${ago(s.last)}` : `Quiet: no workout for ${s.quietDays} days`, 1]);
       else if (s.pct14 != null && s.pct14 < 60 && s.days14 >= 7) f.push(['warn', `Low consistency: ${s.pct14}% in 14 days`, 4]);
       return f;
@@ -1058,6 +1096,7 @@ async function renderClients() {
     const rank = (c) => (c.role === 'coach' ? -1 : Math.min(99, ...flags(c).map((x) => x[2])));
     const sorted = [...clients].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
     const people = clients.filter((c) => c.role !== 'coach' && !c.disabled), attention = people.filter((c) => flags(c).some((x) => x[0] !== 'off'));
+    const pausedNow = people.filter((c) => c.summary?.pause);
     const onTrack = people.filter((c) => c.planAt && !flags(c).length);
     const tested = people.filter((c) => c.summary?.nextTest && Math.round((parse(c.summary.nextTest) - parse(t)) / 864e5) <= 7);
     $('dash').innerHTML = `<div class="stats">
@@ -1065,6 +1104,7 @@ async function renderClients() {
         <div><b>${onTrack.length}</b><span>On track</span></div>
         <div><b>${attention.length}</b><span>Need you</span></div>
         <div><b>${tested.length}</b><span>Test day within 7 days</span></div>
+        ${pausedNow.length ? `<div><b>${pausedNow.length}</b><span>Paused now</span></div>` : ''}
       </div>
       ${attention.length ? `<p class="flag">Start with: ${attention.map((c) => `<b>${esc(firstName(c.name))}</b> (${esc(flags(c)[0][1].split(':')[0].split(' (')[0].toLowerCase())})`).join(', ')}.</p>` : people.length ? '<p class="flag good">Everyone is on track.</p>' : ''}`;
     list.innerHTML = sorted.map((c) => { const s = c.summary || {}, fl = flags(c);
@@ -1073,13 +1113,24 @@ async function renderClients() {
       ${fl.length ? `<div>${fl.map(([k, txt]) => `<span class="pill ${k}">${esc(txt)}</span>`).join('')}</div>` : c.planAt ? '<div><span class="pill ok">On track</span></div>' : ''}
       ${c.planAt ? `<ul class="info dsum">
         <li><span>Last workout</span><span>${s.last ? `${esc(ago(s.last))} · ${esc(fmt(s.last, { weekday: 'short', day: 'numeric', month: 'short' }))}` : 'None yet'}</span></li>
-        <li><span>This week</span><span>${s.week} of 7 days${s.activitiesWeek ? ` · ${s.activitiesWeek} own activit${s.activitiesWeek > 1 ? 'ies' : 'y'}` : ''}</span></li>
+        <li><span>This week</span><span>${s.week} of 7 days${s.pausedWeek ? ` (${s.pausedWeek} paused)` : ''}${s.activitiesWeek ? ` · ${s.activitiesWeek} own activit${s.activitiesWeek > 1 ? 'ies' : 'y'}` : ''}</span></li>
         <li><span>Last 14 days</span><span>${s.pct14 == null ? '–' : `${s.pct14}% (${s.done14} of ${s.days14} days)`}${s.streak > 1 ? ` · ${s.streak}-day streak` : ''}</span></li>
         ${s.next ? `<li><span>Up next</span><span>${esc(s.next)}</span></li>` : ''}
         ${s.nextTest ? `<li><span>Next test day</span><span>${esc(fmt(s.nextTest, { weekday: 'short', day: 'numeric', month: 'short' }))}${s.nextTest === t ? ' (today)' : ''}</span></li>` : ''}
       </ul>` : ''}
       <div class="acts">${c.role === 'coach' ? '' : `<button type="button" data-view="${c.id}">View their plan</button><button type="button" data-reset="${c.id}">New password</button><button type="button" data-off="${c.id}" data-now="${c.disabled ? 1 : 0}">${c.disabled ? 'Switch on' : 'Switch off'}</button><button type="button" class="danger" data-del="${c.id}" data-name="${esc(c.name)}">Delete</button>`}</div>
+      ${c.role === 'coach' ? '' : `<details class="cpause"><summary>Add a pause (holiday, illness, injury)</summary><div class="xadd">
+        <label class="field">First day<input class="inp" type="date" data-pf value="${t}"></label><label class="field">Last day<input class="inp" type="date" data-pt value="${addDays(t, 6)}"></label>
+        <label class="field">Reason<select class="inp" data-pw><option value="">Choose</option>${Object.entries(REASON).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+        <label class="field">Note (optional)<input class="inp" data-pn maxlength="120"></label>
+        <button type="button" class="btn ghost" data-cpause="${c.id}">Pause ${esc(firstName(c.name))}'s plan</button></div><p class="err" role="alert"></p></details>`}
     </div>`; }).join('');
+    for (const b of list.querySelectorAll('[data-cpause]')) b.onclick = async () => {
+      const box = b.closest('details'), v = (q) => box.querySelector(q).value, err = box.querySelector('.err');
+      if (!v('[data-pw]')) { err.textContent = 'Choose a reason.'; return; }
+      try { await call('POST', `/api/coach/clients/${b.dataset.cpause}/pauses`, { from: v('[data-pf]'), to: v('[data-pt]'), reason: v('[data-pw]'), note: v('[data-pn]') }); renderClients(); }
+      catch (e) { err.textContent = e.message; }
+    };
   } catch (err) { list.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
   try { const { key } = await call('GET', '/api/coach/key'); $('keyState').textContent = key ? `A key was made on ${fmt(key.createdAt.slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' })}.` : 'No key yet.'; } catch { /* */ }
 }

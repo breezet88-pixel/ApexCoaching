@@ -297,7 +297,7 @@ function openApp() {
 
 // ---------- view state ----------
 let sel = { n: null, date: today() }, weekRef = mondayOf(today()), monthRef = today().slice(0, 7);
-const VIEWS = ['week', 'month', 'year', 'activity', 'progress', 'clients', 'profile', 'install', 'help', 'privacy'];
+const VIEWS = ['week', 'month', 'year', 'activity', 'progress', 'library', 'clients', 'profile', 'install', 'help', 'privacy'];
 const PLAN_VIEWS = ['week', 'month', 'year', 'activity', 'progress'];
 const view = () => { const h = location.hash.slice(1) === 'settings' ? 'profile' : location.hash.slice(1); return VIEWS.includes(h) && (h !== 'clients' || me?.role === 'coach') ? h : 'week'; };
 const entryOn = (d) => T.byDate[d] || [];
@@ -439,6 +439,7 @@ fetch('demos/library.json').then((r) => r.json()).then((j) => {
   demoLib = j.moves || {};
   const typing = document.activeElement?.matches?.('input,textarea');
   if (S.plan && !typing && !$('s-app').hidden) renderDetail();
+  if (view() === 'library' && me) renderLibrary();
 }).catch(() => { /* offline before the first load: no demos */ });
 function demoFor(name) {
   const m = S.plan?.demos?.[name], [key, note] = Array.isArray(m) ? m : [m || name, ''];
@@ -453,6 +454,32 @@ function demoBody(d) {
     ${d.muscles ? `<p class="note">Works: ${esc(d.muscles)}</p>` : ''}
     <p class="note">⚠️ The demos are drawings, so a few are not exactly right. Follow the written steps, and ask your coach if you are not sure.</p>`;
 }
+// ---------- the exercise library: every demo, grouped by body part, with a search ----------
+const LIB_GROUPS = ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs and glutes', 'Core', 'Full body and power', 'Cardio', 'Stretches and mobility'];
+function libGroup(name, d) {
+  const mus = String(d.muscles || '').toLowerCase(), first = mus.split(',')[0].trim();
+  if (/stretch|mobility/.test(mus)) return 'Stretches and mobility';
+  if (/treadmill|bike|skierg|sled|jumping jack|battle rope|high knees/i.test(name)) return 'Cardio';
+  if (/^whole body/.test(first) || (first === 'legs' && /shoulders/.test(mus))) return 'Full body and power';
+  if (/chest/.test(first)) return 'Chest';
+  if (/^(back|lats|upper back|lower back|rear shoulders)/.test(first)) return 'Back';
+  if (/shoulders/.test(first)) return 'Shoulders';
+  if (/^(biceps|triceps|forearms)/.test(first)) return 'Arms';
+  if (/^(abs|core|deep core|obliques|grip|serratus)/.test(first)) return 'Core';
+  return 'Legs and glutes';
+}
+function renderLibrary() {
+  const q = $('libQ').value.trim().toLowerCase();
+  const names = Object.keys(demoLib);
+  if (!names.length) { $('libBox').innerHTML = `<p class="note">${navigator.onLine ? 'Loading the demos…' : 'The demos load once you are online.'}</p>`; return; }
+  const hit = names.filter((n) => !q || `${n} ${demoLib[n].muscles || ''}`.toLowerCase().includes(q));
+  if (!hit.length) { $('libBox').innerHTML = '<p class="note">No move matches that. Try another word.</p>'; return; }
+  const by = {};
+  for (const n of hit) (by[libGroup(n, demoLib[n])] ||= []).push(n);
+  $('libBox').innerHTML = LIB_GROUPS.filter((g) => by[g]).map((g) => `<div class="set libgrp"><h3>${esc(g)} <span class="mut">(${by[g].length})</span></h3>
+    <ul class="wcl">${by[g].sort((a, b) => a.localeCompare(b)).map((n) => `<li class="hasdemo"><details class="demo mini"><summary><span>${esc(n)} <i>▶ demo</i></span><span>${esc(String(demoLib[n].muscles || '').split(',')[0])}</span></summary>${demoBody({ ...demoLib[n], key: n, note: '' })}</details></li>`).join('')}</ul></div>`).join('');
+}
+$('libQ').addEventListener('input', () => renderLibrary());
 const demoBox = (name) => { const d = demoFor(name); return d ? `<details class="demo"><summary>▶ Show demo</summary>${demoBody(d)}</details>` : ''; };
 
 // ---------- the short summary of a workout: what it works, how many exercises, about how long ----------
@@ -1400,12 +1427,15 @@ function refresh(detail) {
   const v = view(), planView = PLAN_VIEWS.includes(v);
   const needsPlan = planView && v !== 'progress' && v !== 'activity' && !S.plan;
   for (const k of VIEWS) { $(`v-${k}`).hidden = k !== v || needsPlan; $(`t-${k}`)?.classList.toggle('on', k === v); }
+  const on = $(`t-${v}`), bar = on?.parentElement; // keep the chosen tab in sight on a narrow phone
+  if (on && bar) bar.scrollLeft = Math.max(0, on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2);
   $('v-noplan').hidden = !needsPlan;
   if (needsPlan) renderNoPlan();
   $('detail').hidden = !S.plan || !['week', 'month', 'year'].includes(v);
   if (v === 'progress') renderProgress();
   else if (v === 'activity') renderActivity();
   else if (planView && S.plan) { if (v === 'week') renderWeek(); else if (v === 'month') renderMonth(); else renderYear(); }
+  if (v === 'library') renderLibrary();
   if (v === 'clients') renderClients();
   if (v === 'profile') showMyData();
   if (v === 'help') $('saveWhere').textContent = navigator.onLine ? 'Your log is saved online, so it is the same on every device you log in on.' : 'Offline: your log is kept on this phone until you are back online.';

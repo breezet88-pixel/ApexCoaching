@@ -114,7 +114,7 @@ input.n:disabled{opacity:.6}
 .finish h3{font-size:22px}
 .finish .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
 .finish .row label{flex:1 1 160px;font-size:14px;font-weight:600;color:var(--mut)}
-textarea,input[type=date]{width:100%;font:16px/1.5 Inter,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+textarea,input[type=date],input[type=search]{width:100%;font:16px/1.5 Inter,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 textarea{min-height:90px;resize:vertical}
 .info{margin:10px 0;padding:0;list-style:none;display:grid;gap:6px}
 .info li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:6px 0}
@@ -304,3 +304,5 @@ fieldset.health{border:1px solid var(--line);border-radius:12px;padding:10px 12p
 .flag.bad ul{margin:6px 0 6px 18px;padding:0}details.msg pre{white-space:pre-wrap;font:inherit;font-size:13px;background:var(--card2,#e4e4e4);padding:10px;border-radius:10px}
 .hq .yn input[type=radio]{width:22px;height:22px;flex:0 0 22px;margin:0;accent-color:var(--redink)}
 .hq{display:block}.hq>span:first-child{display:block}.hq .yn{gap:24px;margin-top:2px}.hq .yn label{font-weight:600}
+.libsearch{display:block;font-weight:700;margin:8px 0 12px}.libsearch input{display:block;width:100%;margin-top:4px}
+.libgrp h3{margin:0 0 6px}.libgrp .mut{color:var(--mut);font-weight:400;font-size:14px}

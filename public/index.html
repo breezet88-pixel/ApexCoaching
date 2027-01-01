@@ -73,6 +73,7 @@
           <div class="mhead"><b id="mName"></b><small id="mUser"></small></div>
           <a href="#profile">My profile</a>
           <a href="#install" id="mInstall">Install the app</a>
+          <a href="#library">Exercise library</a>
           <a href="#help">How it works</a>
           <a href="#privacy">Privacy</a>
           <button type="button" data-logout>Log out</button>
@@ -90,6 +91,7 @@
   <a href="#year" id="t-year">Year</a>
   <a href="#activity" id="t-activity">My activity</a>
   <a href="#progress" id="t-progress">Progress</a>
+  <a href="#library" id="t-library">Exercises</a>
   <a href="#clients" id="t-clients" hidden>Clients</a>
 </div></nav>
 <main class="wrap">
@@ -216,6 +218,12 @@
   <section id="v-activity" hidden>
     <div class="bar"><h2 id="actTitle">My activity</h2></div>
     <div id="actBox"></div>
+  </section>
+  <section id="v-library" hidden>
+    <div class="bar"><h2>Exercise library</h2></div>
+    <p class="note">Every move with a demo. Tap a move to see how to do it.</p>
+    <label class="libsearch">Search <input type="search" id="libQ" placeholder="Move or muscle, e.g. squat, chest" autocomplete="off"></label>
+    <div id="libBox"></div>
   </section>
   <section id="v-help" hidden>
     <h2 class="vt">How it works</h2>

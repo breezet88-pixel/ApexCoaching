@@ -20,6 +20,86 @@
    "muscles": "Lower back, glutes, hamstrings",
    "image": "demos/apex-back-extension.webp"
   },
+  "Band chest fly": {
+   "how": "With a band fixed behind you at chest height, bring your arms together in front of your chest in a hugging move.",
+   "points": [
+    "Slight bend in the elbows",
+    "Staggered stance",
+    "Slow on the way back"
+   ],
+   "muscles": "Chest, front shoulders",
+   "image": "demos/apex-band-chest-fly.webp"
+  },
+  "Band dislocate": {
+   "how": "Hold a band wide with straight arms and lift it over your head and back behind you, then return.",
+   "points": [
+    "Arms stay straight",
+    "Go wider if it is tight",
+    "Slow and gentle"
+   ],
+   "muscles": "Shoulders (mobility)",
+   "image": "demos/apex-band-dislocate.webp"
+  },
+  "Band face pull": {
+   "how": "With a band fixed at face height, pull the handles towards your face, elbows high and wide.",
+   "points": [
+    "Elbows at shoulder height",
+    "Squeeze your shoulder blades",
+    "Slow on the way back"
+   ],
+   "muscles": "Rear shoulders, upper back",
+   "image": "demos/apex-band-face-pull.webp"
+  },
+  "Band lateral walk": {
+   "how": "With a band just above your knees, stay in a half squat and step sideways, keeping tension on the band.",
+   "points": [
+    "Half squat, chest up",
+    "Feet do not come together",
+    "Step sideways, keep the band tight"
+   ],
+   "muscles": "Outer hips (glute medius)",
+   "image": "demos/apex-band-lateral-walk.webp"
+  },
+  "Band pull-apart": {
+   "how": "Hold a band in front of you at shoulder height and pull it apart until it touches your chest.",
+   "points": [
+    "Arms stay straight",
+    "Squeeze your shoulder blades",
+    "Slow on the way back"
+   ],
+   "muscles": "Rear shoulders, upper back",
+   "image": "demos/apex-band-pull-apart.webp"
+  },
+  "Band straight-arm pulldown": {
+   "how": "With a band fixed high, hold it with straight arms in front of you and pull down to your thighs.",
+   "points": [
+    "Arms stay straight",
+    "Lean forward a little",
+    "Squeeze your lats at the bottom"
+   ],
+   "muscles": "Lats, core",
+   "image": "demos/apex-band-straight-arm-pulldown.webp"
+  },
+  "Band terminal knee extension": {
+   "how": "With a band behind your knee fixed to a post, start with the knee slightly bent, then straighten it against the band.",
+   "points": [
+    "Heel stays down",
+    "Squeeze your thigh when straight",
+    "Slow and controlled"
+   ],
+   "muscles": "Quads (knee support)",
+   "image": "demos/apex-band-terminal-knee-extension.webp"
+  },
+  "Band triceps pushdown": {
+   "how": "With a band fixed high, hold the handles at chest height and push down until your arms are straight.",
+   "points": [
+    "Elbows stay by your sides",
+    "Squeeze at the bottom",
+    "Slow on the way up"
+   ],
+   "muscles": "Triceps",
+   "image": "demos/apex-band-triceps-pushdown.webp"
+  },
   "Barbell back squat": {
    "how": "With the bar on your upper back, squat down until your thighs are level or lower, then stand up.",
    "points": [
@@ -200,6 +280,16 @@
    "muscles": "Core, glutes, lower back",
    "image": "demos/apex-bird-dog-crunch.webp"
   },
+  "Bodyweight hip hinge": {
+   "how": "Hands on your hips, push your hips back and lean forward with a flat back, then stand up.",
+   "points": [
+    "Soft knees",
+    "Back stays flat",
+    "Feel the stretch in the back of your legs"
+   ],
+   "muscles": "Hamstrings, glutes (learning the hinge)",
+   "image": "demos/apex-bodyweight-hip-hinge.webp"
+  },
   "Box jump": {
    "how": "Stand in front of a box, swing your arms, jump up and land softly on top. Stand tall, then step down.",
    "points": [
@@ -240,6 +330,26 @@
    "muscles": "Whole body, heart and lungs",
    "image": "demos/apex-burpee-deadlift.webp"
   },
+  "Cable crunch": {
+   "how": "Kneel facing a high cable, hold the rope by your head and curl your chest down towards your knees.",
+   "points": [
+    "Hips stay still",
+    "Round your back, use your abs",
+    "Slow on the way up"
+   ],
+   "muscles": "Abs",
+   "image": "demos/apex-cable-crunch.webp"
+  },
+  "Cable pull-through": {
+   "how": "Face away from a low cable with the rope between your legs. Push your hips back, then drive them forward to stand tall.",
+   "points": [
+    "Hinge at the hips, knees only slightly bent",
+    "Back flat, arms just hold the rope",
+    "Squeeze your glutes at the top"
+   ],
+   "muscles": "Glutes, hamstrings",
+   "image": "demos/apex-cable-pull-through.webp"
+  },
   "Cable woodchop": {
    "how": "Set the cable high, hold the handle with both hands and pull it down across your body to the opposite hip.",
    "points": [
@@ -259,6 +369,16 @@
    ],
    "muscles": "Biceps",
    "image": "demos/apex-concentration-curl.webp"
+  },
+  "Crunch on the mat": {
+   "how": "Lie on your back with knees bent, hands by your head, and curl your shoulders off the mat.",
+   "points": [
+    "Do not pull your neck",
+    "Lower back stays down",
+    "Breathe out as you curl up"
+   ],
+   "muscles": "Abs",
+   "image": "demos/apex-crunch-on-the-mat.webp"
   },
   "Dead bug": {
    "how": "Lying on your back, reach the opposite arm and leg away slowly, keeping your back down.",
@@ -530,6 +650,16 @@
    "muscles": "Grip, core, traps, legs",
    "image": "demos/apex-farmer-s-carry.webp"
   },
+  "Forearm plank": {
+   "how": "On your forearms and toes, hold your body in a straight line from head to heels.",
+   "points": [
+    "Elbows under shoulders",
+    "Squeeze glutes and abs",
+    "Knees down to make it easier"
+   ],
+   "muscles": "Core",
+   "image": "demos/apex-forearm-plank.webp"
+  },
   "Front raise": {
    "how": "Lift the dumbbells in front of you to shoulder height, then lower slowly.",
    "points": [
@@ -640,6 +770,16 @@
    "muscles": "Abs",
    "image": "demos/apex-hollow-rock.webp"
   },
+  "Incline dumbbell curl": {
+   "how": "Sit back on an incline bench, arms hanging, and curl the dumbbells up.",
+   "points": [
+    "Keep your back on the bench",
+    "Elbows stay back",
+    "Lower slowly"
+   ],
+   "muscles": "Biceps",
+   "image": "demos/apex-incline-dumbbell-curl.webp"
+  },
   "Incline dumbbell press": {
    "how": "On a bench set to an incline, press the dumbbells up from your shoulders until your arms are straight.",
    "points": [
@@ -669,6 +809,16 @@
    ],
    "muscles": "Chest, shoulders, triceps",
    "image": "demos/apex-incline-push-up.webp"
+  },
+  "Incline treadmill walk": {
+   "how": "Set the treadmill on an incline and walk at a steady pace without holding on.",
+   "points": [
+    "Stand tall",
+    "Arms swing naturally",
+    "Lower the incline if you have to hold on"
+   ],
+   "muscles": "Legs, glutes, heart and lungs",
+   "image": "demos/apex-incline-treadmill-walk.webp"
   },
   "Jumping jack": {
    "how": "Jump your feet apart while lifting your arms overhead, then jump back to the start.",
@@ -749,6 +899,16 @@
    ],
    "muscles": "Glutes, hamstrings, lower back, core, grip",
    "image": "demos/apex-kettlebell-swing.webp"
+  },
+  "Lat stretch, holding a door frame": {
+   "how": "Hold a door frame at shoulder height, then sit your hips back and down until you feel a stretch down your side.",
+   "points": [
+    "Arm stays straight",
+    "Breathe slowly",
+    "Hold 20 to 30 seconds each side"
+   ],
+   "muscles": "Lats (stretch)",
+   "image": "demos/apex-lat-stretch-holding-a-door-frame.webp"
   },
   "Lateral bound": {
    "how": "Jump sideways off one leg and land softly on the other, then bound back.",
@@ -970,6 +1130,16 @@
    "muscles": "Whole body, grip",
    "image": "demos/apex-sandbag-clean.webp"
   },
+  "Scapular push-up": {
+   "how": "In a high plank with straight arms, let your chest sink between your shoulders, then push the floor away.",
+   "points": [
+    "Arms stay straight",
+    "Only the shoulder blades move",
+    "Slow reps"
+   ],
+   "muscles": "Serratus, shoulders",
+   "image": "demos/apex-scapular-push-up.webp"
+  },
   "Seated calf raise": {
    "how": "Sit in the calf machine with pads on your thighs, lower your heels, then push up onto your toes.",
    "points": [
@@ -1069,6 +1239,16 @@
    ],
    "muscles": "Legs, glutes, heart and lungs",
    "image": "demos/apex-sprint-drive-curved-treadmill.webp"
+  },
+  "Stationary bike": {
+   "how": "Set the seat so your knee is slightly bent at the bottom, then pedal at the pace your workout asks for.",
+   "points": [
+    "Seat at hip height",
+    "Back straight, shoulders relaxed",
+    "Turn up the resistance for hard parts"
+   ],
+   "muscles": "Legs, heart and lungs",
+   "image": "demos/apex-stationary-bike.webp"
   },
   "Suitcase carry": {
    "how": "Hold one heavy weight in one hand and walk tall without leaning.",

@@ -60,5 +60,15 @@ jobs:
         env:
           COACH_PASSWORD: ${{ secrets.COACH_PASSWORD }}
         run: |
-          if [ -n "$COACH_PASSWORD" ]; then printf '%s' "$COACH_PASSWORD" | npx -y wrangler@4 secret put COACH_PASSWORD
-          else echo "::warning::Add the COACH_PASSWORD secret in GitHub, then run this workflow again, to create the coach log-in."; fi
+          PW=$(printf '%s' "$COACH_PASSWORD" | tr -d '[:space:]')
+          if [ -z "$PW" ]; then
+            echo "::warning::Add the COACH_PASSWORD secret in GitHub, then run this workflow again, to create the coach log-in."; exit 0
+          fi
+          # The coach's rule: exactly 4 letters and 2 numbers, at least 1 capital. Says what is off, never the password.
+          LETTERS=$(printf '%s' "$PW" | tr -cd 'A-Za-z' | wc -c); NUMBERS=$(printf '%s' "$PW" | tr -cd '0-9' | wc -c)
+          CAPS=$(printf '%s' "$PW" | tr -cd 'A-Z' | wc -c); OTHER=$(( ${#PW} - LETTERS - NUMBERS ))
+          if [ "$LETTERS" -ne 4 ] || [ "$NUMBERS" -ne 2 ] || [ "$CAPS" -lt 1 ] || [ "$OTHER" -ne 0 ]; then
+            echo "::error::COACH_PASSWORD must be exactly 4 letters and 2 numbers with at least 1 capital. The saved one has $LETTERS letters ($CAPS capital), $NUMBERS numbers and $OTHER other characters. Save it again in GitHub."
+            exit 1
+          fi
+          printf '%s' "$PW" | npx -y wrangler@4 secret put COACH_PASSWORD

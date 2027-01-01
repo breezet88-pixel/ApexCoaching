@@ -1,0 +1,11 @@
+{
+  "name": "apex-coaching",
+  "private": true,
+  "type": "module",
+  "description": "Apex Coaching: personal training plans with log-ins, on Cloudflare Workers and D1.",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.mjs",
+    "dev": "node --disable-warning=ExperimentalWarning tools/dev.mjs"
+  }
+}

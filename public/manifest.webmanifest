@@ -1,0 +1,16 @@
+{
+  "name": "Apex Coaching",
+  "short_name": "Apex Coaching",
+  "description": "Your personal training plan from Coach Breeze: every workout in order, with your reps, weights, times and progress.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#d6d6d6",
+  "theme_color": "#2e2e2e",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

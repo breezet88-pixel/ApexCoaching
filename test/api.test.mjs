@@ -1,0 +1,158 @@
+// The server, end to end, on an in-memory database: accounts, passwords, privacy between clients, the workout order.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import worker, { goodPassword, tempPassword } from '../worker/index.js';
+import { d1 } from '../tools/d1.mjs';
+
+const plan = JSON.parse(readFileSync(new URL('./fixtures/plan.json', import.meta.url)));
+const COACH_PW = 'Coach9x7';
+const fresh = (extra = {}) => ({ DB: d1(), COACH_PASSWORD: COACH_PW, COACH_USERNAME: 'coach', ...extra });
+
+function client(env, ip = '1.2.3.4') {
+  let cookie = '';
+  return async (method, path, data, headers = {}) => {
+    const r = await worker.fetch(new Request(`https://apex.test${path}`, {
+      method, headers: { ...(data ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}), 'cf-connecting-ip': ip, ...headers },
+      body: data ? JSON.stringify(data) : undefined,
+    }), env);
+    const set = r.headers.get('set-cookie'); if (set) cookie = set.split(';')[0];
+    return { status: r.status, body: await r.json(), setCookie: set };
+  };
+}
+async function coach(env) { const c = client(env); const r = await c('POST', '/api/login', { username: 'coach', password: COACH_PW }); assert.equal(r.status, 200); return c; }
+async function newClient(env, c, name) { const r = await c('POST', '/api/coach/clients', { name }); assert.equal(r.status, 201); return r.body; }
+async function loginAndSet(env, username, temp, next, ip) {
+  const c = client(env, ip);
+  assert.equal((await c('POST', '/api/login', { username, password: temp })).status, 200);
+  assert.equal((await c('POST', '/api/password', { current: temp, next })).status, 200);
+  return c;
+}
+
+test('the password rule: exactly 4 letters and 2 numbers, at least 1 capital', () => {
+  for (const ok of ['Brz4k7', 'AB12cd', '1a2BcD', 'ABCD12']) assert.ok(goodPassword(ok), ok);
+  for (const bad of ['brz4k7', 'Brz4k', 'Brz4k78', 'Brzak7', 'Br4k77', 'Brz4k!', 'Brz 47', '', null]) assert.ok(!goodPassword(bad), String(bad));
+  for (let i = 0; i < 200; i++) { const t = tempPassword(); assert.ok(goodPassword(t), t); assert.doesNotMatch(t, /[O0Il1]/); }
+});
+
+test('the coach account comes from the secret, with a session cookie that is HttpOnly, Secure and SameSite=Strict', async () => {
+  const env = fresh(), c = client(env);
+  assert.equal((await c('GET', '/api/me')).status, 401);
+  const r = await c('POST', '/api/login', { username: 'Coach', password: COACH_PW });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.user.role, 'coach');
+  assert.match(r.setCookie, /HttpOnly/); assert.match(r.setCookie, /Secure/); assert.match(r.setCookie, /SameSite=Strict/);
+  assert.equal((await c('GET', '/api/me')).body.user.username, 'coach');
+  // nothing readable is stored: no plain passwords or session tokens in the database
+  const rows = env.DB.raw.prepare('SELECT * FROM users').all();
+  assert.ok(rows.every((u) => !JSON.stringify(u).includes(COACH_PW)));
+  const token = r.setCookie.split(';')[0].split('=')[1];
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM sessions WHERE token_hash = ?').get(token).n, 0);
+});
+
+test('changing the COACH_PASSWORD secret resets the coach password (the way back in)', async () => {
+  const env = fresh(), c = await coach(env);
+  assert.equal((await c('POST', '/api/password', { current: COACH_PW, next: 'Mine45' })).status, 200);
+  const env2 = { ...env, COACH_PASSWORD: 'New5pw' };
+  const mod = await import(`../worker/index.js?fresh=${Date.now()}`); // a new Worker instance after a deploy
+  const r = await mod.default.fetch(new Request('https://apex.test/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'coach', password: 'New5pw' }) }), env2);
+  assert.equal(r.status, 200);
+});
+
+test('the coach creates a client: temporary password, must choose their own, rule enforced', async () => {
+  const env = fresh(), c = await coach(env);
+  const { client: cl, tempPassword: temp } = await newClient(env, c, 'Thandi Mokoena');
+  assert.equal(cl.username, 'thandi');
+  assert.ok(goodPassword(temp));
+  assert.equal((await newClient(env, c, 'Thandi Nkosi')).client.username, 'thandi2');
+  const u = client(env, '5.5.5.5');
+  assert.equal((await u('POST', '/api/login', { username: 'thandi', password: temp })).body.user.mustChange, true);
+  assert.equal((await u('PUT', '/api/workouts/0', { data: { n: 0 } })).status, 403);
+  assert.equal((await u('GET', '/api/me')).body.plan, undefined);
+  const weak = await u('POST', '/api/password', { current: temp, next: 'password' });
+  assert.equal(weak.status, 400); assert.match(weak.body.message, /4 letters and 2 numbers/);
+  assert.equal((await u('POST', '/api/password', { current: 'Wrng12', next: 'Thnd12' })).status, 400);
+  const ok = await u('POST', '/api/password', { current: temp, next: 'Thnd12' });
+  assert.equal(ok.status, 200); assert.equal(ok.body.user.mustChange, false);
+  assert.equal((await client(env, '6.6.6.6')('POST', '/api/login', { username: 'thandi', password: temp })).status, 401);
+  assert.equal((await client(env, '6.6.6.6')('POST', '/api/login', { username: 'thandi', password: 'thnd12' })).status, 401); // capitals count
+  assert.equal((await client(env, '6.6.6.6')('POST', '/api/login', { username: 'thandi', password: 'Thnd12' })).status, 200);
+});
+
+test('each client sees only their own plan and log; coach-only routes are closed to clients', async () => {
+  const env = fresh(), c = await coach(env);
+  const a = await newClient(env, c, 'Anele Dube'), b = await newClient(env, c, 'Bongi Zulu');
+  assert.equal((await c('PUT', `/api/coach/clients/${a.client.id}/plan`, { plan })).status, 200);
+  const ua = await loginAndSet(env, 'anele', a.tempPassword, 'Anel34', '7.7.7.1');
+  const ub = await loginAndSet(env, 'bongi', b.tempPassword, 'Bong56', '7.7.7.2');
+  assert.equal((await ua('GET', '/api/me')).body.plan.title, 'Sample 4-day plan');
+  assert.equal((await ub('GET', '/api/me')).body.plan, null);
+  assert.equal((await ua('PUT', '/api/workouts/0', { data: { n: 0, note: 'A' } })).status, 200);
+  assert.deepEqual((await ub('GET', '/api/me')).body.workouts, {});
+  for (const [m, p] of [['GET', '/api/coach/clients'], ['GET', `/api/coach/clients/${a.client.id}`], ['POST', '/api/coach/clients'], ['PUT', `/api/coach/clients/${b.client.id}/plan`], ['POST', '/api/coach/key']]) {
+    assert.equal((await ub(m, p, m === 'GET' ? undefined : { name: 'x', plan })).status, 403, `${m} ${p}`);
+  }
+  const view = await c('GET', `/api/coach/clients/${a.client.id}`);
+  assert.equal(view.body.workouts[0].note, 'A');
+  const list = (await c('GET', '/api/coach/clients')).body.clients;
+  assert.deepEqual(list.map((x) => x.username), ['coach', 'anele', 'bongi']);
+});
+
+test('the workout order holds on the server too', async () => {
+  const env = fresh(), c = await coach(env);
+  const a = await newClient(env, c, 'Zola Khumalo');
+  await c('PUT', `/api/coach/clients/${a.client.id}/plan`, { plan });
+  const u = await loginAndSet(env, 'zola', a.tempPassword, 'Zola78', '8.8.8.8');
+  assert.equal((await u('PUT', '/api/workouts/1', { data: { n: 1 } })).status, 409); // not yet
+  assert.equal((await u('PUT', '/api/workouts/0', { data: { n: 1 } })).status, 400); // n must match
+  assert.equal((await u('PUT', '/api/workouts/0', { data: { n: 0, finished: true, date: '2027-01-04' } })).status, 200);
+  assert.equal((await u('PUT', '/api/workouts/1', { data: { n: 1, finished: true, date: '2027-01-05' } })).status, 200);
+  assert.equal((await u('PUT', '/api/workouts/0', { data: { n: 0, finished: false } })).status, 409); // only the latest can be undone
+  assert.equal((await u('PUT', '/api/workouts/1', { data: { n: 1, finished: false } })).status, 200);
+  assert.equal((await u('PUT', '/api/workouts/3', { data: { n: 3 } })).status, 409);
+  assert.equal((await u('PUT', '/api/workouts/1', { data: { n: 1, big: 'x'.repeat(50000) } })).status, 413);
+  assert.equal((await c('GET', '/api/coach/clients')).body.clients.find((x) => x.username === 'zola').done, 1);
+});
+
+test('wrong passwords are limited, and other sites cannot send changes', async () => {
+  const env = fresh(), c = await coach(env);
+  const a = await newClient(env, c, 'Lwazi Ndlovu');
+  const bad = client(env, '9.9.9.9');
+  for (let i = 0; i < 8; i++) assert.equal((await bad('POST', '/api/login', { username: 'lwazi', password: 'Nope12' })).status, 401);
+  assert.equal((await bad('POST', '/api/login', { username: 'lwazi', password: a.tempPassword })).status, 429);
+  // the coach's reset clears the lock
+  const r = await c('POST', `/api/coach/clients/${a.client.id}/reset`);
+  assert.equal((await client(env, '9.9.9.8')('POST', '/api/login', { username: 'lwazi', password: r.body.tempPassword })).status, 200);
+  assert.equal((await c('POST', '/api/coach/clients', { name: 'Evil' }, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await client(env)('POST', '/api/login', { username: 'nobody', password: 'Nope12' })).status, 401);
+});
+
+test('reset, switch off and delete a client', async () => {
+  const env = fresh(), c = await coach(env);
+  const a = await newClient(env, c, 'Sipho Mahlangu');
+  const u = await loginAndSet(env, 'sipho', a.tempPassword, 'Siph90', '4.4.4.4');
+  const r = await c('POST', `/api/coach/clients/${a.client.id}/reset`);
+  assert.equal((await u('GET', '/api/me')).status, 401); // logged out everywhere
+  assert.equal((await client(env, '4.4.4.5')('POST', '/api/login', { username: 'sipho', password: r.body.tempPassword })).body.user.mustChange, true);
+  await c('POST', `/api/coach/clients/${a.client.id}/disable`, { disabled: true });
+  const off = await client(env, '4.4.4.6')('POST', '/api/login', { username: 'sipho', password: r.body.tempPassword });
+  assert.equal(off.status, 401); assert.match(off.body.message, /switched off/);
+  assert.equal((await c('DELETE', `/api/coach/clients/${a.client.id}`)).status, 200);
+  assert.equal((await c('GET', `/api/coach/clients/${a.client.id}`)).status, 404);
+  const me = (await c('GET', '/api/me')).body.user;
+  assert.equal((await c('DELETE', `/api/coach/clients/${me.id}`)).status, 400); // the coach account stays
+});
+
+test("the key for Claude loads plans, and only while it exists", async () => {
+  const env = fresh(), c = await coach(env);
+  const a = await newClient(env, c, 'Nomsa Sithole');
+  const { key } = (await c('POST', '/api/coach/key')).body;
+  assert.match(key, /^ak_[0-9a-f]{48}$/);
+  const bot = client(env);
+  const auth = { authorization: `Bearer ${key}` };
+  assert.equal((await bot('PUT', `/api/coach/clients/${a.client.id}/plan`, { plan }, auth)).status, 200);
+  assert.equal((await bot('PUT', `/api/coach/clients/${a.client.id}/plan`, { plan: { days: [] } }, auth)).status, 400);
+  assert.equal((await bot('GET', '/api/coach/clients', undefined, auth)).status, 200);
+  await c('DELETE', '/api/coach/key');
+  assert.equal((await bot('GET', '/api/coach/clients', undefined, auth)).status, 401);
+});

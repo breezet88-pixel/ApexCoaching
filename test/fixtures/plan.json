@@ -1,0 +1,26 @@
+{
+  "title": "Sample 4-day plan",
+  "start": "2027-01-04",
+  "cycles": 3,
+  "where": { "gym": "🏋️ Gym", "home": "🏠 Home" },
+  "phases": [
+    { "name": "Hypertrophy", "text": "Volume.", "C": "4 × 8–10", "A": "3 × 10–12", "P": "4 × 5–8", "rest": "90 sec", "effort": "1–2 reps left." },
+    { "name": "Strength", "text": "Heavy.", "C": "5 × 5", "A": "3 × 8", "P": "5 × 4–6", "rest": "2 min", "effort": "Heavy." }
+  ],
+  "cycleTips": ["Set weights.", "Add reps.", "Deload."],
+  "flags": { "knee": "Go easy on the knee." },
+  "range": ["Half depth.", "Three-quarters.", "Half depth, easy."],
+  "rangeMatch": "lunge",
+  "days": [
+    { "k": "up", "name": "Upper", "tiny": "Upper", "focus": "Chest and back.", "c": "#e10600", "t": "#fff", "where": "home", "kind": "lift",
+      "versions": [[["Dumbbell press", "C"], ["Pull-up", "P"], ["Lateral raise", "A"]], [["Incline press", "C"], ["Chin-up", "P"], ["Curl", "A"]]],
+      "warm": { "mins": "5 min", "list": [["Band pull-apart", "15"]] }, "cool": { "mins": "3 min", "list": [["Chest stretch", "30 sec"]] } },
+    { "k": "lo", "name": "Lower", "tiny": "Lower", "focus": "Legs.", "c": "#8e44ff", "t": "#fff", "where": "gym", "flag": "knee", "kind": "lift",
+      "versions": [[["Leg press", "C"], ["Reverse lunge", "A"]]],
+      "warm": { "mins": "5 min", "list": [["Bike", "5 min"]] }, "cool": { "mins": "3 min", "list": [["Quad stretch", "30 sec"]] } },
+    { "k": "ca", "name": "Cardio", "tiny": "Cardio", "focus": "Intervals.", "c": "#f5b800", "t": "#1a1a1a", "where": "gym", "kind": "cardio",
+      "versions": [[["Bike intervals", "20 min"], ["Plank", "3 × 45 sec"]], [["Rower intervals", "20 min"]]],
+      "deload": [["Easy bike", "30 min"]] },
+    { "k": "re", "name": "Rest", "tiny": "Rest", "focus": "Rest.", "c": "#6f6f6f", "t": "#fff", "where": "", "kind": "rest", "info": [["Sleep", "7–9 hours"]] }
+  ]
+}

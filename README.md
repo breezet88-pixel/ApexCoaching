@@ -1,1 +1,36 @@
-# ApexCoaching
+# Apex Coaching
+
+Personal training plans from Coach Breeze, with log-ins. Each client logs in, follows their own plan in order and logs every set (reps, kg, time). The coach creates accounts, resets passwords and sees every client's log and progress. It installs on a phone's home screen like Apex Training.
+
+Separate from Apex Training (the free public workout app). No link to any betting project.
+
+## How it works
+
+- **One Cloudflare Worker** (`worker/index.js`) serves the app (`public/`) and the `/api` server, with a **D1 database** (`apex-coaching`).
+- **Accounts:** one coach, made from the `COACH_PASSWORD` secret (username `coach`), and clients the coach creates in the **Clients** tab. A new client gets a temporary password and must choose their own at first log-in.
+- **Password rule** (the coach's choice): exactly 4 letters and 2 numbers, at least 1 capital letter, capitals count (e.g. `Brz4k7`). Temporary passwords follow it too. Wrong tries are limited (8 per username, 40 per IP address, per 15 minutes).
+- **Security:** PBKDF2 password hashes, session tokens stored only as SHA-256 hashes, HttpOnly + Secure + SameSite=Strict cookie, changes only from this site, strict Content-Security-Policy (`public/_headers`). Each client can only read and write their own plan and workouts.
+- **Plans** are loaded by Claude through the API with the coach's **key for Claude** (made in the Clients tab, stored as a network secret, never in files). Plans contain personal details (injuries), so they live only in the database, never in this public repository. The plan format is described at the top of `public/plan.js`; `test/fixtures/plan.json` is a generic example.
+- **The order rule:** warm-up, then each exercise in order, then cool-down, then finish; only then does the next workout unlock. The server refuses logging a later workout too.
+- **Offline:** the app opens offline (`public/sw.js`); logs made offline are kept on the phone and sent when back online.
+
+## Setup (once)
+
+1. **Cloudflare API token:** Cloudflare dashboard → My Profile → API Tokens → Create Token → "Edit Cloudflare Workers" template, and add the permission Account → **D1 → Edit**. Copy the token.
+2. **Account ID:** Cloudflare dashboard → Workers & Pages → the Account ID on the right.
+3. **GitHub secrets** (this repository → Settings → Secrets and variables → Actions → New repository secret):
+   - `CLOUDFLARE_API_TOKEN` (step 1)
+   - `CLOUDFLARE_ACCOUNT_ID` (step 2)
+   - `COACH_PASSWORD` (your coach password: 4 letters and 2 numbers, at least 1 capital)
+4. Actions → **Test and deploy** → Run workflow. The app is then at `https://apex-coaching.<your workers.dev subdomain>.workers.dev`.
+
+Forgot the coach password? Change the `COACH_PASSWORD` secret and run the workflow again.
+
+## Commands
+
+```
+npm test          # all tests (node:test, in-memory database), about 1 second
+npm run dev       # the app on http://localhost:8788 with a local database (coach / Dev4me12)
+```
+
+No npm dependencies. Node 22.13 or newer (uses the built-in `node:sqlite` for tests and the dev server).

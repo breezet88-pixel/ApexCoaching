@@ -1,0 +1,333 @@
+// Apex Coaching server: a Cloudflare Worker with a D1 database (binding DB).
+// The app's files in public/ are served by Cloudflare straight from the assets; only /api/* reaches this code.
+// Accounts: one coach (created from the COACH_PASSWORD secret) and clients the coach creates.
+// Passwords are stored as PBKDF2 hashes, sessions as SHA-256 hashes of random tokens: nothing readable.
+// Each client can only read and write their own plan and workouts; only the coach sees everyone.
+
+const enc = new TextEncoder();
+const ITER = 100000; // PBKDF2 rounds (the most Workers allow)
+const SESSION_DAYS = 60;
+const MAX_WORKOUT = 40 * 1024, MAX_PLAN = 300 * 1024;
+
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const rand = (n) => crypto.getRandomValues(new Uint8Array(n));
+const sha256 = async (s) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+const now = () => Date.now();
+const isoNow = () => new Date().toISOString();
+
+export async function hashPassword(password, salt = hex(rand(16))) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: ITER }, key, 256);
+  return { salt, hash: hex(bits) };
+}
+function same(a, b) { // constant-time compare of two hex strings
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return x === 0;
+}
+async function checkPassword(password, user) {
+  const { hash } = await hashPassword(password, user.salt);
+  return same(hash, user.pass_hash);
+}
+// The password rule (the coach's choice): exactly 4 letters and 2 numbers, at least 1 capital letter.
+// Capitals count: 'Brz4k7' and 'brz4k7' are different passwords.
+export const PASSWORD_RULE = 'Use exactly 4 letters and 2 numbers, with at least 1 capital letter (for example Brz4k7).';
+export const goodPassword = (p) => typeof p === 'string' && /^[A-Za-z0-9]{6}$/.test(p) && (p.match(/[A-Za-z]/g) || []).length === 4 && /[A-Z]/.test(p);
+// temporary passwords follow the same rule, without letters and numbers that look alike (O/0, I/l/1)
+const LOWER = 'abcdefghjkmnpqrstuvwxyz', UPPER = 'ABCDEFGHJKMNPQRSTUVWXYZ', DIGIT = '23456789';
+export function tempPassword() {
+  const b = rand(12), pick = (set, i) => set[b[i] % set.length];
+  const letters = [pick(UPPER, 0), pick(LOWER, 1), pick(LOWER, 2), pick(b[3] % 2 ? UPPER : LOWER, 4)];
+  return letters.join('') + pick(DIGIT, 5) + pick(DIGIT, 6);
+}
+
+const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
+  status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers },
+});
+const fail = (status, error, extra = {}) => json({ error, ...extra }, status);
+
+// ---------- database ----------
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, name TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('coach','client')), pass_hash TEXT NOT NULL, salt TEXT NOT NULL, must_change INTEGER NOT NULL DEFAULT 1, disabled INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS plans (user_id INTEGER PRIMARY KEY, plan TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS workouts (user_id INTEGER NOT NULL, n INTEGER NOT NULL, data TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, n))`,
+  `CREATE TABLE IF NOT EXISTS attempts (k TEXT PRIMARY KEY, fails INTEGER NOT NULL, first_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS api_keys (key_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
+];
+const ready = new WeakMap(); // once per database, per Worker instance
+function setup(env) {
+  if (!ready.has(env.DB)) {
+    ready.set(env.DB, (async () => {
+      await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
+      await coachFromSecret(env);
+    })().catch((e) => { ready.delete(env.DB); throw e; }));
+  }
+  return ready.get(env.DB);
+}
+// The coach account comes from the COACH_PASSWORD secret. Changing the secret (and deploying) resets the coach's
+// password to it: the way back in if the coach password is forgotten.
+async function coachFromSecret(env) {
+  const pw = env.COACH_PASSWORD;
+  if (!pw) return;
+  const username = (env.COACH_USERNAME || 'coach').toLowerCase();
+  const seed = await env.DB.prepare('SELECT v FROM meta WHERE k = ?').bind('coach_seed').first();
+  if (seed) { const [salt, hash] = seed.v.split(':'); if (same((await hashPassword(pw, salt)).hash, hash)) return; }
+  const { salt, hash } = await hashPassword(pw);
+  const coach = await env.DB.prepare("SELECT id FROM users WHERE role = 'coach'").first();
+  if (coach) {
+    await env.DB.batch([
+      env.DB.prepare('UPDATE users SET pass_hash = ?, salt = ?, must_change = 0, disabled = 0 WHERE id = ?').bind(hash, salt, coach.id),
+      env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(coach.id),
+    ]);
+  } else {
+    await env.DB.prepare("INSERT INTO users (username, name, role, pass_hash, salt, must_change, created_at) VALUES (?, ?, 'coach', ?, ?, 0, ?)")
+      .bind(username, env.COACH_NAME || 'Coach Breeze', hash, salt, isoNow()).run();
+  }
+  const s2 = await hashPassword(pw);
+  await env.DB.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind('coach_seed', `${s2.salt}:${s2.hash}`).run();
+}
+
+// ---------- sessions ----------
+const COOKIE = 'ac_session';
+function cookieOf(req) {
+  const m = (req.headers.get('cookie') || '').match(/(?:^|;\s*)ac_session=([A-Za-z0-9_-]{20,})/);
+  return m ? m[1] : null;
+}
+const sessionCookie = (token, maxAge) => `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
+async function newSession(env, userId) {
+  const token = hex(rand(32));
+  await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await sha256(token), userId, now() + SESSION_DAYS * 864e5).run();
+  return token;
+}
+async function whoIs(req, env) {
+  const auth = req.headers.get('authorization') || '';
+  if (auth.startsWith('Bearer ak_')) { // the coach's key for Claude (loading plans)
+    const k = await env.DB.prepare('SELECT user_id FROM api_keys WHERE key_hash = ?').bind(await sha256(auth.slice(7))).first();
+    if (!k) return null;
+    return env.DB.prepare("SELECT * FROM users WHERE id = ? AND role = 'coach' AND disabled = 0").bind(k.user_id).first();
+  }
+  const token = cookieOf(req);
+  if (!token) return null;
+  const s = await env.DB.prepare('SELECT user_id, expires_at FROM sessions WHERE token_hash = ?').bind(await sha256(token)).first();
+  if (!s || s.expires_at < now()) return null;
+  return env.DB.prepare('SELECT * FROM users WHERE id = ? AND disabled = 0').bind(s.user_id).first();
+}
+const publicUser = (u) => ({ id: u.id, username: u.username, name: u.name, role: u.role, mustChange: !!u.must_change });
+
+// ---------- failed log-in limits ----------
+const WINDOW = 15 * 60 * 1000;
+async function limited(env, keys, max) {
+  for (const [k, m] of keys.map((k, i) => [k, max[i]])) {
+    const a = await env.DB.prepare('SELECT fails, first_at FROM attempts WHERE k = ?').bind(k).first();
+    if (a && a.first_at > now() - WINDOW && a.fails >= m) return true;
+  }
+  return false;
+}
+async function addFail(env, keys) {
+  for (const k of keys) {
+    await env.DB.prepare(`INSERT INTO attempts (k, fails, first_at) VALUES (?, 1, ?)
+      ON CONFLICT(k) DO UPDATE SET fails = CASE WHEN first_at < ? THEN 1 ELSE fails + 1 END, first_at = CASE WHEN first_at < ? THEN excluded.first_at ELSE first_at END`)
+      .bind(k, now(), now() - WINDOW, now() - WINDOW).run();
+  }
+}
+
+// ---------- checks ----------
+const USERNAME = /^[a-z0-9][a-z0-9._-]{2,29}$/;
+async function body(req) {
+  if (!(req.headers.get('content-type') || '').includes('application/json')) return null;
+  const text = await req.text();
+  if (text.length > MAX_PLAN + 1024) return null;
+  try { return JSON.parse(text); } catch { return null; }
+}
+function checkPlan(p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return 'The plan must be an object.';
+  if (!Array.isArray(p.days) || p.days.length < 1 || p.days.length > 14) return 'The plan needs 1 to 14 days.';
+  if (!p.days.every((d) => d && typeof d.name === 'string' && typeof d.kind === 'string')) return 'Every day needs a name and a kind.';
+  if (!Array.isArray(p.phases) || !p.phases.length) return 'The plan needs at least one phase.';
+  if (p.start && !/^\d{4}-\d{2}-\d{2}$/.test(p.start)) return 'The start date must look like 2027-01-04.';
+  return '';
+}
+async function workoutsOf(env, userId) {
+  const { results } = await env.DB.prepare('SELECT n, data FROM workouts WHERE user_id = ? ORDER BY n').bind(userId).all();
+  const w = {}; for (const r of results) w[r.n] = JSON.parse(r.data);
+  return w;
+}
+async function planOf(env, userId) {
+  const p = await env.DB.prepare('SELECT plan, updated_at FROM plans WHERE user_id = ?').bind(userId).first();
+  return p ? { ...JSON.parse(p.plan), updatedAt: p.updated_at } : null;
+}
+async function usernameFor(env, name) {
+  const base = (name.trim().split(/\s+/)[0] || 'client').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '').slice(0, 20).padEnd(3, '0');
+  for (let i = 0; i < 100; i++) {
+    const u = i ? `${base}${i + 1}` : base;
+    if (!(await env.DB.prepare('SELECT 1 FROM users WHERE username = ?').bind(u).first())) return u;
+  }
+  return `${base}${hex(rand(2))}`;
+}
+
+// ---------- routes ----------
+async function api(req, env, url) {
+  const path = url.pathname, method = req.method;
+  // only this site may send changes (the cookie is SameSite=Strict as well)
+  if (method !== 'GET') {
+    const origin = req.headers.get('origin');
+    if (origin && origin !== url.origin) return fail(403, 'bad_origin');
+  }
+  await setup(env);
+
+  if (path === '/api/login' && method === 'POST') {
+    const b = await body(req);
+    const username = String(b?.username || '').trim().toLowerCase(), password = String(b?.password || '');
+    if (!username || !password) return fail(400, 'missing');
+    const ip = req.headers.get('cf-connecting-ip') || 'local';
+    const keys = [`u:${username}`, `ip:${ip}`];
+    if (await limited(env, keys, [8, 40])) return fail(429, 'too_many', { message: 'Too many wrong tries. Wait 15 minutes, or ask your coach to reset your password.' });
+    const user = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
+    // a missing user still costs one hash, so the reply time does not give away which usernames exist
+    const ok = user ? await checkPassword(password, user) : (await hashPassword(password), false);
+    if (!ok || user.disabled) { await addFail(env, keys); return fail(401, 'wrong', { message: user?.disabled && ok ? 'This account is switched off. Please contact your coach.' : 'Wrong username or password.' }); }
+    await env.DB.prepare('DELETE FROM attempts WHERE k = ?').bind(keys[0]).run();
+    await env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now()).run();
+    const token = await newSession(env, user.id);
+    return json({ user: publicUser(user) }, 200, { 'set-cookie': sessionCookie(token, SESSION_DAYS * 86400) });
+  }
+
+  if (path === '/api/logout' && method === 'POST') {
+    const token = cookieOf(req);
+    if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(token)).run();
+    return json({ ok: true }, 200, { 'set-cookie': sessionCookie('x'.repeat(20), 0) });
+  }
+
+  const me = await whoIs(req, env);
+  if (!me) return fail(401, 'signed_out');
+
+  if (path === '/api/me' && method === 'GET') {
+    if (me.must_change) return json({ user: publicUser(me) });
+    return json({ user: publicUser(me), plan: await planOf(env, me.id), workouts: await workoutsOf(env, me.id) });
+  }
+
+  if (path === '/api/password' && method === 'POST') {
+    const b = await body(req);
+    if (!goodPassword(b?.next)) return fail(400, 'weak', { message: PASSWORD_RULE });
+    if (!(await checkPassword(String(b?.current || ''), me))) return fail(400, 'wrong_current', { message: 'Your current password is not right.' });
+    if (b.next === b.current) return fail(400, 'same', { message: 'Choose a new password, not the same one.' });
+    const { salt, hash } = await hashPassword(b.next);
+    await env.DB.batch([
+      env.DB.prepare('UPDATE users SET pass_hash = ?, salt = ?, must_change = 0 WHERE id = ?').bind(hash, salt, me.id),
+      env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(me.id), // signs out every other device
+    ]);
+    const token = await newSession(env, me.id);
+    return json({ user: publicUser({ ...me, must_change: 0 }) }, 200, { 'set-cookie': sessionCookie(token, SESSION_DAYS * 86400) });
+  }
+
+  if (me.must_change) return fail(403, 'must_change');
+
+  let m = path.match(/^\/api\/workouts\/(\d{1,5})$/);
+  if (m && method === 'PUT') {
+    const n = +m[1], b = await body(req), data = b?.data;
+    if (!data || typeof data !== 'object' || data.n !== n) return fail(400, 'bad_workout');
+    const text = JSON.stringify(data);
+    if (text.length > MAX_WORKOUT) return fail(413, 'too_big');
+    // the order rule, kept by the server too: only the next workout can be logged, and only the latest can be undone
+    const w = await workoutsOf(env, me.id);
+    let cur = 0; while (w[cur]?.finished) cur++;
+    if (n > cur) return fail(409, 'locked', { message: `Finish workout ${cur + 1} first.` });
+    if (w[n]?.finished && !data.finished && n !== cur - 1) return fail(409, 'not_latest', { message: 'Only the latest workout can be undone.' });
+    await env.DB.prepare('INSERT INTO workouts (user_id, n, data, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, n) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at')
+      .bind(me.id, n, text, isoNow()).run();
+    return json({ ok: true });
+  }
+
+  // ---------- coach only ----------
+  if (!path.startsWith('/api/coach/')) return fail(404, 'not_found');
+  if (me.role !== 'coach') return fail(403, 'coach_only');
+
+  if (path === '/api/coach/clients' && method === 'GET') {
+    const { results } = await env.DB.prepare(`SELECT u.id, u.username, u.name, u.role, u.must_change, u.disabled, u.created_at,
+        (SELECT updated_at FROM plans p WHERE p.user_id = u.id) AS plan_at,
+        (SELECT COUNT(*) FROM workouts w WHERE w.user_id = u.id AND json_extract(w.data, '$.finished') = 1) AS done,
+        (SELECT MAX(json_extract(w.data, '$.date')) FROM workouts w WHERE w.user_id = u.id AND json_extract(w.data, '$.finished') = 1) AS last
+      FROM users u ORDER BY u.role = 'coach' DESC, u.name COLLATE NOCASE`).all();
+    return json({ clients: results.map((r) => ({ id: r.id, username: r.username, name: r.name, role: r.role, mustChange: !!r.must_change, disabled: !!r.disabled, createdAt: r.created_at, planAt: r.plan_at, done: r.done || 0, last: r.last })) });
+  }
+
+  if (path === '/api/coach/clients' && method === 'POST') {
+    const b = await body(req);
+    const name = String(b?.name || '').trim().replace(/\s+/g, ' ');
+    if (name.length < 2 || name.length > 80) return fail(400, 'name', { message: 'Type the client\'s name (2 to 80 characters).' });
+    let username = String(b?.username || '').trim().toLowerCase();
+    if (username) {
+      if (!USERNAME.test(username)) return fail(400, 'username', { message: 'Usernames use 3 to 30 small letters, numbers, dots, dashes or underscores.' });
+      if (await env.DB.prepare('SELECT 1 FROM users WHERE username = ?').bind(username).first()) return fail(409, 'taken', { message: 'That username is taken. Try another.' });
+    } else username = await usernameFor(env, name);
+    const temp = tempPassword(), { salt, hash } = await hashPassword(temp);
+    const r = await env.DB.prepare("INSERT INTO users (username, name, role, pass_hash, salt, must_change, created_at) VALUES (?, ?, 'client', ?, ?, 1, ?)")
+      .bind(username, name, hash, salt, isoNow()).run();
+    return json({ client: { id: r.meta.last_row_id, username, name }, tempPassword: temp }, 201);
+  }
+
+  m = path.match(/^\/api\/coach\/clients\/(\d+)(?:\/(plan|reset|disable))?$/);
+  if (m) {
+    const id = +m[1], action = m[2] || '';
+    const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
+    if (!u) return fail(404, 'not_found');
+    if (!action && method === 'GET') return json({ user: publicUser(u), plan: await planOf(env, id), workouts: await workoutsOf(env, id) });
+    if (action === 'plan' && method === 'PUT') {
+      const b = await body(req), plan = b?.plan, why = checkPlan(plan);
+      if (why) return fail(400, 'bad_plan', { message: why });
+      const text = JSON.stringify(plan);
+      if (text.length > MAX_PLAN) return fail(413, 'too_big');
+      await env.DB.prepare('INSERT INTO plans (user_id, plan, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET plan = excluded.plan, updated_at = excluded.updated_at').bind(id, text, isoNow()).run();
+      return json({ ok: true });
+    }
+    if (u.role === 'coach' && action !== 'plan') return fail(400, 'coach_account', { message: 'Change the coach account in Settings.' });
+    if (action === 'reset' && method === 'POST') {
+      const temp = tempPassword(), { salt, hash } = await hashPassword(temp);
+      await env.DB.batch([
+        env.DB.prepare('UPDATE users SET pass_hash = ?, salt = ?, must_change = 1 WHERE id = ?').bind(hash, salt, id),
+        env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id),
+        env.DB.prepare('DELETE FROM attempts WHERE k = ?').bind(`u:${u.username}`),
+      ]);
+      return json({ client: { id, username: u.username, name: u.name }, tempPassword: temp });
+    }
+    if (action === 'disable' && method === 'POST') {
+      const b = await body(req), off = b?.disabled ? 1 : 0;
+      const q = [env.DB.prepare('UPDATE users SET disabled = ? WHERE id = ?').bind(off, id)];
+      if (off) q.push(env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id));
+      await env.DB.batch(q);
+      return json({ ok: true });
+    }
+    if (!action && method === 'DELETE') {
+      await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'plans WHERE user_id', 'workouts WHERE user_id'].map((t) => env.DB.prepare(`DELETE FROM ${t} = ?`).bind(id)));
+      return json({ ok: true });
+    }
+  }
+
+  if (path === '/api/coach/key' && method === 'POST') { // a new key for Claude replaces the old one
+    const key = `ak_${hex(rand(24))}`;
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM api_keys WHERE user_id = ?').bind(me.id),
+      env.DB.prepare('INSERT INTO api_keys (key_hash, user_id, created_at) VALUES (?, ?, ?)').bind(await sha256(key), me.id, isoNow()),
+    ]);
+    return json({ key });
+  }
+  if (path === '/api/coach/key' && method === 'DELETE') {
+    await env.DB.prepare('DELETE FROM api_keys WHERE user_id = ?').bind(me.id).run();
+    return json({ ok: true });
+  }
+  if (path === '/api/coach/key' && method === 'GET') {
+    const k = await env.DB.prepare('SELECT created_at FROM api_keys WHERE user_id = ?').bind(me.id).first();
+    return json({ key: k ? { createdAt: k.created_at } : null });
+  }
+  return fail(404, 'not_found');
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Not found', { status: 404 });
+    try { return await api(req, env, url); } catch (e) { console.error(e); return fail(500, 'server', { message: 'Something went wrong on the server. Please try again.' }); }
+  },
+};

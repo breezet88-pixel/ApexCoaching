@@ -1,0 +1,651 @@
+// Apex Coaching app: log in, follow your plan in order, log every set, see your progress.
+// The coach also gets a Clients tab: create accounts, reset passwords, look at each client's log.
+import { workout as planWorkout, fieldsFor, blockLength, cyclesPerBlock, phaseOf, DEFAULT_NOTES } from './plan.js';
+
+// ---------- small helpers ----------
+const $ = (id) => document.getElementById(id);
+const pad = (n) => String(n).padStart(2, '0');
+const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; // local dates, never UTC
+const parse = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+const fmt = (s, o) => new Intl.DateTimeFormat('en-ZA', o).format(parse(s));
+const long = (s) => fmt(s, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const short = (s) => fmt(s, { weekday: 'short', day: 'numeric', month: 'short' });
+const mondayOf = (s) => { const d = parse(s); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return iso(d); };
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const today = () => iso(new Date());
+const firstName = (name) => String(name || '').split(' ')[0];
+// the password rule: exactly 4 letters and 2 numbers, at least 1 capital letter (the server checks it too)
+const PASSWORD_RULE = 'Use exactly 4 letters and 2 numbers, with at least 1 capital letter (for example Brz4k7).';
+const goodPassword = (p) => /^[A-Za-z0-9]{6}$/.test(p) && (p.match(/[A-Za-z]/g) || []).length === 4 && /[A-Z]/.test(p);
+
+// ---------- talking to the server ----------
+async function call(method, path, data) {
+  const r = await fetch(path, { method, credentials: 'same-origin', headers: data ? { 'content-type': 'application/json' } : {}, body: data ? JSON.stringify(data) : undefined });
+  let j = {}; try { j = await r.json(); } catch { /* empty */ }
+  if (!r.ok) { const e = new Error(j.message || 'Something went wrong. Please try again.'); e.status = r.status; e.code = j.error; throw e; }
+  return j;
+}
+
+// ---------- state ----------
+let me = null;                                   // who is logged in
+let S = { plan: null, w: {}, readOnly: false, who: null }; // the plan on screen: your own, or a client's (coach, read only)
+let mine = null;                                 // your own, kept while the coach looks at a client
+let tempPw = '';                                 // the temporary password just typed, for choosing a new one
+const CACHE = 'ac-cache-v1', PENDING = 'ac-pending-v1';
+const readJSON = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } };
+const saveCache = () => { if (me && !S.readOnly) writeJSON(CACHE, { user: me, plan: S.plan, w: S.w }); };
+
+let memo = new Map();
+const workout = (n) => { if (!memo.has(n)) memo.set(n, planWorkout(S.plan, n)); return memo.get(n); };
+const finished = () => Object.values(S.w).filter((x) => x?.finished).sort((a, b) => a.n - b.n);
+const current = () => { let n = 0; while (S.w[n]?.finished) n++; return n; };
+const where = (t) => (t.where && S.plan.where?.[t.where]) || '';
+
+// where every workout falls: finished ones on the day they were finished, the rest from today on, one a day
+function timeline() {
+  const byDate = {}, dateOf = {}, t = today(), start = S.plan.start || t;
+  for (const x of finished()) { (byDate[x.date] ||= []).push({ n: x.n, status: 'done' }); dateOf[x.n] = x.date; }
+  const cur = current();
+  let d = t < start ? start : t;
+  if (d === t && byDate[t]?.length) d = addDays(d, 1);
+  for (let k = 0; k < 430; k++) { const n = cur + k, dd = addDays(d, k); (byDate[dd] ||= []).push({ n, status: k === 0 ? 'current' : 'planned' }); dateOf[n] = dd; }
+  return { byDate, dateOf, cur };
+}
+let T = null;
+
+// ---------- screens ----------
+function show(screen) { for (const s of ['login', 'change', 'app']) $(`s-${s}`).hidden = s !== screen; }
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-show]');
+  if (b) { const i = $(b.dataset.show); i.type = i.type === 'password' ? 'text' : 'password'; b.textContent = i.type === 'password' ? 'Show' : 'Hide'; }
+  if (e.target.closest('[data-logout]')) logout();
+});
+
+$('loginForm').onsubmit = async (e) => {
+  e.preventDefault();
+  $('lErr').textContent = ''; $('lBtn').disabled = true;
+  try {
+    const { user } = await call('POST', '/api/login', { username: $('lUser').value.trim(), password: $('lPass').value });
+    tempPw = $('lPass').value; $('lPass').value = '';
+    await start(user);
+  } catch (err) { $('lErr').textContent = err.status ? err.message : 'Could not reach the server. Check your connection and try again.'; }
+  $('lBtn').disabled = false;
+};
+$('changeForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const a = $('cNew').value, b = $('cNew2').value;
+  $('cErr').textContent = '';
+  if (!goodPassword(a)) { $('cErr').textContent = PASSWORD_RULE; return; }
+  if (a !== b) { $('cErr').textContent = 'The two new passwords are not the same.'; return; }
+  try {
+    const { user } = await call('POST', '/api/password', { current: tempPw || $('cTemp').value, next: a });
+    tempPw = ''; $('cNew').value = $('cNew2').value = $('cTemp').value = '';
+    await start(user);
+  } catch (err) { $('cErr').textContent = err.message; if (err.code === 'wrong_current') { tempPw = ''; $('cTempWrap').hidden = false; } }
+};
+$('pwForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const a = $('pNew').value; $('pErr').textContent = ''; $('pErr').className = 'err';
+  if (!goodPassword(a)) { $('pErr').textContent = PASSWORD_RULE; return; }
+  if (a !== $('pNew2').value) { $('pErr').textContent = 'The two new passwords are not the same.'; return; }
+  try {
+    await call('POST', '/api/password', { current: $('pCur').value, next: a });
+    $('pCur').value = $('pNew').value = $('pNew2').value = '';
+    $('pErr').className = 'okmsg'; $('pErr').textContent = 'Password changed. Your other devices are logged out.';
+  } catch (err) { $('pErr').textContent = err.message; }
+};
+async function logout() {
+  try { await call('POST', '/api/logout'); } catch { /* offline: still clear this device */ }
+  localStorage.removeItem(CACHE); localStorage.removeItem(PENDING);
+  me = null; S = { plan: null, w: {}, readOnly: false, who: null }; mine = null;
+  location.hash = ''; show('login'); $('lUser').focus();
+}
+
+// after logging in, or opening the app while logged in
+async function start(user) {
+  me = user;
+  if (user.mustChange) {
+    show('change'); $('cTempWrap').hidden = !!tempPw;
+    $('cIntro').textContent = `Welcome, ${firstName(user.name)}! Choose your own password. Only you will know it.`;
+    return;
+  }
+  const data = await call('GET', '/api/me');
+  me = data.user;
+  S = { plan: data.plan, w: data.workouts || {}, readOnly: false, who: me };
+  await flushPending();
+  openApp();
+}
+function openApp() {
+  memo = new Map(); T = S.plan ? timeline() : null;
+  show('app');
+  $('who').textContent = me ? `${firstName(me.name)}${me.role === 'coach' ? ' (coach)' : ''}` : '';
+  $('t-clients').hidden = me?.role !== 'coach';
+  $('signedAs').textContent = `Logged in as ${me.username}.`;
+  if (S.plan) sel = { n: T.cur, date: T.dateOf[T.cur] }, weekRef = mondayOf(T.dateOf[T.cur]), monthRef = T.dateOf[T.cur].slice(0, 7);
+  saveCache();
+  refresh(true);
+}
+
+// ---------- view state ----------
+let sel = { n: null, date: today() }, weekRef = mondayOf(today()), monthRef = today().slice(0, 7);
+const VIEWS = ['week', 'month', 'year', 'progress', 'clients', 'settings'];
+const PLAN_VIEWS = ['week', 'month', 'year', 'progress'];
+const view = () => { const h = location.hash.slice(1); return VIEWS.includes(h) && (h !== 'clients' || me?.role === 'coach') ? h : 'week'; };
+const entryOn = (d) => T.byDate[d] || [];
+const stateLabel = (e) => (e.status === 'done' ? '✓ Done' : e.status === 'current' ? 'Up next' : '🔒');
+
+// ---------- header ----------
+function renderHeader() {
+  const owner = S.readOnly ? `${firstName(S.who.name)}'s` : 'My';
+  if (!S.plan) {
+    $('title').textContent = S.readOnly ? `${firstName(S.who.name)}'s plan` : `Hi ${firstName(me.name)}`;
+    $('sub').textContent = S.readOnly ? 'No plan loaded yet.' : 'Your personal plan is being built.';
+    $('nums').innerHTML = ''; $('today').innerHTML = '<p class="when">Up next</p><h2>Your plan is on its way</h2><p>Your coach is building it.</p>';
+    return;
+  }
+  const cur = T.cur, w = workout(cur), rec = S.w[cur];
+  $('title').textContent = S.plan.title ? `${owner} plan` : `${owner} training plan`;
+  $('sub').textContent = `${S.plan.title ? `${S.plan.title}. ` : ''}Workout ${cur + 1} is up next · cycle ${w.cycle + 1}, day ${w.day + 1} of ${w.len} · ${w.phase.name} block ${w.block + 1}, cycle ${w.inBlock + 1} of ${w.cycles}${w.deload ? ' (deload)' : ''}.`;
+  const wk = finished().filter((x) => x.date >= mondayOf(today())).length;
+  $('nums').innerHTML = `<div><b>${finished().length}</b>workouts done</div><div><b>${wk}</b>this week</div><div><b>${w.cycle + 1}</b>cycle</div>`;
+  const items = w.list.map((e, i) => `<li class="${rec?.items?.[i]?.done ? 'did' : ''}"><span>${esc(e.name)}</span><span>${esc(e.target)}</span></li>`).join('');
+  const ticked = w.list.filter((_, i) => rec?.items?.[i]?.done).length;
+  const t = today(), when = T.dateOf[cur] === t ? 'Today' : T.dateOf[cur] > t ? short(T.dateOf[cur]) : 'Waiting for you';
+  $('today').innerHTML = `<p class="when">Up next · workout ${cur + 1} · ${esc(when)}${where(w.type) ? ` · ${esc(where(w.type))}` : ''}</p>
+    <h2>${esc(w.type.name)}${w.extra ? `: ${esc(w.extra.title)}` : ''}</h2>
+    <span class="chip" style="background:${esc(w.type.c)};color:${esc(w.type.t)}">${esc(w.deload ? 'Deload: lighter' : String(w.type.focus || '').split('.')[0])}</span>
+    ${w.list.length ? `<div class="prog" aria-hidden="true"><i style="width:${(ticked / w.list.length) * 100}%"></i></div><p class="when">${ticked} of ${w.list.length} exercises done</p><ul>${items}</ul>` : `<p>${esc(w.extra?.text || w.type.focus)}</p>`}
+    <button type="button" class="btn" id="openCur">${S.readOnly ? 'Look at this workout' : ticked ? 'Carry on with this workout' : 'Start this workout'}</button>`;
+  $('openCur').onclick = () => selectN(cur, true);
+}
+
+// ---------- week, month, year ----------
+function renderWeek() {
+  const t = today(), days = [...Array(7)].map((_, i) => addDays(weekRef, i));
+  $('weekTitle').textContent = weekRef === mondayOf(t) ? 'This week' : `Week of ${fmt(weekRef, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  $('weekList').innerHTML = days.map((d) => {
+    const es = entryOn(d);
+    if (!es.length) {
+      const txt = d < (S.plan.start || t) ? 'Before the plan starts' : 'No workout done';
+      return `<button type="button" class="wrow${d === t ? ' today' : ''}" data-date="${d}" style="--c:var(--line)"><span class="d">${esc(fmt(d, { weekday: 'long' }))}<small>${esc(fmt(d, { day: 'numeric', month: 'short' }))}</small></span><span class="t">${txt}<small></small></span><span></span></button>`;
+    }
+    return es.map((e) => {
+      const w = workout(e.n);
+      return `<button type="button" class="wrow${sel.n === e.n ? ' sel' : ''}${d === t ? ' today' : ''}" data-n="${e.n}" style="--c:${esc(w.type.c)}">
+        <span class="d">${esc(fmt(d, { weekday: 'long' }))}<small>${esc(fmt(d, { day: 'numeric', month: 'short' }))}</small></span>
+        <span class="t">${esc(w.type.name)}${w.extra ? `: ${esc(w.extra.title)}` : ''}<small>Workout ${e.n + 1} · ${esc(w.deload ? 'deload' : w.phase.name)}${where(w.type) ? ` · ${esc(where(w.type))}` : ''}</small></span>
+        <span class="ok ${e.status === 'done' ? 'done' : e.status === 'current' ? 'next' : 'lock'}">${stateLabel(e)}</span></button>`;
+    }).join('');
+  }).join('');
+}
+function renderMonth() {
+  const t = today(), [y, m] = monthRef.split('-').map(Number);
+  $('monthTitle').textContent = new Intl.DateTimeFormat('en-ZA', { month: 'long', year: 'numeric' }).format(new Date(y, m - 1, 1));
+  const start = mondayOf(`${monthRef}-01`), last = iso(new Date(y, m, 0));
+  let cells = 0; while (addDays(start, cells) <= last || cells % 7) cells++;
+  const heads = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<div class="hd">${d}</div>`).join('');
+  $('cal').innerHTML = heads + [...Array(cells)].map((_, i) => {
+    const d = addDays(start, i), es = entryOn(d), e = es[0], w = e ? workout(e.n) : null;
+    const cls = ['cell', d.slice(0, 7) !== monthRef && 'out', d === t && 'today', e && sel.n === e.n && 'sel', w?.deload && 'deload'].filter(Boolean).join(' ');
+    const more = es.length > 1 ? ` +${es.length - 1}` : '';
+    return `<button type="button" class="${cls}" ${e ? `data-n="${e.n}"` : `data-date="${d}"`} aria-label="${esc(long(d))}: ${esc(w ? `${w.type.name}, ${stateLabel(e)}` : 'no workout')}">
+      <span class="n"><span>${parse(d).getDate()}</span><span class="tick">${es.some((x) => x.status === 'done') ? '✓' : ''}</span></span>
+      ${w ? `<span class="lab${e.status === 'planned' ? ' plan' : ''}" style="background:${esc(w.type.c)};color:${esc(w.type.t)}"><span class="lg">${esc(w.type.name)}${more}</span><span class="sm">${esc(w.type.tiny || w.type.name)}</span></span>` : d >= (S.plan.start || t) && d < t ? '<span class="miss">Missed</span>' : ''}</button>`;
+  }).join('');
+}
+function renderYear() {
+  const cur = T.cur, B = blockLength(S.plan), start = S.plan.start || today(), len = S.plan.days.length;
+  $('yearNote').textContent = `Each block is ${cyclesPerBlock(S.plan)} cycles of ${len} days (about ${Math.round(B / 7)} weeks)${cyclesPerBlock(S.plan) > 1 ? ', ending with a lighter deload cycle' : ''}. Dates ahead move along if you miss days.`;
+  const blocks = [...Array(12)].map((_, b) => ({ b, from: T.dateOf[b * B], to: T.dateOf[b * B + B - 1], P: phaseOf(S.plan, b) })).filter((x) => x.from && x.from <= addDays(start, 364));
+  $('blocks').innerHTML = blocks.map(({ b, from, to, P }) => `<div class="${Math.floor(cur / B) === b ? 'on' : ''}"><h3>Block ${b + 1}: ${esc(P.name)}</h3>
+    <p class="when">${esc(fmt(from, { day: 'numeric', month: 'short' }))} to ${esc(fmt(to || from, { day: 'numeric', month: 'short' }))}</p><p>${P.C ? `Big lifts ${esc(P.C)}. ` : ''}${esc(P.text || '')}</p></div>`).join('');
+  $('split').style.setProperty('--cols', Math.min(len, 8));
+  $('split').innerHTML = S.plan.days.map((t, i) => `<div style="background:${esc(t.c)};color:${esc(t.t)}"><b>Day ${i + 1}</b>${esc(t.name)}${where(t) ? `<br><small>${esc(where(t))}</small>` : ''}</div>`).join('');
+  const s = parse(start);
+  $('yearList').innerHTML = [...Array(12)].map((_, k) => {
+    const first = new Date(s.getFullYear(), s.getMonth() + k, 1), key = iso(first).slice(0, 7), dim = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    const cells = [...Array(dim)].map((__, i) => {
+      const d = `${key}-${pad(i + 1)}`, e = entryOn(d)[0], w = e ? workout(e.n) : null;
+      const cls = [e && e.status !== 'done' && 'plan', w?.deload && 'deload', d === today() && 'today'].filter(Boolean).join(' ');
+      return `<button type="button" ${e ? `data-n="${e.n}"` : `data-date="${d}"`} class="${cls}" style="background:${w ? esc(w.type.c) : 'var(--soft)'}" aria-label="${esc(long(d))}: ${esc(w ? w.type.name : 'no workout')}" title="${esc(short(d))}: ${esc(w ? w.type.name : 'no workout')}"></button>`;
+    }).join('');
+    const mid = entryOn(`${key}-15`)[0];
+    return `<div class="mrow"><h3>${esc(new Intl.DateTimeFormat('en-ZA', { month: 'long', year: 'numeric' }).format(first))}<small>${esc(mid ? workout(mid.n).phase.name : '')}</small></h3><div class="strip">${cells}</div></div>`;
+  }).join('');
+}
+
+// ---------- one workout: log it in order ----------
+const rec = (n) => S.w[n];
+function blankRec(n) {
+  const w = workout(n);
+  return { n, date: today(), finished: false, warm: false, cool: false, time: '', note: '', items: w.list.map((e) => { const f = fieldsFor(e.target); return { done: false, time: '', sets: f.kind === 'time' ? [] : [...Array(f.count)].map(() => ({ reps: '', kg: '' })) }; }) };
+}
+const filled = (v) => String(v ?? '').trim() !== '' && Number(v) > 0;
+function itemComplete(e, it) {
+  const f = fieldsFor(e.target);
+  if (f.kind === 'time') return filled(it?.time);
+  return it?.sets?.length === f.count && it.sets.every((s) => filled(s.reps));
+}
+function lastTime(name, before) {
+  for (const x of finished().reverse()) {
+    if (x.n >= before) continue;
+    const w = workout(x.n), i = w.list.findIndex((e) => e.name === name);
+    if (i < 0 || !x.items?.[i]?.done) continue;
+    const it = x.items[i], f = fieldsFor(w.list[i].target);
+    if (f.kind === 'time') return `${it.time} min`;
+    return (it.sets || []).map((s) => `${s.reps}${f.kind === 'sec' ? ' sec' : ''}${s.kg ? ` @ ${s.kg} kg` : ''}`).join(', ');
+  }
+  return '';
+}
+function renderDetail() {
+  const box = $('detail');
+  if (!S.plan) { box.innerHTML = ''; box.hidden = true; return; }
+  const t = today();
+  if (sel.n == null) {
+    const d = sel.date, start = S.plan.start || t;
+    box.style.setProperty('--c', 'var(--line)');
+    box.innerHTML = `<p class="meta">${esc(long(d))}</p><h2>${d < start ? 'Before the plan starts' : 'No workout done'}</h2><p class="meta">${d < start ? `The plan starts on ${esc(long(start))}.` : 'Nothing was finished on this day. The next workout waited.'}</p>`;
+    return;
+  }
+  const n = sel.n, w = workout(n), cur = T.cur, r = rec(n);
+  const status = r?.finished ? 'done' : n === cur ? 'current' : 'locked';
+  const date = T.dateOf[n];
+  box.style.setProperty('--c', w.type.c);
+  const editable = status !== 'locked' && !S.readOnly;
+  const notes = { ...DEFAULT_NOTES, ...(S.plan.notes || {}) };
+  const items = w.list.map((e, i) => {
+    const it = r?.items?.[i], f = fieldsFor(e.target);
+    const unlocked = editable && (i === 0 ? !w.warm || r?.warm : r?.items?.[i - 1]?.done);
+    const dis = unlocked ? '' : 'disabled';
+    const unit = f.kind === 'sec' ? 'sec' : f.kind === 'round' ? 'rounds' : 'reps';
+    const fields = f.kind === 'time'
+      ? `<div class="set1 one"><span>Time</span><input class="n" type="number" inputmode="decimal" min="0" step="any" placeholder="minutes" aria-label="${esc(e.name)}: minutes" data-i="${i}" data-f="time" value="${esc(it?.time ?? '')}" ${dis}><span class="u">min</span></div>`
+      : [...Array(f.count)].map((_, s) => `<div class="set1${f.kind === 'reps' ? '' : ' one'}"><span>Set ${s + 1}</span>
+          <input class="n" type="number" inputmode="numeric" min="0" placeholder="${unit}" aria-label="${esc(e.name)} set ${s + 1}: ${unit}" data-i="${i}" data-s="${s}" data-f="reps" value="${esc(it?.sets?.[s]?.reps ?? '')}" ${dis}><span class="u">${unit}</span>
+          ${f.kind === 'reps' ? `<input class="n" type="number" inputmode="decimal" min="0" step="any" placeholder="kg" aria-label="${esc(e.name)} set ${s + 1}: kg" data-i="${i}" data-s="${s}" data-f="kg" value="${esc(it?.sets?.[s]?.kg ?? '')}" ${dis}><span class="u">kg</span>` : ''}</div>`).join('');
+    const prev = lastTime(e.name, n);
+    const laterDone = r?.items?.[i + 1]?.done || (i === w.list.length - 1 && r?.cool);
+    const hint = e.big ? notes.big : e.range ? `🦵 ${e.range}` : e.pu ? notes.P : '';
+    return `<div class="exi${it?.done ? ' done' : ''}${unlocked || r?.finished ? '' : ' locked'}" id="ex-${i}">
+      <div class="exh"><span class="num">${it?.done ? '✓' : i + 1}</span><b>${esc(e.name)}${hint ? `<small>${esc(hint)}</small>` : ''}</b><span class="target">${esc(e.target)}</span></div>
+      ${prev ? `<p class="last">Last time: ${esc(prev)}</p>` : ''}
+      <div class="sets">${fields}</div>
+      <div class="tickrow"><label><input type="checkbox" data-tick="${i}" ${it?.done ? 'checked' : ''} ${!unlocked || r?.finished || laterDone ? 'disabled' : ''}> Done</label><span class="why" id="why-${i}"></span></div>
+    </div>`;
+  }).join('');
+  const who = S.readOnly ? firstName(S.who.name) : 'you';
+  const lockMsg = status === 'locked' ? `<p class="flag lock">🔒 Locked. ${S.readOnly ? `${esc(who)} finishes` : 'Finish'} workout ${cur + 1} (${esc(workout(cur).type.name)}) first.${S.readOnly ? '' : ' You can look at this one, but not log it yet.'}</p>` : '';
+  const doneMsg = status === 'done' ? `<p class="flag good">✓ Finished on ${esc(long(r.date))}${r.time ? ` in ${esc(r.time)} min` : ''}.</p>` : '';
+  const training = w.type.kind !== 'rest';
+  const flag = w.type.flag && S.plan.flags?.[w.type.flag];
+  box.innerHTML = `<p class="meta">Workout ${n + 1} · ${esc(status === 'done' ? long(r.date) : date === t ? 'planned for today' : date < t ? 'waiting' : `planned for ${long(date)}`)}</p>
+    <span class="chip" style="background:${esc(w.type.c)};color:${esc(w.type.t)}">Day ${w.day + 1} of ${w.len}</span>
+    <h2>${esc(w.type.name)}${w.extra ? `: ${esc(w.extra.title)}` : ''}</h2>
+    <p class="meta">${where(w.type) ? `<b>${esc(where(w.type))}</b> · ` : ''}${esc(w.type.focus || '')} ${esc(w.phase.name)} block ${w.block + 1}, cycle ${w.inBlock + 1} of ${w.cycles}.</p>
+    ${flag ? `<p class="flag">⚠️ ${esc(flag)}</p>` : ''}
+    ${lockMsg}${doneMsg}
+    ${w.extra?.text ? `<p>${esc(w.extra.text)}</p>` : ''}
+    ${w.deload && training ? '<p class="flag">Deload: 2 sets of each move at about 60% of your usual weight. Keep the form sharp and leave fresh.</p>' : ''}
+    ${w.type.kind === 'lift' ? `<div class="tips"><div><b>Rest between sets</b>${esc(w.phase.rest || '')}</div><div><b>Effort</b>${esc(w.phase.effort || '')}</div><div><b>This cycle</b>${esc(S.plan.cycleTips?.[w.inBlock] || '')}</div></div>` : ''}
+    ${w.info ? `<ul class="info">${w.info.map(([a, b]) => `<li><span>${esc(a)}</span><span>${esc(b)}</span></li>`).join('')}</ul>` : ''}
+    ${w.list.length ? `<div class="exs">${wcCard('warm', w, r, editable)}${items}${wcCard('cool', w, r, editable)}</div>` : ''}
+    <div class="finish">
+      <h3>${status === 'done' ? 'Workout log' : w.type.kind === 'rest' ? 'Rest day' : 'Finish the workout'}</h3>
+      ${training ? `<div class="row"><label>Workout time (minutes)<input class="n" type="number" inputmode="decimal" min="0" step="any" id="wTime" value="${esc(r?.time ?? '')}" ${editable ? '' : 'disabled'}></label></div>` : ''}
+      <label class="note" for="wNote">Notes${w.list.length ? ': swaps, how it felt' : ': what you did'}</label>
+      <textarea id="wNote" ${editable ? '' : 'disabled'} placeholder="${w.type.kind === 'rest' ? 'e.g. 30 min walk, slept 8 hours' : 'e.g. Felt strong. Swapped cable fly for dips.'}"></textarea>
+      ${status === 'current' && !S.readOnly ? `<button type="button" class="btn" id="finishBtn">${w.type.kind === 'rest' ? 'Rest day taken: unlock the next workout' : 'Finish workout and unlock the next'}</button><p class="status" id="finishWhy"></p>` : ''}
+      ${status === 'done' && n === cur - 1 && !S.readOnly ? '<button type="button" class="btn ghost" id="undoBtn">Undo finish (only the latest workout)</button>' : ''}
+      <p class="status" id="saveStatus"></p>
+    </div>`;
+  $('wNote').value = r?.note || '';
+  gates();
+}
+function wcCard(kind, w, r, editable) {
+  const x = w[kind]; if (!x) return '';
+  const done = !!r?.[kind], allDone = w.list.every((_, i) => r?.items?.[i]?.done);
+  const unlocked = editable && (kind === 'warm' || allDone);
+  const dis = !unlocked || r?.finished || (kind === 'warm' && r?.items?.[0]?.done);
+  const title = kind === 'warm' ? 'Warm-up' : 'Cool-down';
+  return `<div class="exi wc${done ? ' done' : ''}${!unlocked && !r?.finished ? ' locked' : ''}" id="${kind}">
+    <div class="exh"><span class="num">${done ? '✓' : kind === 'warm' ? '▶' : '■'}</span><b>${title}<small>${kind === 'warm' ? 'Before exercise 1. Move easily: this is not a workout.' : 'After the last exercise. Breathe slowly and hold each stretch still.'}</small></b><span class="target">${esc(x.mins || '')}</span></div>
+    <ul class="wcl">${(x.list || []).map(([a, b]) => `<li><span>${esc(a)}</span><span>${esc(b)}</span></li>`).join('')}</ul>
+    <div class="tickrow"><label><input type="checkbox" data-wc="${kind}" ${done ? 'checked' : ''} ${dis ? 'disabled' : ''}> ${title} done</label><span class="why">${!editable || done ? '' : kind === 'cool' && !allDone ? 'Tick every exercise first' : ''}</span></div>
+  </div>`;
+}
+// enable ticks and the finish button as the numbers go in, without redrawing the fields
+function gates() {
+  if (sel.n == null || S.readOnly) return;
+  const n = sel.n, w = workout(n), r = rec(n);
+  w.list.forEach((e, i) => {
+    const box = document.querySelector(`[data-tick="${i}"]`); if (!box) return;
+    const complete = itemComplete(e, r?.items?.[i]);
+    const unlocked = n === T.cur && (i === 0 ? !w.warm || r?.warm : r?.items?.[i - 1]?.done);
+    if (n === T.cur && !r?.items?.[i]?.done) box.disabled = !unlocked || !complete;
+    const why = $(`why-${i}`);
+    if (why) why.textContent = r?.items?.[i]?.done || n !== T.cur ? '' : !unlocked ? (i === 0 ? 'Tick the warm-up first' : 'Tick the exercise before this one first') : complete ? '' : fieldsFor(e.target).kind === 'time' ? 'Fill in the time to tick it' : 'Fill in every set to tick it';
+  });
+  const btn = $('finishBtn');
+  if (btn) {
+    const allDone = w.list.every((_, i) => r?.items?.[i]?.done);
+    const training = w.type.kind !== 'rest';
+    const needNote = w.type.kind === 'free' && !w.list.length;
+    const coolDone = !w.cool || r?.cool;
+    const ok = allDone && coolDone && (!training || filled(r?.time)) && (!needNote || String(r?.note || '').trim());
+    btn.disabled = !ok;
+    $('finishWhy').textContent = ok ? '' : !allDone ? (w.warm && !r?.warm ? 'Start with the warm-up, then tick every exercise in order.' : 'Tick every exercise, in order, to finish.') : !coolDone ? 'Do the cool-down and tick it to finish.' : training && !filled(r?.time) ? 'Add the workout time to finish.' : 'Write what you did in the notes to finish.';
+  }
+}
+
+// ---------- saving: to the server, kept on the phone until it gets there ----------
+const timers = {};
+let chain = Promise.resolve();
+const setStatus = (t) => { const s = $('saveStatus'); if (s) s.textContent = t; };
+function pending() { const p = readJSON(PENDING); return p && p.user === me?.id ? p : { user: me?.id, items: {} }; }
+function persist(n, now) {
+  if (S.readOnly) return;
+  saveCache();
+  const p = pending(); p.items[n] = JSON.parse(JSON.stringify(S.w[n])); writeJSON(PENDING, p);
+  clearTimeout(timers[n]);
+  if (now) send(n); else { setStatus('Typing…'); timers[n] = setTimeout(() => send(n), 700); }
+}
+function send(n) {
+  chain = chain.then(async () => {
+    const p = pending(), data = p.items[n];
+    if (!data) return;
+    setStatus('Saving…');
+    try {
+      await call('PUT', `/api/workouts/${n}`, { data });
+      const q = pending(); if (JSON.stringify(q.items[n]) === JSON.stringify(data)) { delete q.items[n]; writeJSON(PENDING, q); }
+      setStatus('Saved.');
+    } catch (err) {
+      if (err.status === 401) { setStatus('You were logged out. Log in again: your log is kept on this phone.'); return; }
+      if (err.status && err.status < 500) { const q = pending(); delete q.items[n]; writeJSON(PENDING, q); setStatus(err.message); return; }
+      setStatus('Saved on this phone. It goes online when you have a connection.');
+    }
+  });
+  return chain;
+}
+async function flushPending() {
+  const p = pending();
+  for (const [n, data] of Object.entries(p.items)) { S.w[n] = data; }
+  for (const n of Object.keys(p.items).map(Number).sort((a, b) => a - b)) await send(n);
+}
+addEventListener('online', () => { $('offline').hidden = true; if (me && !S.readOnly) flushPending(); });
+addEventListener('offline', () => { $('offline').hidden = false; });
+function ensure(n) { if (!S.w[n]) S.w[n] = blankRec(n); const r = S.w[n]; const fresh = blankRec(n); if (!Array.isArray(r.items) || r.items.length !== fresh.items.length) r.items = fresh.items; return r; }
+
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (!S.plan || sel.n == null || S.readOnly || !t.closest('#detail')) return;
+  const n = sel.n;
+  if (t.id === 'wTime' || t.id === 'wNote') { const r = ensure(n); if (t.id === 'wTime') r.time = t.value; else r.note = t.value; persist(n); gates(); return; }
+  if (t.dataset.i == null) return;
+  const r = ensure(n), it = r.items[+t.dataset.i];
+  if (t.dataset.f === 'time') it.time = t.value; else it.sets[+t.dataset.s][t.dataset.f] = t.value;
+  persist(n); gates();
+});
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (!S.plan || sel.n == null || S.readOnly) return;
+  if (t.dataset.wc) {
+    const n = sel.n, w = workout(n), r = ensure(n), k = t.dataset.wc;
+    if (k === 'cool' && t.checked && !w.list.every((_, i) => r.items[i].done)) { t.checked = false; return; }
+    if (k === 'warm' && !t.checked && r.items[0]?.done) { t.checked = true; return; }
+    r[k] = t.checked; persist(n, true); refresh(true);
+    if (k === 'warm' && t.checked) $('ex-0')?.querySelector('input.n')?.focus({ preventScroll: true });
+    return;
+  }
+  if (t.dataset.tick == null) return;
+  const n = sel.n, i = +t.dataset.tick, w = workout(n), r = ensure(n);
+  if (t.checked && !itemComplete(w.list[i], r.items[i])) { t.checked = false; return; }
+  if (t.checked && (i > 0 ? !r.items[i - 1].done : w.warm && !r.warm)) { t.checked = false; return; }
+  if (!t.checked && r.cool && i === w.list.length - 1) { t.checked = true; return; }
+  r.items[i].done = t.checked;
+  persist(n, true); refresh(true);
+  const next = $(`ex-${i + 1}`);
+  if (t.checked && next) next.querySelector('input.n')?.focus({ preventScroll: true });
+});
+document.addEventListener('click', (e) => {
+  if (!S.plan) return;
+  const b = e.target.closest('#s-app [data-n], #s-app [data-date]');
+  if (b && !b.matches('input')) {
+    if (b.dataset.n != null) selectN(+b.dataset.n, true);
+    else { sel = { n: null, date: b.dataset.date }; refresh(true); $('detail').scrollIntoView({ block: 'start' }); }
+    return;
+  }
+  if (e.target.id === 'finishBtn') {
+    const n = sel.n, r = ensure(n);
+    r.finished = true; r.date = today(); r.finishedAt = new Date().toISOString();
+    persist(n, true); memo = new Map(); T = timeline(); refresh(true);
+    $('detail').scrollIntoView({ block: 'start' });
+  }
+  if (e.target.id === 'undoBtn') { const n = sel.n; S.w[n].finished = false; persist(n, true); T = timeline(); refresh(true); }
+});
+$('wPrev').onclick = () => { weekRef = addDays(weekRef, -7); renderWeek(); };
+$('wNext').onclick = () => { weekRef = addDays(weekRef, 7); renderWeek(); };
+const moveMonth = (k) => { const [y, m] = monthRef.split('-').map(Number); monthRef = iso(new Date(y, m - 1 + k, 1)).slice(0, 7); renderMonth(); };
+$('mPrev').onclick = () => moveMonth(-1);
+$('mNext').onclick = () => moveMonth(1);
+addEventListener('hashchange', () => { if (me && !$('s-app').hidden) refresh(false); });
+document.addEventListener('keydown', (e) => {
+  if (e.target.closest('input,textarea,select') || !S.plan) return;
+  if (view() === 'week' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { weekRef = addDays(weekRef, e.key === 'ArrowLeft' ? -7 : 7); renderWeek(); }
+  if (view() === 'month' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) moveMonth(e.key === 'ArrowLeft' ? -1 : 1);
+});
+
+// ---------- progress: every lift logged with weight ----------
+const e1rm = (kg, reps) => kg * (1 + Math.min(reps, 15) / 30); // estimated 1-rep max (Epley)
+function liftData() {
+  const m = new Map();
+  for (const x of finished()) {
+    const w = workout(x.n);
+    w.list.forEach((e, i) => {
+      if (fieldsFor(e.target).kind !== 'reps') return;
+      const it = x.items?.[i];
+      if (!it?.done) return;
+      const sets = (it.sets || []).map((st) => ({ reps: Number(st.reps), kg: Number(st.kg) })).filter((st) => st.reps > 0 && st.kg > 0);
+      if (!sets.length) return;
+      const best = sets.reduce((a, st) => (e1rm(st.kg, st.reps) > e1rm(a.kg, a.reps) ? st : a), sets[0]);
+      if (!m.has(e.name)) m.set(e.name, { name: e.name, big: false, pts: [] });
+      const L = m.get(e.name); L.big ||= !!e.big;
+      L.pts.push({ date: x.date, n: x.n, e1: e1rm(best.kg, best.reps), best, vol: sets.reduce((a, st) => a + st.kg * st.reps, 0), sets });
+    });
+  }
+  return [...m.values()].sort((a, b) => (b.big - a.big) || (b.pts.length - a.pts.length) || a.name.localeCompare(b.name));
+}
+const kgTxt = (v) => `${Math.round(v * 10) / 10} kg`;
+let progLift = localStorage.getItem('ac-lift') || '';
+let chartRO = null;
+function renderProgress() {
+  $('progTitle').textContent = S.readOnly ? `${firstName(S.who.name)}'s lifts` : 'My lifts';
+  const lifts = liftData(), box = $('prog');
+  if (!lifts.length) {
+    box.innerHTML = `<div class="empty"><h3>No lifts logged yet</h3><p>Finish a workout with the weight (kg) filled in for your sets, and a chart for each lift appears here: your estimated best lift and your total volume, session by session.</p></div>`;
+    return;
+  }
+  if (!lifts.some((l) => l.name === progLift)) progLift = lifts[0].name;
+  const L = lifts.find((l) => l.name === progLift), pts = L.pts, first = pts[0], last = pts.at(-1);
+  const bestEver = pts.reduce((a, p) => (p.e1 > a.e1 ? p : a), pts[0]);
+  const change = last.e1 - first.e1, pct = first.e1 ? (change / first.e1) * 100 : 0;
+  box.innerHTML = `
+    <div class="pick"><label>Lift<select id="liftSel">${lifts.map((l) => `<option value="${esc(l.name)}" ${l.name === progLift ? 'selected' : ''}>${esc(l.name)} (${l.pts.length})</option>`).join('')}</select></label></div>
+    <div class="stats">
+      <div><b>${esc(kgTxt(last.e1))}</b><span>Estimated best lift, last time</span></div>
+      <div><b class="${change > 0 ? 'up' : ''}">${change > 0 ? '+' : ''}${esc(kgTxt(change))}</b><span>${pts.length > 1 ? `Since the first session (${pct > 0 ? '+' : ''}${Math.round(pct)}%)` : 'Log it again to see the change'}</span></div>
+      <div><b>${esc(kgTxt(bestEver.best.kg))} × ${bestEver.best.reps}</b><span>Best set (${esc(fmt(bestEver.date, { day: 'numeric', month: 'short' }))})</span></div>
+    </div>
+    <div class="chart" id="c1"><h3>Estimated best lift</h3><p>From the best set each session: weight × (1 + reps ÷ 30). It goes up when you add reps or weight.</p><svg role="img" aria-label="${esc(L.name)}: estimated best lift by session"></svg></div>
+    <div class="chart" id="c2"><h3>Total volume</h3><p>Every set's weight × reps, added up for the session. Lower in deload weeks, as planned.</p><svg role="img" aria-label="${esc(L.name)}: total volume by session"></svg></div>
+    <details class="tbl"><summary>Every session of ${esc(L.name)}</summary>
+      <table class="lifts"><thead><tr><th>Date</th><th>Sets (reps × kg)</th><th class="r">Best lift</th></tr></thead><tbody>
+      ${[...pts].reverse().map((p) => `<tr><td>${esc(fmt(p.date, { day: 'numeric', month: 'short' }))}</td><td>${esc(p.sets.map((st) => `${st.reps} × ${st.kg}`).join(', '))}</td><td class="r">${esc(kgTxt(p.e1))}</td></tr>`).join('')}
+      </tbody></table></details>
+    <h3 style="font-size:22px;margin:18px 0 8px">All lifts</h3>
+    <table class="lifts"><thead><tr><th>Lift</th><th class="r hs">Sessions</th><th class="r hs">First</th><th class="r">Latest</th><th class="r">Change</th></tr></thead><tbody>
+    ${lifts.map((l) => { const a = l.pts[0].e1, b = l.pts.at(-1).e1; return `<tr><td><button type="button" data-lift="${esc(l.name)}">${esc(l.name)}</button></td><td class="r hs">${l.pts.length}</td><td class="r hs">${esc(kgTxt(a))}</td><td class="r">${esc(kgTxt(b))}</td><td class="r">${b > a ? '+' : ''}${esc(kgTxt(b - a))}</td></tr>`; }).join('')}
+    </tbody></table>`;
+  $('liftSel').onchange = (e) => { progLift = e.target.value; localStorage.setItem('ac-lift', progLift); renderProgress(); };
+  const draw = () => { if ($('c1')) { drawChart($('c1'), pts, 'e1', 'line'); drawChart($('c2'), pts, 'vol', 'bar'); } };
+  chartRO?.disconnect(); chartRO = new ResizeObserver(draw); chartRO.observe($('c1'));
+  draw();
+}
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-lift]'); if (b) { progLift = b.dataset.lift; localStorage.setItem('ac-lift', progLift); renderProgress(); scrollTo({ top: $('v-progress').offsetTop - 60 }); } });
+function niceTicks(lo, hi, count = 4) {
+  const span = hi - lo || Math.abs(hi) || 1, step0 = span / count, mag = 10 ** Math.floor(Math.log10(step0));
+  const step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((k) => k >= step0);
+  const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step, out = [];
+  for (let v = a; v <= b + step / 2; v += step) out.push(Math.round(v * 100) / 100);
+  return out;
+}
+function drawChart(wrap, pts, key, kind) {
+  const svg = wrap.querySelector('svg'), W = svg.clientWidth || 300, H = 240, L = 48, R = 12, Tp = 14, B = 28;
+  const vals = pts.map((p) => p[key]);
+  let lo = kind === 'bar' ? 0 : Math.min(...vals), hi = Math.max(...vals);
+  if (kind === 'line') { const padv = (hi - lo) * 0.15 || hi * 0.1 || 1; lo = Math.max(0, lo - padv); hi += padv; }
+  const ticks = niceTicks(lo, hi); lo = ticks[0]; hi = ticks.at(-1);
+  const pw = W - L - R, ph = H - Tp - B;
+  const x = (i) => L + (pts.length === 1 ? pw / 2 : (kind === 'bar' ? (i + 0.5) * (pw / pts.length) : (i / (pts.length - 1)) * pw));
+  const y = (v) => Tp + ph - ((v - lo) / (hi - lo || 1)) * ph;
+  const grid = ticks.map((t) => `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)" stroke-width="1"/><text x="${L - 8}" y="${y(t) + 4}" text-anchor="end">${t >= 1000 ? `${Math.round(t / 100) / 10}k` : t}</text>`).join('');
+  const every = Math.max(1, Math.ceil(pts.length / Math.max(2, Math.floor(pw / 70))));
+  const xl = pts.map((p, i) => (i % every === 0 ? `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${esc(fmt(p.date, { day: 'numeric', month: 'short' }))}</text>` : '')).join('');
+  let marks = '';
+  if (kind === 'line') {
+    const d = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i)},${y(p[key])}`).join('');
+    marks = `<path d="${d}" fill="none" stroke="var(--redink)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` +
+      pts.map((p, i) => `<circle cx="${x(i)}" cy="${y(p[key])}" r="4" fill="var(--redink)" stroke="var(--card)" stroke-width="2"/>`).join('');
+    const lp = pts.at(-1); marks += `<text x="${Math.min(x(pts.length - 1), W - R)}" y="${y(lp[key]) - 10}" text-anchor="end" style="fill:var(--ink);font-weight:700">${esc(kgTxt(lp[key]))}</text>`;
+  } else {
+    const bw = Math.max(4, Math.min(28, (pw / pts.length) * 0.6));
+    marks = pts.map((p, i) => { const top = y(p[key]), base = y(0), h = Math.max(0, base - top), r = Math.min(4, h, bw / 2), cx = x(i) - bw / 2;
+      return `<path d="M${cx},${base}V${top + r}Q${cx},${top} ${cx + r},${top}H${cx + bw - r}Q${cx + bw},${top} ${cx + bw},${top + r}V${base}Z" fill="var(--redink)" opacity="${workout(p.n).deload ? 0.45 : 1}"/>`; }).join('');
+  }
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = grid + xl + marks + `<line class="cross" x1="0" x2="0" y1="${Tp}" y2="${Tp + ph}" stroke="var(--mut)" stroke-width="1" visibility="hidden"/><rect x="${L}" y="${Tp}" width="${pw}" height="${ph}" fill="transparent"/>`;
+  let tip = wrap.querySelector('.tip'); if (!tip) { tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; wrap.appendChild(tip); }
+  const cross = svg.querySelector('.cross');
+  const showTip = (ev) => {
+    const r = svg.getBoundingClientRect(), mx = (ev.clientX - r.left) * (W / r.width);
+    let i = 0, bd = Infinity; pts.forEach((_, k) => { const dd = Math.abs(x(k) - mx); if (dd < bd) { bd = dd; i = k; } });
+    const p = pts[i];
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible');
+    tip.textContent = ''; const a = document.createElement('b'); a.textContent = kind === 'line' ? kgTxt(p.e1) : `${Math.round(p.vol)} kg`; tip.append(a, document.createElement('br'), `${fmt(p.date, { day: 'numeric', month: 'short' })} · best set ${p.best.reps} × ${p.best.kg} kg`);
+    tip.hidden = false;
+    const wr = wrap.getBoundingClientRect();
+    tip.style.left = `${Math.min(Math.max(r.left - wr.left + x(i) * (r.width / W), 80), wr.width - 80)}px`;
+    tip.style.top = `${r.top - wr.top + y(p[key]) * (r.height / H) - 10}px`;
+  };
+  svg.onpointermove = showTip; svg.onpointerdown = showTip; svg.onpointerleave = () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); };
+}
+
+// ---------- coach: clients ----------
+const waText = (c, pw) => `Hi ${firstName(c.name)}! Here's your Apex Coaching log-in 💪\n\nApp: ${location.origin}\nUsername: ${c.username}\nTemporary password: ${pw}\n\nYou'll choose your own password when you log in. To put the app on your home screen: iPhone, tap Share then "Add to Home Screen"; Android, tap ⋮ then "Install app".`;
+function showCred(c, pw, what) {
+  const text = waText(c, pw);
+  $('cred').innerHTML = `<div class="newcred"><b>${esc(what)}: ${esc(c.name)}</b>
+    <span>Username <code>${esc(c.username)}</code></span><span>Temporary password <code>${esc(pw)}</code></span>
+    <span class="note">This password is shown only now. Send it to them; they choose their own when they log in.</span>
+    <div class="acts"><a class="btn" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">Send on WhatsApp</a> <button type="button" class="btn ghost" id="copyCred">Copy message</button></div></div>`;
+  $('copyCred').onclick = async () => { try { await navigator.clipboard.writeText(text); $('copyCred').textContent = 'Copied'; } catch { $('copyCred').textContent = 'Copy did not work: select the text instead'; } };
+  $('cred').scrollIntoView({ block: 'nearest' });
+}
+async function renderClients() {
+  const list = $('clientList');
+  try {
+    const { clients } = await call('GET', '/api/coach/clients');
+    list.innerHTML = clients.map((c) => `<div class="client">
+      <div class="top"><span><b>${esc(c.name)}</b> <small>${esc(c.username)}${c.role === 'coach' ? ' · you' : ''}</small></span><small>${c.done} workouts done${c.last ? ` · last ${esc(fmt(c.last, { day: 'numeric', month: 'short' }))}` : ''}</small></div>
+      <div>${c.disabled ? '<span class="pill off">Switched off</span>' : ''}${c.mustChange ? '<span class="pill warn">Has not logged in yet</span>' : ''}${c.planAt ? `<span class="pill">Plan loaded ${esc(fmt(c.planAt.slice(0, 10), { day: 'numeric', month: 'short' }))}</span>` : '<span class="pill warn">No plan yet</span>'}</div>
+      <div class="acts">${c.role === 'coach' ? '' : `<button type="button" data-view="${c.id}">View their plan</button><button type="button" data-reset="${c.id}">New password</button><button type="button" data-off="${c.id}" data-now="${c.disabled ? 1 : 0}">${c.disabled ? 'Switch on' : 'Switch off'}</button><button type="button" class="danger" data-del="${c.id}" data-name="${esc(c.name)}">Delete</button>`}</div>
+    </div>`).join('');
+  } catch (err) { list.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+  try { const { key } = await call('GET', '/api/coach/key'); $('keyState').textContent = key ? `A key was made on ${fmt(key.createdAt.slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' })}.` : 'No key yet.'; } catch { /* */ }
+}
+$('newClient').onsubmit = async (e) => {
+  e.preventDefault(); $('ncErr').textContent = '';
+  try {
+    const r = await call('POST', '/api/coach/clients', { name: $('ncName').value, username: $('ncUser').value });
+    $('ncName').value = $('ncUser').value = '';
+    showCred(r.client, r.tempPassword, 'Account created'); renderClients();
+  } catch (err) { $('ncErr').textContent = err.message; }
+};
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-view],[data-reset],[data-off],[data-del]');
+  if (!b || me?.role !== 'coach') return;
+  try {
+    if (b.dataset.view) return viewClient(+b.dataset.view);
+    if (b.dataset.reset) { if (!confirm('Make a new temporary password? Their old password stops working.')) return; const r = await call('POST', `/api/coach/clients/${b.dataset.reset}/reset`); showCred(r.client, r.tempPassword, 'New password'); }
+    if (b.dataset.off) await call('POST', `/api/coach/clients/${b.dataset.off}/disable`, { disabled: b.dataset.now !== '1' });
+    if (b.dataset.del) { if (!confirm(`Delete ${b.dataset.name} and everything they logged? This cannot be undone.`)) return; await call('DELETE', `/api/coach/clients/${b.dataset.del}`); $('cred').innerHTML = ''; }
+    renderClients();
+  } catch (err) { alert(err.message); }
+});
+async function viewClient(id) {
+  const data = await call('GET', `/api/coach/clients/${id}`);
+  mine = mine || { ...S };
+  S = { plan: data.plan, w: data.workouts || {}, readOnly: true, who: data.user };
+  memo = new Map(); T = S.plan ? timeline() : null;
+  if (S.plan) sel = { n: T.cur, date: T.dateOf[T.cur] }, weekRef = mondayOf(T.dateOf[T.cur]), monthRef = T.dateOf[T.cur].slice(0, 7);
+  $('viewing').hidden = false; $('viewingTxt').textContent = `Looking at ${data.user.name}'s plan (read only)`;
+  location.hash = 'week'; refresh(true); scrollTo({ top: 0 });
+}
+$('backMine').onclick = () => {
+  S = mine; mine = null; memo = new Map(); T = S.plan ? timeline() : null;
+  if (S.plan) sel = { n: T.cur, date: T.dateOf[T.cur] }, weekRef = mondayOf(T.dateOf[T.cur]), monthRef = T.dateOf[T.cur].slice(0, 7);
+  $('viewing').hidden = true; location.hash = 'clients'; refresh(true);
+};
+$('keyNew').onclick = async () => {
+  if (!confirm('Make a new key for Claude? Any old key stops working.')) return;
+  try {
+    const { key } = await call('POST', '/api/coach/key');
+    $('keyOut').innerHTML = `<div class="newcred"><b>Your new key (shown only now)</b><code>${esc(key)}</code><span class="note">Paste it into the secure form Claude shows you, not into a chat.</span><button type="button" class="btn ghost" id="copyKey">Copy key</button></div>`;
+    $('copyKey').onclick = async () => { try { await navigator.clipboard.writeText(key); $('copyKey').textContent = 'Copied'; } catch { /* */ } };
+    renderClients();
+  } catch (err) { alert(err.message); }
+};
+$('keyDel').onclick = async () => { if (!confirm('Remove the key? Claude can no longer load plans until you make a new one.')) return; await call('DELETE', '/api/coach/key'); $('keyOut').innerHTML = ''; renderClients(); };
+
+// ---------- install ----------
+let installEvt = null;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('installBox').style.display = 'block'; });
+$('installBtn').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('installBox').style.display = 'none'; };
+if (matchMedia('(display-mode: standalone)').matches) $('installHelp').hidden = true;
+
+// ---------- drawing the page ----------
+function selectN(n, scroll) {
+  sel = { n, date: T.dateOf[n] }; weekRef = mondayOf(T.dateOf[n]); monthRef = T.dateOf[n].slice(0, 7);
+  if (!['week', 'month'].includes(view())) location.hash = view() === 'year' ? 'month' : 'week';
+  refresh(true);
+  if (scroll) $('detail').scrollIntoView({ block: 'start' });
+}
+function refresh(detail) {
+  renderHeader();
+  const v = view(), planView = PLAN_VIEWS.includes(v);
+  for (const k of VIEWS) { $(`v-${k}`).hidden = k !== v || (planView && !S.plan); $(`t-${k}`).classList.toggle('on', k === v); }
+  $('v-noplan').hidden = !(planView && !S.plan);
+  $('detail').hidden = !S.plan || !['week', 'month', 'year'].includes(v);
+  if (planView && S.plan) { if (v === 'week') renderWeek(); else if (v === 'month') renderMonth(); else if (v === 'year') renderYear(); else renderProgress(); }
+  if (v === 'clients') renderClients();
+  if (v === 'settings') $('saveWhere').textContent = navigator.onLine ? 'Your log is saved online, so it is the same on every device you log in on.' : 'Offline: your log is kept on this phone until you are back online.';
+  if (detail) renderDetail();
+}
+
+// ---------- start ----------
+(async () => {
+  $('offline').hidden = navigator.onLine;
+  try {
+    const data = await call('GET', '/api/me');
+    if (data.user.mustChange) return start(data.user);
+    me = data.user; S = { plan: data.plan, w: data.workouts || {}, readOnly: false, who: me };
+    await flushPending(); openApp();
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) { show('login'); return; }
+    const c = readJSON(CACHE); // offline: carry on from what this phone has
+    if (c?.user) { me = c.user; S = { plan: c.plan, w: c.w || {}, readOnly: false, who: me }; for (const [n, d] of Object.entries(pending().items)) S.w[n] = d; openApp(); $('offline').hidden = false; }
+    else { show('login'); $('lErr').textContent = 'Could not reach the server. Check your connection.'; }
+  }
+})();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

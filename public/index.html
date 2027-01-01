@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Apex Coaching</title>
+<meta name="description" content="Your personal training plan from Coach Breeze: every workout in order, with your reps, weights, times and progress.">
+<meta name="theme-color" content="#2e2e2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Apex Coaching">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-48.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<div id="offline" class="offline" hidden>You're offline. You can keep logging: it saves when you're back online.</div>
+
+<!-- log in -->
+<section id="s-login" class="screen" hidden>
+  <form class="panel" id="loginForm" autocomplete="on">
+    <div class="logo"><img src="icons/apex-logo.jpg" alt="Apex by Breeze logo" width="56" height="51"><h1>Apex Coaching</h1></div>
+    <p>Log in with the username and password your coach sent you.</p>
+    <label class="field">Username<input id="lUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+    <label class="field">Password<span class="pw"><input id="lPass" name="password" type="password" autocomplete="current-password" required><button type="button" data-show="lPass">Show</button></span></label>
+    <p class="err" id="lErr" role="alert"></p>
+    <button class="btn wide" id="lBtn">Log in</button>
+    <p class="note">Forgot your password? Ask your coach for a new one.</p>
+  </form>
+</section>
+
+<!-- choose your own password (first log-in, or after a reset) -->
+<section id="s-change" class="screen" hidden>
+  <form class="panel" id="changeForm">
+    <div class="logo"><img src="icons/apex-logo.jpg" alt="Apex by Breeze logo" width="56" height="51"><h1>Your password</h1></div>
+    <p id="cIntro">Welcome! Choose your own password. Only you will know it.</p>
+    <p class="note">Your password: exactly 4 letters and 2 numbers, with at least 1 capital letter, for example <b>Brz4k7</b>. Capitals count.</p>
+    <label class="field" id="cTempWrap">Temporary password from your coach<span class="pw"><input id="cTemp" type="password" autocomplete="current-password"><button type="button" data-show="cTemp">Show</button></span></label>
+    <label class="field">New password: 4 letters and 2 numbers, at least 1 capital<span class="pw"><input id="cNew" type="password" autocomplete="new-password" maxlength="6" required><button type="button" data-show="cNew">Show</button></span></label>
+    <label class="field">New password again<input id="cNew2" type="password" autocomplete="new-password" maxlength="6" required></label>
+    <p class="err" id="cErr" role="alert"></p>
+    <button class="btn wide">Save my password</button>
+    <p class="note"><button type="button" class="btn ghost" data-logout>Log out</button></p>
+  </form>
+</section>
+
+<!-- the app -->
+<div id="s-app" hidden>
+<div id="viewing" class="viewing" hidden><div class="wrap"><span id="viewingTxt"></span><button type="button" id="backMine">Back to my plan</button></div></div>
+<header>
+  <div class="wrap">
+    <div>
+      <div class="brand"><img src="icons/apex-logo.jpg" alt="Apex by Breeze logo" width="40" height="36"><span>Apex Coaching</span><span class="who" id="who"></span></div>
+      <h1 id="title">My training plan</h1>
+      <p class="sub" id="sub"></p>
+      <div class="nums" id="nums"></div>
+    </div>
+    <div class="today" id="today"></div>
+  </div>
+</header>
+<nav class="tabs" aria-label="Views"><div class="wrap">
+  <a href="#week" id="t-week">This week</a>
+  <a href="#month" id="t-month">Month</a>
+  <a href="#year" id="t-year">Year</a>
+  <a href="#progress" id="t-progress">Progress</a>
+  <a href="#clients" id="t-clients" hidden>Clients</a>
+  <a href="#settings" id="t-settings">Settings</a>
+</div></nav>
+<main class="wrap">
+  <section id="v-noplan" hidden>
+    <div class="nop"><h2>Your plan is on its way</h2><p class="note">Your coach is building your personal plan. It appears here as soon as it's ready: pull down or reopen the app to check.</p></div>
+  </section>
+  <section id="v-week" hidden>
+    <div class="bar"><h2 id="weekTitle">This week</h2><div class="arrows"><button type="button" id="wPrev" aria-label="Previous week">‹</button><button type="button" id="wNext" aria-label="Next week">›</button></div></div>
+    <div class="week" id="weekList"></div>
+    <p class="note">Days ahead are the plan if you train every day. If you miss a day, the workout waits for you and everything after moves along.</p>
+  </section>
+  <section id="v-month" hidden>
+    <div class="bar"><h2 id="monthTitle">Month</h2><div class="arrows"><button type="button" id="mPrev" aria-label="Previous month">‹</button><button type="button" id="mNext" aria-label="Next month">›</button></div></div>
+    <div class="cal" id="cal"></div>
+    <p class="note">✓ done. Paler days ahead are planned; they move along if you miss a day.</p>
+  </section>
+  <section id="v-year" hidden>
+    <div class="bar"><h2>The year, block by block</h2></div>
+    <p class="note" id="yearNote"></p>
+    <div class="blocks" id="blocks"></div>
+    <div class="split" id="split"></div>
+    <div class="year" id="yearList"></div>
+  </section>
+  <section id="v-progress" hidden>
+    <div class="bar"><h2 id="progTitle">My lifts</h2></div>
+    <div id="prog"></div>
+  </section>
+  <section id="v-clients" hidden>
+    <div class="bar"><h2>Clients</h2></div>
+    <div class="set">
+      <h3>New client</h3>
+      <p>Create their account, then send them the log-in. Send me their WhatsApp answers and I'll load their plan.</p>
+      <form id="newClient" class="row2">
+        <label class="field">Full name<input class="inp" id="ncName" required maxlength="80" autocomplete="off"></label>
+        <label class="field">Username (optional: made from the name)<input class="inp" id="ncUser" maxlength="30" autocapitalize="none" spellcheck="false" autocomplete="off"></label>
+        <div><button class="btn">Create account</button></div>
+      </form>
+      <p class="err" id="ncErr" role="alert"></p>
+      <div id="cred"></div>
+    </div>
+    <div class="clients" id="clientList"></div>
+    <div class="set" style="margin-top:14px">
+      <h3>Key for Claude</h3>
+      <p>Claude uses this key to load and update your clients' plans. Make one, then paste it into the secure form Claude shows you. Never send it in a chat.</p>
+      <p id="keyState" class="note"></p>
+      <div id="keyOut"></div>
+      <button type="button" class="btn" id="keyNew">Make a new key</button> <button type="button" class="btn ghost" id="keyDel">Remove the key</button>
+    </div>
+  </section>
+  <section id="v-settings" hidden>
+    <div class="set install" id="installBox">
+      <h3>Install the app</h3>
+      <p>Put Apex Coaching on your home screen. It opens full screen, like any app.</p>
+      <button type="button" class="btn" id="installBtn">Install Apex Coaching</button>
+    </div>
+    <div class="set" id="installHelp">
+      <h3>Put it on your home screen</h3>
+      <p><b>iPhone:</b> open this page in Safari, tap the Share button, then <b>Add to Home Screen</b>.</p>
+      <p><b>Android:</b> open it in Chrome, tap the ⋮ menu, then <b>Install app</b> (or <b>Add to Home screen</b>).</p>
+    </div>
+    <div class="set">
+      <h3>How logging works</h3>
+      <p>Start with the warm-up, then do the exercises in order. Fill in the reps (and weight) for every set, or the time, then tick the exercise. The next one unlocks when you tick the one before. Tick the cool-down, add how long the workout took and finish it. Only then does the next workout unlock.</p>
+    </div>
+    <form class="set" id="pwForm">
+      <h3>Change my password</h3>
+      <label class="field">Current password<input class="inp" id="pCur" type="password" autocomplete="current-password" required></label>
+      <label class="field">New password: 4 letters and 2 numbers, at least 1 capital<input class="inp" id="pNew" type="password" autocomplete="new-password" maxlength="6" required></label>
+      <label class="field">New password again<input class="inp" id="pNew2" type="password" autocomplete="new-password" maxlength="6" required></label>
+      <p class="err" id="pErr" role="alert"></p>
+      <button class="btn">Change password</button>
+    </form>
+    <div class="set">
+      <h3>Log out</h3>
+      <p id="signedAs"></p>
+      <button type="button" class="btn ghost" data-logout>Log out</button>
+    </div>
+    <div class="set">
+      <h3>Privacy</h3>
+      <p>Apex Coaching keeps your name, username, your plan and what you log (reps, weights, times, notes). Only you and your coach can see it. Your password is stored scrambled, so nobody can read it. Ask your coach to delete your account and everything in it at any time.</p>
+    </div>
+    <p class="note" id="saveWhere"></p>
+  </section>
+  <section id="detail"></section>
+</main>
+</div>
+</body>
+</html>

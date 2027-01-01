@@ -1,5 +1,15 @@
 {
  "moves": {
+  "Air bike sprint": {
+   "how": "Sit on an air bike and push and pull the handles while pedalling as hard as you can for the sprint time, then ease off to recover.",
+   "points": [
+    "Use arms and legs together",
+    "Set the seat so your knee is slightly bent at the bottom",
+    "Sprint hard, then recover fully"
+   ],
+   "muscles": "Fitness, legs, arms",
+   "image": "demos/apex-air-bike-sprint.webp"
+  },
   "Air squat": {
    "how": "Stand with feet shoulder-width apart, arms out in front. Push your hips back and bend your knees to squat down, then stand up.",
    "points": [
@@ -79,6 +89,16 @@
    ],
    "muscles": "Outer hips (glute medius)",
    "image": "demos/apex-band-lateral-walk.webp"
+  },
+  "Band monster walk": {
+   "how": "With a band around your legs, sit in a half squat and walk forward with wide steps, keeping the band tight.",
+   "points": [
+    "Stay low in a half squat",
+    "Knees push out against the band",
+    "Wide, controlled steps"
+   ],
+   "muscles": "Outer hips (glute medius), glutes",
+   "image": "demos/apex-band-monster-walk.webp"
   },
   "Band pull-apart": {
    "how": "Hold a band in front of you at shoulder height and pull it apart until it touches your chest.",
@@ -380,6 +400,16 @@
    "muscles": "Quads, glutes",
    "image": "demos/apex-box-squat.webp"
   },
+  "Broad jump": {
+   "how": "Stand with feet hip-width apart, swing your arms back as you bend, then swing them forward and jump as far forward as you can. Land softly.",
+   "points": [
+    "Swing your arms for power",
+    "Land on both feet with bent knees",
+    "Stand up fully and reset before the next jump"
+   ],
+   "muscles": "Glutes, quads, hamstrings, calves (power)",
+   "image": "demos/apex-broad-jump.webp"
+  },
   "Bulgarian split squat": {
    "how": "Stand in front of a bench with your back foot resting on it. Lower straight down until your front thigh is about level, then push up through your front heel.",
    "points": [
@@ -409,6 +439,16 @@
    ],
    "muscles": "Whole body, heart and lungs",
    "image": "demos/apex-burpee-deadlift.webp"
+  },
+  "Cable bicep curl": {
+   "how": "Stand facing a low cable with a straight bar and curl it up to your shoulders, then lower slowly.",
+   "points": [
+    "Elbows stay by your sides",
+    "Don't swing your body",
+    "Lower all the way slowly"
+   ],
+   "muscles": "Biceps, forearms",
+   "image": "demos/apex-cable-bicep-curl.webp"
   },
   "Cable crunch": {
    "how": "Kneel facing a high cable, hold the rope by your head and curl your chest down towards your knees.",
@@ -530,6 +570,16 @@
    "muscles": "Quads, glutes, inner thighs",
    "image": "demos/apex-cossack-squat.webp"
   },
+  "Couch stretch": {
+   "how": "Kneel with one knee against a wall and that shin up the wall, the other foot forward. Lift your chest tall and squeeze the glute of the back leg.",
+   "points": [
+    "Pad the knee on the floor",
+    "Squeeze the back glute, tuck the hips",
+    "Stand tall slowly; ease off if the knee hurts"
+   ],
+   "muscles": "Quads, hip flexors",
+   "image": "demos/apex-couch-stretch.webp"
+  },
   "Cross-body shoulder stretch": {
    "how": "Bring one arm straight across your chest and hold it there with the other hand, just above the elbow.",
    "points": [
@@ -559,6 +609,16 @@
    ],
    "muscles": "Deep core, abs",
    "image": "demos/apex-dead-bug.webp"
+  },
+  "Diamond push-up": {
+   "how": "Start in a push-up with your hands close together under your chest, thumbs and fingers making a diamond. Lower your chest to your hands, then push up.",
+   "points": [
+    "Elbows stay close to your body",
+    "Body in one straight line",
+    "Drop to the knees if you need to"
+   ],
+   "muscles": "Triceps, chest, shoulders",
+   "image": "demos/apex-diamond-push-up.webp"
   },
   "Doorway chest stretch": {
    "how": "Put your forearm against a door frame, elbow at shoulder height. Step through with the same-side leg until you feel a stretch across your chest.",
@@ -1020,6 +1080,16 @@
    "muscles": "Abs",
    "image": "demos/apex-hollow-rock.webp"
   },
+  "Inchworm walkout": {
+   "how": "Stand tall, bend forward and place your hands on the floor, then walk your hands out to a push-up position. Walk them back and stand up.",
+   "points": [
+    "Keep your legs as straight as you can",
+    "Brace your stomach in the plank",
+    "Walk the hands, don't jump"
+   ],
+   "muscles": "Hamstrings, shoulders, core",
+   "image": "demos/apex-inchworm-walkout.webp"
+  },
   "Incline barbell bench press": {
    "how": "Lie on an incline bench, lower the bar to your upper chest, then press it up over your shoulders.",
    "points": [
@@ -1110,6 +1180,16 @@
    "muscles": "Whole body, heart and lungs",
    "image": "demos/apex-jumping-jack.webp"
   },
+  "Kettlebell figure-8 pass": {
+   "how": "Stand in a half squat and pass the kettlebell between your legs from hand to hand in a figure-8 around your knees.",
+   "points": [
+    "Back flat, hips back",
+    "Hand the bell over behind the knee",
+    "Keep the bell low and controlled"
+   ],
+   "muscles": "Core, glutes, hamstrings, grip",
+   "image": "demos/apex-kettlebell-figure-8-pass.webp"
+  },
   "Kettlebell floor press": {
    "how": "Lie on the floor with knees bent and press the kettlebell up from your chest.",
    "points": [
@@ -1149,6 +1229,16 @@
    ],
    "muscles": "Shoulders, triceps",
    "image": "demos/apex-kettlebell-overhead-press.webp"
+  },
+  "Kettlebell rack carry": {
+   "how": "Hold two kettlebells at your chest in the rack position and walk tall for the distance or time.",
+   "points": [
+    "Elbows tucked in, bells resting on your forearms",
+    "Stand tall, ribs down",
+    "Short, steady steps"
+   ],
+   "muscles": "Core, upper back, shoulders, grip",
+   "image": "demos/apex-kettlebell-rack-carry.webp"
   },
   "Kettlebell Romanian deadlift": {
    "how": "Hold a kettlebell in front of you, push your hips back and lower it along your legs, then stand up.",
@@ -1390,6 +1480,16 @@
    "muscles": "Chest, front shoulders",
    "image": "demos/apex-pec-deck-fly.webp"
   },
+  "Pike push-up": {
+   "how": "Start in a push-up with your hips high in an upside-down V. Bend your elbows to lower the top of your head towards the floor, then push back up.",
+   "points": [
+    "Hips stay high",
+    "Head goes just in front of your hands",
+    "Elbows point back, not out wide"
+   ],
+   "muscles": "Shoulders, triceps, upper chest",
+   "image": "demos/apex-pike-push-up.webp"
+  },
   "Plank": {
    "how": "On your forearms and toes, hold your body in a straight line from head to heels and brace your core.",
    "points": [
@@ -1490,6 +1590,16 @@
    "muscles": "Glutes, quads, balance",
    "image": "demos/apex-reverse-lunge-to-knee-drive.webp"
   },
+  "Rope triceps pushdown": {
+   "how": "Hold a rope on a high cable and push it down until your arms are straight, spreading the ends apart at the bottom.",
+   "points": [
+    "Elbows pinned to your sides",
+    "Spread the rope at the bottom",
+    "Let it up slowly"
+   ],
+   "muscles": "Triceps",
+   "image": "demos/apex-rope-triceps-pushdown.webp"
+  },
   "Rower": {
    "how": "Sit with your feet strapped in, knees bent, arms straight. Push with your legs first, then lean back a little and pull the handle to your lower ribs. Reverse it to go back.",
    "points": [
@@ -1529,6 +1639,16 @@
    ],
    "muscles": "Serratus, shoulders",
    "image": "demos/apex-scapular-push-up.webp"
+  },
+  "Scorpion stretch": {
+   "how": "Lie face down with arms out wide. Lift one leg, bend the knee and reach the foot across towards the opposite hand, then return and switch sides.",
+   "points": [
+    "Keep both shoulders on the mat",
+    "Move slowly, don't swing",
+    "Only go as far as is comfortable"
+   ],
+   "muscles": "Hip flexors, lower back, chest, spine mobility",
+   "image": "demos/apex-scorpion-stretch.webp"
   },
   "Seated cable row": {
    "how": "Sit tall at the cable row and pull the handle to your stomach, then let your arms straighten slowly.",
@@ -1650,6 +1770,16 @@
    "muscles": "Legs, glutes, heart and lungs",
    "image": "demos/apex-skillmill-run.webp"
   },
+  "Sled drag (forward)": {
+   "how": "Wear a harness clipped to a loaded sled and walk or run forward with short, strong steps, leaning slightly forward.",
+   "points": [
+    "Lean forward a little from the ankles",
+    "Drive through the whole foot",
+    "Pump your arms and keep the straps tight"
+   ],
+   "muscles": "Quads, glutes, calves, fitness",
+   "image": "demos/apex-sled-drag-forward.webp"
+  },
   "Sled push": {
    "how": "Hold the sled posts at chest height, lean forward and push the sled with strong, steady steps.",
    "points": [
@@ -1750,6 +1880,16 @@
    "muscles": "Chest, shoulders, core",
    "image": "demos/apex-t-push-up.webp"
   },
+  "Thoracic spine foam roller extension": {
+   "how": "Lie with a foam roller across your upper back, hands behind your head and feet flat. Lean back over the roller, then roll a little up and down your upper back.",
+   "points": [
+    "Keep your hips on the floor",
+    "Support your head, don't pull on your neck",
+    "Stay on the upper back, not the lower back"
+   ],
+   "muscles": "Upper back (thoracic spine) mobility",
+   "image": "demos/apex-thoracic-spine-foam-roller-extension.webp"
+  },
   "Thread the needle": {
    "how": "On hands and knees, reach one arm up to the ceiling and follow it with your eyes, then sweep it down and under your body, letting that shoulder drop towards the mat.",
    "points": [
@@ -1799,6 +1939,16 @@
    ],
    "muscles": "Abs, obliques",
    "image": "demos/apex-v-sit-flutter-twist.webp"
+  },
+  "V-up": {
+   "how": "Lie flat with arms overhead, then lift your legs and chest together to reach your hands to your feet, and lower slowly.",
+   "points": [
+    "Legs straight",
+    "Reach for your toes",
+    "Lower slowly, don't drop"
+   ],
+   "muscles": "Abs, hip flexors",
+   "image": "demos/apex-v-up.webp"
   },
   "Walking lunge": {
    "how": "Hold dumbbells at your sides and lunge forwards step after step, back knee towards the floor.",

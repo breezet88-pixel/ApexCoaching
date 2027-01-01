@@ -1354,6 +1354,7 @@ function donut(parts, total, label) {
     <text x="70" y="70" text-anchor="middle" class="dn" data-count="${total}">${total}</text><text x="70" y="90" text-anchor="middle" class="dl">${esc(label)}</text></svg>`;
 }
 // the chart filter: all clients, clients with one goal, or one client (kept between visits)
+const cOpen = new Set(); // client tiles left open
 let dashFilter = localStorage.getItem('ac-dash') || 'all', dashLast = null;
 const goalKey = (c) => String(c.intake?.goal || '').trim().toLowerCase();
 function dashView(people, g) {
@@ -1437,6 +1438,7 @@ function animateDash(chartsOnly) {
 }
 async function renderClients() {
   const list = $('clientList');
+  if (!list.dataset.t) { list.dataset.t = 1; list.addEventListener('toggle', (e) => { const d = e.target; if (!d.dataset?.cid) return; d.open ? cOpen.add(d.dataset.cid) : cOpen.delete(d.dataset.cid); }, true); }
   try {
     const { clients, privacyVersion } = await call('GET', '/api/coach/clients');
     const t = today(), ago = (d) => { const n = Math.round((parse(t) - parse(d)) / 864e5); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; };
@@ -1475,15 +1477,15 @@ async function renderClients() {
       ${attention.length ? `<p class="flag">Start with: ${attention.map((c) => `<b>${esc(firstName(c.name))}</b> (${esc(flags(c)[0][1].split(':')[0].split(' (')[0].toLowerCase())})`).join(', ')}.</p>` : people.length ? '<p class="flag good">Everyone is on track.</p>' : ''}
       ${people.length ? `<div id="dashCharts">${dashView(people, { onTrack, attention, pausedNow })}</div>` : ''}`;
     list.innerHTML = sorted.map((c) => { const s = c.summary || {}, fl = flags(c);
-      return `<div class="client${fl.some((x) => x[0] === 'bad') ? ' needs' : ''}">
-      <div class="top"><span><b>${esc(c.name)}</b>${c.role === 'coach' ? ' <small>you</small>' : ''}</span>${fl.some((x) => x[0] === 'bad') ? '<span class="pill bad">Needs you</span>' : ''}</div>
+      return `<details class="client tile${fl.some((x) => x[0] === 'bad') ? ' needs' : ''}" data-cid="${c.id}"${cOpen.has(String(c.id)) ? ' open' : ''}>
+      <summary><div class="top"><span><b class="cname">${esc(c.name)}</b>${c.role === 'coach' ? ' <small>you</small>' : ''}</span>${fl.some((x) => x[0] === 'bad') ? '<span class="pill bad">Needs you</span>' : ''}</div>
       ${c.planAt ? `<ul class="info dsum basic">
         <li><span>Workouts this week</span><span>${s.week ?? 0}</span></li>
         <li><span>Streak</span><span>${s.streak ? `${s.streak} day${s.streak === 1 ? '' : 's'}` : '0'}</span></li>
         <li><span>Start</span><span>${s.start ? esc(fmt(s.start, { day: 'numeric', month: 'short', year: 'numeric' })) : '–'}</span></li>
         <li><span>End</span><span>${s.planEnds ? esc(fmt(s.planEnds, { day: 'numeric', month: 'short', year: 'numeric' })) : '–'}</span></li>
-      </ul>` : '<p class="note">No plan yet.</p>'}
-      <details class="cpause"><summary>More details</summary>
+      </ul>` : '<p class="note">No plan yet.</p>'}</summary>
+      <div class="tbody">
       ${fl.length ? `<div>${fl.map(([k, txt]) => `<span class="pill ${k}">${esc(txt)}</span>`).join('')}</div>` : c.planAt ? '<div><span class="pill ok">On track</span></div>' : ''}
       ${c.planAt && s.weeks ? clientViz(s) : ''}
       ${c.planAt ? `<ul class="info dsum">
@@ -1494,7 +1496,6 @@ async function renderClients() {
         ${s.nextTest ? `<li><span>Next test day</span><span>${esc(fmt(s.nextTest, { weekday: 'short', day: 'numeric', month: 'short' }))}${s.nextTest === t ? ' (today)' : ''}</span></li>` : ''}
         <li><span>Username</span><span>${esc(c.username)}</span></li>
       </ul>` : `<ul class="info dsum"><li><span>Username</span><span>${esc(c.username)}</span></li></ul>`}
-      </details>
       <div class="acts">${c.planAt ? `<button type="button" data-edit="${c.id}">✏️ ${c.role === 'coach' ? 'Edit my plan' : 'Edit plan'}</button>` : ''}${c.role === 'coach' ? '' : `<button type="button" data-view="${c.id}">View their plan</button><button type="button" data-reset="${c.id}">New password</button><button type="button" data-off="${c.id}" data-now="${c.disabled ? 1 : 0}">${c.disabled ? 'Switch on' : 'Switch off'}</button><button type="button" class="danger" data-del="${c.id}" data-name="${esc(c.name)}">Delete</button>`}</div>
       ${c.intake ? `<details class="cpause"><summary>Their answers (${esc(fmt(c.intake.at.slice(0, 10), { day: 'numeric', month: 'short' }))})</summary>${answersList(c.intake)}</details>` : ''}
       ${c.role === 'coach' ? '' : `<details class="cpause"><summary>Add a pause (holiday, illness, injury)</summary><div class="xadd">
@@ -1502,7 +1503,7 @@ async function renderClients() {
         <label class="field">Reason<select class="inp" data-pw><option value="">Choose</option>${Object.entries(REASON).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
         <label class="field">Note (optional)<input class="inp" data-pn maxlength="120"></label>
         <button type="button" class="btn ghost" data-cpause="${c.id}">Pause ${esc(firstName(c.name))}'s plan</button></div><p class="err" role="alert"></p></details>`}
-    </div>`; }).join('');
+    </div></details>`; }).join('');
     animateDash();
     for (const b of list.querySelectorAll('[data-cpause]')) b.onclick = async () => {
       const box = b.closest('details'), v = (q) => box.querySelector(q).value, err = box.querySelector('.err');

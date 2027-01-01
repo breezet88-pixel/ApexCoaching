@@ -385,3 +385,9 @@ details.libgrp>.wcl{margin:0;padding:0 14px 10px}
 /* typing boxes stay at 16px so phones don't zoom in when tapped */
 input,select,textarea{font-size:16px}
 .dfilter{display:flex;align-items:center;gap:10px;font-weight:700;margin:0 0 10px}.dfilter select{flex:1;max-width:420px}
+.clients{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:10px;align-items:start}
+.client.tile{padding:10px 12px;gap:0}.client.tile>summary{list-style:none;cursor:pointer;display:grid;gap:6px}
+.client.tile>summary::-webkit-details-marker{display:none}
+.client.tile .top{flex-wrap:nowrap;align-items:center}.client.tile .cname{color:var(--redink);text-decoration:underline;text-underline-offset:3px}
+.client.tile .basic li{padding:3px 0;font-size:12.5px}.client.tile .pill{font-size:11.5px;padding:2px 8px}
+.client.tile[open]{grid-column:1/-1}.client.tile .tbody{display:grid;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}

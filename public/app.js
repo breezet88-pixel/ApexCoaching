@@ -1,6 +1,6 @@
 // Apex Coaching app: log in, follow your plan in order, log every set, see your progress.
 // The coach also gets a Clients tab: create accounts, reset passwords, look at each client's log.
-import { workout as planWorkout, fieldsFor, blockLength, blockStart, cyclesPerBlock, testEvery, phaseOf, DEFAULT_NOTES, vo2max, e1rm, suggestKg, TEST_LIFTS, SKINFOLD_SITES, bodyFat, ageOn } from './plan.js';
+import { workout as planWorkout, fieldsFor, blockLength, blockStart, cyclesPerBlock, testEvery, phaseOf, DEFAULT_NOTES, vo2max, e1rm, suggestKg, TEST_LIFTS, TEST_GUIDE, SKINFOLD_SITES, bodyFat, ageOn } from './plan.js';
 
 // ---------- small helpers ----------
 const $ = (id) => document.getElementById(id);
@@ -271,6 +271,21 @@ function itemComplete(e, it) {
   if (f.kind === 'time') return filled(it?.time);
   return it?.sets?.length === f.count && it.sets.every((s) => filled(s.reps));
 }
+// what is still missing before an exercise can be ticked
+function whyIncomplete(e, it) {
+  const f = fieldsFor(e.target);
+  if (f.kind === 'time') return 'Fill in the time to tick it';
+  if (f.kind === 'skin') return 'Fill in all 7 sites (2 to 80 mm) to tick it';
+  if (f.kind === 'vo2') {
+    const v = vo2Full(it);
+    if (!v.method) return 'Choose your test to tick it';
+    if (v.method === 'watch') return 'Type in your VO2max to tick it';
+    if (v.method === 'run') return 'Type in your distance to tick it';
+    const miss = [!filled(v.min) && 'time', !filled(v.kg) && 'weight', !v.sex && 'sex'].filter(Boolean);
+    return `Fill in your ${miss.join(' and ') || 'time'} to tick it`;
+  }
+  return 'Fill in every set to tick it';
+}
 function lastTime(name, before) {
   for (const x of finished().reverse()) {
     if (x.n >= before) continue;
@@ -326,6 +341,14 @@ function summaryLine(w) {
   return `${parts.join(' · ')}.${big.length ? ` Main lifts: ${big.join(' and ')}.` : ''}`;
 }
 const VO2_NAMES = { watch: 'Smartwatch reading', row: '2 km row on the rower', run: '12-minute run' };
+function testGuide(e) {
+  const G = TEST_GUIDE, L = G.lifts[e.test]; if (!L) return '';
+  const steps = (t, list) => `<h4>${esc(t)}</h4><ol>${list.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`;
+  return `<details class="guide tguide"><summary>How to do this test</summary>
+    ${steps(`${L[0]}: how to`, L[1])}
+    ${e.test === 'pullup' ? '' : steps(...G.rm5) + steps(...G.rm1)}
+    <p class="note">⚠️ ${esc(G.safety)}</p></details>`;
+}
 function skinFields(i, it, dis) {
   return `<div class="vo2"><details class="guide"><summary>Where to measure (guide)</summary><a href="/icons/skinfold-guide.webp" target="_blank" rel="noopener"><img src="/icons/skinfold-guide.webp" alt="Skinfold landmarks: chest, midaxillary, abdomen, suprailiac and thigh from the front; subscapular and triceps from the back." loading="lazy" width="2304" height="1728"></a></details>
     ${SKINFOLD_SITES.map(([k, label, how]) => `<div class="set1 one"><span>${esc(label)}<small class="how">${esc(how)}</small></span><input class="n" type="number" inputmode="decimal" min="2" max="80" step="0.5" placeholder="mm" aria-label="${esc(label)} skinfold in mm" data-i="${i}" data-sk="${k}" value="${esc(it?.sf?.[k] ?? '')}" ${dis}><span class="u">mm</span></div>`).join('')}
@@ -363,7 +386,7 @@ function testEstimates() {
     if (e.test === 'vo2') { const v = vo2max(vo2Full(it)); el.textContent = v ? `Your VO2max: about ${v1(v)} ml/kg/min` : ''; return; }
     if (e.test === 'skin') { const b = myBody(), x = bodyFat(it?.sf, ageOn(b.profile.dob, today()), b.profile.sex); el.textContent = x ? `Body fat: about ${v1(x.pct)}%` : !b.profile.dob || !b.profile.sex ? 'Add your date of birth and sex in My profile to see the body fat %.' : ''; return; }
     const s0 = it?.sets?.[0], kg = Number(s0?.kg), reps = Number(s0?.reps);
-    el.textContent = kg > 0 && reps > 0 ? `Estimated 1-rep max: about ${v1(e1rm(kg, reps))} kg${reps > 6 ? ' (more accurate with a heavier set of 3 to 5)' : ''}` : '';
+    el.textContent = !(kg > 0 && reps > 0) ? '' : reps === 1 ? `Your 1-rep max: ${v1(kg)} kg` : `Estimated 1-rep max: about ${v1(e1rm(kg, reps))} kg${reps > 6 ? ' (more accurate with a heavier set of 3 to 5)' : ''}`;
   });
 }
 
@@ -398,10 +421,11 @@ function renderDetail() {
     const hint = e.test === 'skin' ? 'Before the lifting, while your skin is dry. Calipers on the right side; take each site 2 or 3 times and type in the average. Saved to your body fat chart when you tick it.'
       : e.test === 'vo2' ? 'Do the VO2max test you chose in My profile. It goes last, when the lifting is done.'
       : e.test === 'pullup' ? `One set: as many strict reps as you can, from a full hang until your chin is over the bar.${e.note ? ` ${e.note}` : ''}`
-      : e.test ? `Work up in 3 or 4 lighter sets, then do one heavy set of 3 to 5 clean reps and log it here. Stop before your form breaks. The app works out your 1-rep max.${e.note ? ` ${e.note}` : ''}`
+      : e.test ? `Work up in lighter sets, then one heavy set of 3 to 5 clean reps (or a true 1-rep max, if you are experienced). Open the guide below.${e.note ? ` ${e.note}` : ''}`
       : e.big ? notes.big : e.range ? `🦵 ${e.range}` : e.pu ? notes.P : '';
     return `<div class="exi${it?.done ? ' done' : ''}${unlocked || r?.finished ? '' : ' locked'}" id="ex-${i}">
       <div class="exh"><span class="num">${it?.done ? '✓' : i + 1}</span><b>${esc(e.name)}${hint ? `<small>${esc(hint)}</small>` : ''}</b><span class="target">${esc(e.target)}</span></div>
+      ${testGuide(e)}
       ${demoBox(e.move || e.name)}
       ${prev ? `<p class="last">Last time: ${esc(prev)}</p>` : ''}
       ${(() => { const sg = suggestion(e, w); return sg ? `<p class="last sug">${esc(sg)}</p>` : ''; })()}
@@ -432,6 +456,8 @@ function renderDetail() {
     <div class="finish">
       <h3>${status === 'done' ? 'Workout log' : w.type.kind === 'rest' ? 'Rest day' : 'Finish the workout'}</h3>
       ${training ? `<div class="row"><label>Workout time (minutes)<input class="n" type="number" inputmode="decimal" min="0" step="any" id="wTime" value="${esc(r?.time ?? '')}" ${editable ? '' : 'disabled'}></label></div>` : ''}
+      ${w.type.kind !== 'rest' ? `<div class="row"><label>Calories burnt (optional, e.g. from your watch)<input class="n" type="number" inputmode="numeric" min="0" max="5000" id="wCal" placeholder="kcal" value="${esc(r?.cal ?? '')}" ${editable || (status === 'done' && !S.readOnly) ? '' : 'disabled'}></label></div>` : ''}
+      ${extrasBox(n, r, status)}
       <label class="note" for="wNote">Notes${w.list.length ? ': swaps, how it felt' : ': what you did'}</label>
       <textarea id="wNote" ${editable ? '' : 'disabled'} placeholder="${w.type.kind === 'rest' ? 'e.g. 30 min walk, slept 8 hours' : 'e.g. Felt strong. Swapped cable fly for dips.'}"></textarea>
       ${status === 'current' && !S.readOnly ? `<button type="button" class="btn" id="finishBtn">${w.type.kind === 'rest' ? 'Rest day taken: unlock the next workout' : 'Finish workout and unlock the next'}</button><p class="status" id="finishWhy"></p>` : ''}
@@ -466,7 +492,7 @@ function gates() {
     const unlocked = n === T.cur && (i === 0 ? !w.warm || r?.warm : r?.items?.[i - 1]?.done);
     if (n === T.cur && !r?.items?.[i]?.done) box.disabled = !unlocked || !complete;
     const why = $(`why-${i}`);
-    if (why) why.textContent = r?.items?.[i]?.done || n !== T.cur ? '' : !unlocked ? (i === 0 ? 'Tick the warm-up first' : 'Tick the exercise before this one first') : complete ? '' : fieldsFor(e.target).kind === 'time' ? 'Fill in the time to tick it' : 'Fill in every set to tick it';
+    if (why) why.textContent = r?.items?.[i]?.done || n !== T.cur ? '' : !unlocked ? (i === 0 ? 'Tick the warm-up first' : 'Tick the exercise before this one first') : complete ? '' : whyIncomplete(e, r?.items?.[i]);
   });
   const btn = $('finishBtn');
   if (btn) {
@@ -522,6 +548,7 @@ document.addEventListener('input', (e) => {
   const t = e.target;
   if (!S.plan || sel.n == null || S.readOnly || !t.closest('#detail')) return;
   const n = sel.n;
+  if (t.id === 'wCal') { const r = ensure(n); r.cal = t.value; persist(n); return; }
   if (t.id === 'wTime' || t.id === 'wNote') { const r = ensure(n); if (t.id === 'wTime') r.time = t.value; else r.note = t.value; persist(n); gates(); return; }
   if (t.dataset.i == null) return;
   const r = ensure(n), it = r.items[+t.dataset.i];
@@ -622,7 +649,7 @@ function renderBody() {
       <div class="row2"><label class="field">Date<input class="inp" id="wDate" type="date" value="${today()}" max="${today()}" required></label>
       <label class="field">Weight (kg)<input class="inp" id="wKg" type="number" inputmode="decimal" min="20" max="400" step="0.1" placeholder="e.g. 82.5" required></label>
       <div><button class="btn">Save</button></div></div>
-      <p class="note">Weigh in the same way each time, e.g. in the morning before breakfast. One weigh-in a day: a second one that day replaces it.</p><p class="err" id="wErr" role="alert"></p></form>`;
+      <p class="note">Weigh in the same way each time, e.g. first thing in the morning. One weigh-in a day: a second one that day replaces it.</p><p class="err" id="wErr" role="alert"></p></form>`;
   if (!ws.length) { box.innerHTML = `${form}<div class="empty"><p>${S.readOnly ? 'No weigh-ins yet.' : 'No weigh-ins yet. Log your weight above, and a chart appears here.'}</p></div>`; bindBody(); return; }
   box.innerHTML = `${form}
     <div class="stats">
@@ -748,9 +775,99 @@ function bindFat(coachOf) {
     try { const { skinfolds } = await call('DELETE', base + btn.dataset.fdel); S.body = { ...S.body, skinfolds }; saveCache(); renderProgress(); } catch (err) { alert(err.message); }
   };
 }
+// ---------- extras: classes or exercise done on top of the plan, logged on any workout (rest days too) ----------
+const EXTRAS = ['Aqua Fitness', 'Boxing', 'Conditioning', 'Cycle', 'Explore Boxing', 'Express Abs', 'Grid', 'HIIT', 'Hi-Lo', 'Hyrox simulation', 'Kick class', 'Lift Club', 'Pilates', 'Pilates Align', 'Pound', 'Power Pump', 'Punch', 'Reformer Pilates', 'Rumble', 'Shape', 'Sound Bath', 'Step class', 'Stretching', 'Walk or run', 'Yoga', 'Yoga Flow', 'Zumba', 'Other exercise'];
+function extrasBox(n, r, status) {
+  const list = r?.extras || [], can = !S.readOnly && status !== 'locked';
+  if (!can && !list.length) return '';
+  return `<div class="extras"><h4>Extra done today</h4>
+    ${can ? '<p class="note">Classes or exercise on top of your plan. They count in your progress report.</p>' : ''}
+    ${list.length ? `<ul class="xlist">${list.map((x, i) => `<li><span><b>${esc(x.what)}</b>${x.note ? ` · ${esc(x.note)}` : ''}</span><span>${[x.mins ? `${esc(x.mins)} min` : '', x.cal ? `${esc(x.cal)} kcal` : ''].filter(Boolean).join(' · ')}${can ? ` <button type="button" class="linkish" data-xdel="${i}" aria-label="Remove ${esc(x.what)}">Remove</button>` : ''}</span></li>`).join('')}</ul>` : ''}
+    ${can ? `<div class="xadd"><label class="field">What<select class="inp" id="xWhat"><option value="">Choose</option>${EXTRAS.map((e) => `<option>${esc(e)}</option>`).join('')}</select></label>
+      <label class="field">Minutes<input class="inp" id="xMins" type="number" inputmode="numeric" min="1" max="600" placeholder="e.g. 45"></label>
+      <label class="field">Calories burnt (optional)<input class="inp" id="xCal" type="number" inputmode="numeric" min="1" max="5000" placeholder="kcal"></label>
+      <label class="field">Note (optional)<input class="inp" id="xNote" maxlength="80" placeholder="e.g. 6pm class, felt good"></label>
+      <button type="button" class="btn ghost" id="xAdd">Add</button></div><p class="err" id="xErr" role="alert"></p>` : ''}
+  </div>`;
+}
+document.addEventListener('click', (e) => {
+  if (sel.n == null || S.readOnly || !S.plan) return;
+  const n = sel.n;
+  if (e.target.id === 'xAdd') {
+    const what = $('xWhat').value, mins = $('xMins').value.trim(), cal = $('xCal').value.trim(), note = $('xNote').value.trim();
+    if (!what) { $('xErr').textContent = 'Choose what you did.'; return; }
+    if (mins && !(+mins >= 1 && +mins <= 600)) { $('xErr').textContent = 'Minutes: 1 to 600.'; return; }
+    if (cal && !(+cal >= 1 && +cal <= 5000)) { $('xErr').textContent = 'Calories: 1 to 5000.'; return; }
+    const r = ensure(n); r.extras = [...(r.extras || []), { what, mins: mins ? +mins : '', cal: cal ? +cal : '', note }];
+    persist(n, true); renderDetail(); $('xWhat')?.focus(); return;
+  }
+  const del = e.target.closest('[data-xdel]');
+  if (del) { const r = ensure(n); r.extras = (r.extras || []).filter((_, i) => i !== +del.dataset.xdel); persist(n, true); renderDetail(); }
+});
+
+// ---------- the progress report: consistency first, then what changed ----------
+let repDays = 28;
+function report(days) {
+  const t = today(), start = S.plan?.start || finished()[0]?.date || t;
+  const all = finished(), byDate = {};
+  for (const x of all) (byDate[x.date] ||= []).push(x);
+  const end = byDate[t] ? t : addDays(t, -1); // today only counts once something is done
+  let from = days ? addDays(t, -(days - 1)) : start; if (from < start) from = start;
+  const span = end < from ? 0 : Math.round((parse(end) - parse(from)) / 864e5) + 1;
+  const inWin = all.filter((x) => x.date >= from && x.date <= t);
+  const trained = new Set(inWin.map((x) => x.date)).size;
+  const sessions = inWin.filter((x) => workout(x.n).type.kind !== 'rest');
+  const extras = inWin.flatMap((x) => x.extras || []);
+  const cal = inWin.reduce((a, x) => a + (Number(x.cal) || 0), 0) + extras.reduce((a, x) => a + (Number(x.cal) || 0), 0);
+  const mins = sessions.reduce((a, x) => a + (Number(x.time) || 0), 0) + extras.reduce((a, x) => a + (Number(x.mins) || 0), 0);
+  // streaks: days in a row with a workout finished (a rest day taken counts: it is part of the plan)
+  let cur = 0; for (let d = byDate[t] ? t : addDays(t, -1); byDate[d]; d = addDays(d, -1)) cur++;
+  let best = 0, run = 0, prev = null;
+  for (const d of Object.keys(byDate).sort()) { run = prev && addDays(prev, 1) === d ? run + 1 : 1; best = Math.max(best, run); prev = d; }
+  const byWhat = {}; for (const x of extras) { const k = x.what || 'Other'; byWhat[k] = byWhat[k] || { n: 0, mins: 0 }; byWhat[k].n++; byWhat[k].mins += Number(x.mins) || 0; }
+  // weeks (Monday to Sunday), the last 12 that reach into the window
+  const weeks = []; for (let m = mondayOf(t), i = 0; i < 12 && addDays(m, 6) >= start; i++, m = addDays(m, -7)) {
+    const ds = all.filter((x) => x.date >= m && x.date <= addDays(m, 6));
+    weeks.unshift({ m, days: new Set(ds.map((x) => x.date)).size, extras: ds.reduce((a, x) => a + (x.extras?.length || 0), 0) });
+  }
+  return { from, end, span, trained, missed: Math.max(0, span - trained), pct: span ? Math.round((trained / span) * 100) : null, done: inWin.length, cal, sessions: sessions.length, extras, byWhat, mins, cur, best, weeks };
+}
+function changeRows(from) {
+  const rows = [], ts = testData(), b = S.body || EMPTY_BODY;
+  const pair = (arr) => { const a = arr.filter((x) => x.date >= from); return a.length > 1 ? [a[0], a.at(-1)] : null; };
+  for (const [k, label] of TEST_LIFTS) { const p = pair(ts.filter((x) => x[k]).map((x) => ({ date: x.date, v: x[k].e1 }))); if (p) rows.push([`${label}, est. 1-rep max`, p, ' kg', 1]); }
+  const pu = pair(ts.filter((x) => x.pullup).map((x) => ({ date: x.date, v: x.pullup }))); if (pu) rows.push(['Max pull-ups', pu, ' reps', 1]);
+  const vo = pair(ts.filter((x) => x.vo2).map((x) => ({ date: x.date, v: x.vo2 }))); if (vo) rows.push(['VO2max', vo, '', 1]);
+  const bf = pair(fatData().filter((x) => x.r).map((x) => ({ date: x.date, v: x.r.pct }))); if (bf) rows.push(['Body fat', bf, '%', -1]);
+  const wt = pair(b.weights.map((x) => ({ date: x.date, v: x.kg }))); if (wt) rows.push(['Weight', wt, ' kg', 0]);
+  return rows;
+}
+function renderReport() {
+  const box = $('repBox'); $('repTitle').textContent = `${who()} progress report`;
+  if (!S.plan && !finished().length) { box.innerHTML = '<div class="empty"><p>Your report starts with your first workout.</p></div>'; return; }
+  const R = report(repDays), opts = [[28, 'Last 4 weeks'], [91, 'Last 3 months'], [0, 'Since the start']];
+  const word = R.pct == null ? '' : R.pct >= 90 ? 'Excellent consistency.' : R.pct >= 75 ? 'Good consistency.' : R.pct >= 50 ? 'Fair: aim for a workout (or the rest day) every day.' : 'Low: the plan waits for you, so pick it up again today.';
+  const maxW = 7, rows = changeRows(R.from);
+  box.innerHTML = `<div class="seg" role="group" aria-label="Report period">${opts.map(([d, l]) => `<button type="button" data-rp="${d}" aria-pressed="${repDays === d}">${l}</button>`).join('')}</div>
+    <p class="meta">${R.span ? `${esc(long(R.from))} to ${esc(long(R.end))} · ${R.span} day${R.span > 1 ? 's' : ''}` : 'Nothing to report yet in this period.'}</p>
+    <div class="stats">
+      <div><b>${R.pct == null ? '–' : `${R.pct}%`}</b><span>Consistency: ${R.trained} of ${R.span} days done</span></div>
+      <div><b>${R.cur}</b><span>Day streak now · best ${R.best}</span></div>
+      <div><b>${R.sessions}</b><span>Training sessions · ${R.missed} day${R.missed === 1 ? '' : 's'} missed</span></div>
+      <div><b>${R.extras.length}</b><span>Extras (classes and more)</span></div>
+      <div><b>${R.mins >= 60 ? `${Math.floor(R.mins / 60)} h ${R.mins % 60} min` : `${R.mins} min`}</b><span>Time trained, with extras</span></div>
+      ${R.cal ? `<div><b>${R.cal.toLocaleString('en-ZA')}</b><span>Calories burnt (where logged)</span></div>` : ''}
+    </div>
+    ${word ? `<p class="flag${R.pct >= 75 ? ' good' : ''}">${esc(word)}</p>` : ''}
+    ${R.weeks.length ? `<div class="chart"><h3>Days done each week</h3><p>Monday to Sunday, out of 7. A dot above a bar is an extra.</p>
+      <div class="wbars" role="img" aria-label="Days done each week: ${R.weeks.map((w) => `${dm(w.m)} ${w.days}`).join(', ')}">${R.weeks.map((w) => `<div class="wb" title="Week of ${esc(dm(w.m))}: ${w.days} of 7 days${w.extras ? `, ${w.extras} extra${w.extras > 1 ? 's' : ''}` : ''}"><span class="x">${'•'.repeat(Math.min(w.extras, 5))}</span><i style="height:${(w.days / maxW) * 100}%"></i><b>${w.days}</b><small>${esc(dm(w.m))}</small></div>`).join('')}</div></div>` : ''}
+    ${Object.keys(R.byWhat).length ? `<div class="chart"><h3>Extras</h3><ul class="info">${Object.entries(R.byWhat).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `<li><span>${esc(k)}</span><span>${v.n} time${v.n > 1 ? 's' : ''}${v.mins ? ` · ${v.mins} min` : ''}</span></li>`).join('')}</ul></div>` : ''}
+    ${rows.length ? `<div class="chart"><h3>What changed</h3><ul class="info">${rows.map(([l, [a, z], u, good]) => { const d = z.v - a.v, better = good === 0 ? '' : d * good > 0 ? ' ✓' : ''; return `<li><span>${esc(l)}</span><span>${v1(a.v)}${u} → <b>${v1(z.v)}${u}</b> (${esc(signed(d, u))})${better}</span></li>`; }).join('')}</ul><p class="note">First and latest in this period.</p></div>` : ''}`;
+  for (const btn of box.querySelectorAll('[data-rp]')) btn.onclick = () => { repDays = +btn.dataset.rp; renderReport(); };
+}
 function renderProgress() {
   charts = [];
-  renderBody(); renderFat(); renderTests(); renderLifts();
+  renderReport(); renderBody(); renderFat(); renderTests(); renderLifts();
   const draw = () => charts.forEach((f) => f());
   chartRO?.disconnect(); chartRO = new ResizeObserver(draw); chartRO.observe($('v-progress'));
   draw();

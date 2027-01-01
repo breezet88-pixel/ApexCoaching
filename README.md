@@ -44,3 +44,7 @@ Progress → My body fat → Add a skinfold test. Seven sites in mm (chest, mida
 ## Suggested weights
 
 Main lifts (`C`) are heavier with lower reps, big-muscle accessories (`B`, for legs, back and chest) get one set more than small-muscle ones (`A`). `plan.tests.relate` links moves to a tested lift (`['squat', 0.9, 'pair']`: 90% of the squat 1-rep max, shown per dumbbell), and the workout shows a suggested weight from the latest test.
+
+## Extras, calories and the progress report
+
+Every workout (rest days too) has an "Extra done today" box for classes or exercise on top of the plan (Grid, Shape, Yoga, Hi-Lo, Lift Club, Hyrox simulation and more: `EXTRAS` in `public/app.js`), with minutes, optional calories burnt and a note; training days also have an optional calories-burnt box. They are saved in the workout's record. Progress opens with the progress report: consistency (days done out of days passed, missed days, streaks, days done each week), training sessions, extras by class, time and calories, and what changed in the tests, body fat and weight, for the last 4 weeks, 3 months or since the start. Each test on test day has a guide (the 3–5 rep test, a true 1-rep max, and tips per lift: `TEST_GUIDE` in `public/plan.js`).

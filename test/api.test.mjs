@@ -210,3 +210,13 @@ test('skinfold tests: the person or their coach can add them; the sites are chec
   assert.equal((await s('POST', '/api/profile', { dob: '2025-01-01' })).status, 400);
   assert.equal((await s('POST', '/api/profile', { dob: '1990-05-17' })).body.profile.dob, '1990-05-17');
 });
+
+test('a log-in that is used keeps going: the 60 days start again, and /api/me renews the cookie', async () => {
+  const env = fresh(), c = await coach(env);
+  const real = Date.now;
+  try {
+    let t = real(); Date.now = () => t;
+    for (let i = 0; i < 4; i++) { t += 40 * 864e5; const r = await c('GET', '/api/me'); assert.equal(r.status, 200, `still logged in after ${(i + 1) * 40} days of use`); }
+    t += 61 * 864e5; assert.equal((await c('GET', '/api/me')).status, 401, 'unused for 61 days: logged out');
+  } finally { Date.now = real; }
+});

@@ -236,6 +236,20 @@ details.reveal>summary::-webkit-details-marker{display:none}
 details.reveal[open]>summary{background:transparent;border:1px solid var(--line)}
 .last.sug{color:var(--ink);font-weight:600}
 
+/* extras and the progress report */
+.extras{border-top:1px solid var(--line);margin:12px 0;padding-top:10px}
+.extras h4{margin:0 0 4px}
+.xlist{list-style:none;padding:0;margin:8px 0}.xlist li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.xadd{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end}.xadd .btn{grid-column:1/-1}
+.linkish{background:none;border:0;color:var(--redink);font-weight:700;padding:4px 6px;cursor:pointer;min-height:32px}
+.seg{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}.seg button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 12px;font-weight:600;min-height:40px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--red);border-color:var(--red)}
+.wbars{display:flex;align-items:flex-end;gap:4px;height:150px;padding-top:18px}
+.wb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;position:relative;min-width:0}
+.wb i{display:block;width:70%;max-width:26px;background:var(--redink);border-radius:4px 4px 0 0;min-height:2px}
+.wb b{font-size:12px;margin-top:2px}.wb small{font-size:10px;color:var(--mut);white-space:nowrap;overflow:hidden;max-width:100%}
+.wb .x{color:var(--ink);font-size:10px;line-height:1;letter-spacing:-1px;height:10px}
+.tguide h4{margin:10px 0 4px}.tguide ol{margin:0;padding-left:20px}.tguide li{margin:3px 0}
 /* skinfold test */
 details.fform>summary{cursor:pointer;list-style:none}
 details.fform>summary::-webkit-details-marker{display:none}

@@ -111,3 +111,11 @@ test('7-site skinfold body fat (Jackson-Pollock and Siri) and age on a date', as
   assert.equal(bodyFat(sites, 35, ''), null);
   assert.equal(bodyFat({ ...sites, thigh: 0 }, 35, 'male'), null);
 });
+
+test('a deload cuts fixed sets to 2 as well; a single rep is the 1-rep max itself', async () => {
+  const { e1rm } = await import('../public/plan.js');
+  const p = { ...plan, cycles: 2, days: [{ ...plan.days[0], kind: 'free', options: [{ title: 'Pump', ex: [['Press', '3 × 12'], ['Circuit', '4 × 1 round'], ['Walk', '20 min'], ['Plank', '2 × 30 sec']] }] }] };
+  assert.deepEqual(workout(p, 0).list.map((e) => e.target), ['3 × 12', '4 × 1 round', '20 min', '2 × 30 sec']);
+  assert.deepEqual(workout(p, 1).list.map((e) => e.target), ['2 × 12', '2 × 1 round', '20 min', '2 × 30 sec']);
+  assert.equal(e1rm(120, 1), 120);
+});

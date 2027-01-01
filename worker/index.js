@@ -115,6 +115,8 @@ async function whoIs(req, env) {
   if (!token) return null;
   const s = await env.DB.prepare('SELECT user_id, expires_at FROM sessions WHERE token_hash = ?').bind(await sha256(token)).first();
   if (!s || s.expires_at < now()) return null;
+  // in use: keep it going. Once a day at most, the 60 days start again (the cookie is renewed by /api/me)
+  if (s.expires_at - now() < (SESSION_DAYS - 1) * 864e5) await env.DB.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?').bind(now() + SESSION_DAYS * 864e5, await sha256(token)).run();
   return env.DB.prepare('SELECT * FROM users WHERE id = ? AND disabled = 0').bind(s.user_id).first();
 }
 const publicUser = (u) => ({ id: u.id, username: u.username, name: u.name, role: u.role, mustChange: !!u.must_change });
@@ -233,8 +235,9 @@ async function api(req, env, url) {
   if (!me) return fail(401, 'signed_out');
 
   if (path === '/api/me' && method === 'GET') {
-    if (me.must_change) return json({ user: publicUser(me) });
-    return json({ user: publicUser(me), plan: await planOf(env, me.id), workouts: await workoutsOf(env, me.id), body: await bodyOf(env, me.id) });
+    const renew = cookieOf(req) ? { 'set-cookie': sessionCookie(cookieOf(req), SESSION_DAYS * 86400) } : {}; // the phone keeps the cookie as long as the server does
+    if (me.must_change) return json({ user: publicUser(me) }, 200, renew);
+    return json({ user: publicUser(me), plan: await planOf(env, me.id), workouts: await workoutsOf(env, me.id), body: await bodyOf(env, me.id) }, 200, renew);
   }
 
   if (path === '/api/password' && method === 'POST') {

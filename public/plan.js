@@ -69,7 +69,30 @@ export function vo2max(v = {}) {
   }
   return null;
 }
-export const e1rm = (kg, reps) => kg * (1 + Math.min(reps, 15) / 30); // estimated 1-rep max (Epley)
+export const e1rm = (kg, reps) => (reps <= 1 ? kg : kg * (1 + Math.min(reps, 15) / 30)); // estimated 1-rep max (Epley); a single is the real thing
+// how to do each test: steps shared by the lifts, then tips for each one
+export const TEST_GUIDE = {
+  rm5: ['The 3–5 rep test (the standard one)', [
+    'Pick a weight you think you can lift about 5 times with good form. Call it your test weight.',
+    'Warm up with lighter sets, resting 1 to 2 min between them: 10 reps at about 40% of the test weight, 5 reps at 60%, 3 reps at 75%, then 1 rep at 90%.',
+    'Rest 3 min. Do one set with the test weight: as many clean reps as you can, up to 5, and stop before your form breaks.',
+    'Got 3 to 5? Log the weight and the reps. The app works out your 1-rep max.',
+    'Got 6 or more? Rest 3 to 5 min, add about 5 to 10% and try once more. Got fewer than 3? Rest, take off about 10% and try once more. No more than 2 heavy sets.',
+  ]],
+  rm1: ['A true 1-rep max (only if you are experienced)', [
+    'Only with a spotter or safety bars, and only if the lift feels solid and pain-free. If not sure, do the 3–5 rep test.',
+    'Warm up: 5 reps at about 50% of your best guess, 3 at 70%, 2 at 80%, 1 at 90%. Rest 2 to 3 min between sets.',
+    'Rest 3 to 5 min, then try 1 rep at your best guess. Made it with good form? Rest 3 to 5 min and add 2.5 to 5%.',
+    'Stop at 3 heavy tries, or at the first rep that is slow and ugly. Log your best clean single as 1 rep.',
+  ]],
+  safety: 'Stop straight away if anything hurts (not just hard work). A clean rep is full range, controlled, no bouncing and no help.',
+  lifts: {
+    squat: ['Squat', ['Feet shoulder-width on the platform, back flat against the pad.', 'Set the safety stops before you start.', 'Go down under control to parallel, then drive up. Keep your knees in line with your toes.', 'Breathe in and brace before each rep.']],
+    chest: ['Chest press', ['Sit on the bench with the dumbbells on your knees, then kick them up one at a time as you lie back.', 'Lower to chest level with elbows about 45° from your body, then press up. No bouncing.', 'Ask someone to spot your wrists on the heavy sets.', 'To finish, bring the dumbbells to your chest and sit up with them. Never drop them over your face.', 'Log the total of both dumbbells as the weight.']],
+    deadlift: ['Deadlift', ['Stand in the middle of the trap bar (or with the barbell over your mid-foot).', 'Hips back, chest up, back flat. Grip, take the slack out of the bar, then stand up.', 'Lock out by standing tall. Do not lean back.', 'Lower under control. Reset on every rep: no bouncing off the floor.', 'Stop the test if your back rounds.']],
+    pullup: ['Pull-up', ['Start from a dead hang with straight arms, hands just wider than your shoulders.', 'Pull until your chin is over the bar, then lower all the way to straight arms.', 'No swinging or kicking. A rep that is not full range does not count.', 'One set only: as many as you can. Log the number.']],
+  },
+};
 // a suggested working weight from an estimated 1-rep max: for the low end of the rep range plus 2 reps in reserve,
 // 60% of that in a deload; rounded to 2 kg per dumbbell (pair) or 2.5 kg otherwise
 export function suggestKg(oneRm, target, { deload = false, pair = false, ratio = 1 } = {}) {
@@ -101,7 +124,7 @@ export function workout(plan, n) {
   const P = phaseOf(plan, block), type = test ? test.type : plan.days[day];
   const deload = !test && cycles > 1 && inBlock === cycles - 1 && type.kind !== 'rest';
   const target = (k) => {
-    if (!['C', 'B', 'A', 'P'].includes(k)) return k;
+    if (!['C', 'B', 'A', 'P'].includes(k)) { const m = deload && String(k).match(/^(\d+)\s*×\s*(.+)$/); return m && +m[1] > 2 ? `2 × ${m[2]}` : k; }
     const t = P[k] || P.A || '3 × 10–12';
     return deload ? `2 × ${t.split('×')[1].trim()}` : t;
   };

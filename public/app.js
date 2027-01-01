@@ -432,7 +432,7 @@ function lastTime(name, before) {
   }
   return '';
 }
-// ---------- exercise demos (public/demos: Coach Breeze's own drawings, plus some from the Apex Training library) ----------
+// ---------- exercise demos (public/demos: Coach Breeze's own drawings) ----------
 // A plan's moves find their demo by name, or through plan.demos: { 'Plan move name': ['Library move', 'note'] }.
 let demoLib = {};
 fetch('demos/library.json').then((r) => r.json()).then((j) => {

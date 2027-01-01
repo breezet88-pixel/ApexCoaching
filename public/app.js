@@ -187,15 +187,15 @@ function renderPauses() {
       <label class="field">Reason<select class="inp" id="pWhy"><option value="">Choose</option>${Object.entries(REASON).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
       <label class="field">Note (optional)<input class="inp" id="pNote" maxlength="120" placeholder="e.g. Durban, back on the 12th"></label>
       <button type="button" class="btn ghost" id="pAdd">Pause my plan</button>
-    </div><p class="err" id="pErr" role="alert"></p>`;
+    </div><p class="err" id="paErr" role="alert"></p>`;
 }
 async function pauseCall(method, url, body) {
   try { const { pauses } = await call(method, url, body); S.body = { ...S.body, pauses }; saveCache(); memo = new Map(); T = S.plan ? timeline() : null; if (S.plan) sel = { n: T.cur, date: T.dateOf[T.cur] }; refresh(true); renderPauses(); return true; }
-  catch (err) { if ($('pErr')) $('pErr').textContent = err.message; else alert(err.message); return false; }
+  catch (err) { if ($('paErr')) $('paErr').textContent = err.message; else alert(err.message); return false; }
 }
 document.addEventListener('click', (e) => {
   if (S.readOnly || !me) return;
-  if (e.target.id === 'pAdd') { if (!$('pWhy').value) { $('pErr').textContent = 'Choose a reason.'; return; } pauseCall('POST', '/api/pauses', { from: $('pFrom').value, to: $('pTo').value, reason: $('pWhy').value, note: $('pNote').value }); return; }
+  if (e.target.id === 'pAdd') { if (!$('pWhy').value) { $('paErr').textContent = 'Choose a reason.'; return; } pauseCall('POST', '/api/pauses', { from: $('pFrom').value, to: $('pTo').value, reason: $('pWhy').value, note: $('pNote').value }); return; }
   const end = e.target.closest('[data-pend]'); if (end) { if (confirm('End the pause now? Your plan carries on from today.')) pauseCall('PATCH', `/api/pauses/${end.dataset.pend}`); return; }
   const del = e.target.closest('[data-pdel]'); if (del && confirm('Delete this pause? Those days count as normal days again.')) pauseCall('DELETE', `/api/pauses/${del.dataset.pdel}`);
 });

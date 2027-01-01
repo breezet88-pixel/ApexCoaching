@@ -391,3 +391,7 @@ input,select,textarea{font-size:16px}
 .client.tile .top{flex-wrap:nowrap;align-items:center}.client.tile .cname{color:var(--redink);text-decoration:underline;text-underline-offset:3px}
 .client.tile .basic li{padding:3px 0;font-size:12.5px}.client.tile .pill{font-size:11.5px;padding:2px 8px}
 .client.tile[open]{grid-column:1/-1}.client.tile .tbody{display:grid;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.todo ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:8px}.todo li{display:grid;gap:3px;padding:8px 0;border-top:1px solid var(--line)}
+.todo li a{font-weight:700;color:var(--redink);text-underline-offset:3px}.todo .tdo{font-size:13px;padding-left:10px;border-left:3px solid var(--warn,#d9a441)}
+.todo .tdo.bad{border-left-color:var(--redink)}.todo .tdo em{font-style:normal;color:var(--mut)}
+.stats a.tolink{display:block;border-radius:14px;padding:12px;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--redink)}.stats a.tolink span{color:var(--redink);font-weight:700}

@@ -1355,6 +1355,21 @@ function donut(parts, total, label) {
 }
 // the chart filter: all clients, clients with one goal, or one client (kept between visits)
 const cOpen = new Set(); // client tiles left open
+// what the coach does about each flag on the To do list
+function todoFor(txt) {
+  const r = [[/^Forgot their password/, 'tap New password on their tile and send it to them'],
+    [/^Asked to delete/, 'confirm with them, then tap Delete on their tile'],
+    [/^Health check/, "ask for a doctor's go-ahead before they train (see their answers)"],
+    [/^Answers in/, 'build their plan from their answers'],
+    [/^Plan finished/, 'build the next block'],
+    [/^Plan ends/, 'start on the next block'],
+    [/^Quiet/, 'check in with them, or add a pause if they are away'],
+    [/^Has not logged in/, 'send them their username and temporary password'],
+    [/^Has not agreed/, 'ask them to log in and tick the notice and terms'],
+    [/^No plan yet/, 'remind them to answer the questions in the app'],
+    [/^Low consistency/, 'check in: is the plan too much for their week?']];
+  return (r.find(([re]) => re.test(txt)) || [])[1] || '';
+}
 let dashFilter = localStorage.getItem('ac-dash') || 'all', dashLast = null;
 const goalKey = (c) => String(c.intake?.goal || '').trim().toLowerCase();
 function dashView(people, g) {
@@ -1470,11 +1485,11 @@ async function renderClients() {
     $('dash').innerHTML = `<div class="stats">
         <div><b>${people.length}</b><span>Active clients</span></div>
         <div><b>${onTrack.length}</b><span>On track</span></div>
-        <div><b>${attention.length}</b><span>Need you</span></div>
+        ${attention.length ? `<a href="#clients" class="tolink" data-todo><b>${attention.length}</b><span>Need you · see what to do ›</span></a>` : `<div><b>0</b><span>Need you</span></div>`}
         <div><b>${tested.length}</b><span>Test day within 7 days</span></div>
         ${pausedNow.length ? `<div><b>${pausedNow.length}</b><span>Paused now</span></div>` : ''}
       </div>
-      ${attention.length ? `<p class="flag">Start with: ${attention.map((c) => `<b>${esc(firstName(c.name))}</b> (${esc(flags(c)[0][1].split(':')[0].split(' (')[0].toLowerCase())})`).join(', ')}.</p>` : people.length ? '<p class="flag good">Everyone is on track.</p>' : ''}
+      ${attention.length ? `<div class="set todo" id="todo"><h3>To do (${attention.length} client${attention.length === 1 ? '' : 's'})</h3><p class="meta">Most urgent first. Tap a name to open their tile.</p><ul>${[...attention].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => `<li><a href="#clients" data-goto="${c.id}">${esc(c.name)}</a>${flags(c).filter((x) => x[0] !== 'off').map(([k, txt]) => `<span class="tdo ${k}"><b>${esc(txt.split(': ')[0].split(' (')[0])}</b>${todoFor(txt) ? ` <em>→ ${esc(todoFor(txt))}</em>` : ''}</span>`).join('')}</li>`).join('')}</ul></div>` : people.length ? '<p class="flag good">Everyone is on track.</p>' : ''}
       ${people.length ? `<div id="dashCharts">${dashView(people, { onTrack, attention, pausedNow })}</div>` : ''}`;
     list.innerHTML = sorted.map((c) => { const s = c.summary || {}, fl = flags(c);
       return `<details class="client tile${fl.some((x) => x[0] === 'bad') ? ' needs' : ''}" data-cid="${c.id}"${cOpen.has(String(c.id)) ? ' open' : ''}>
@@ -1505,6 +1520,12 @@ async function renderClients() {
         <button type="button" class="btn ghost" data-cpause="${c.id}">Pause ${esc(firstName(c.name))}'s plan</button></div><p class="err" role="alert"></p></details>`}
     </div></details>`; }).join('');
     animateDash();
+    const dash = $('dash');
+    dash.querySelector('[data-todo]')?.addEventListener('click', (e) => { e.preventDefault(); $('todo')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    for (const a of dash.querySelectorAll('[data-goto]')) a.onclick = (e) => {
+      e.preventDefault(); const d = list.querySelector(`[data-cid="${a.dataset.goto}"]`); if (!d) return;
+      d.open = true; cOpen.add(a.dataset.goto); d.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
     for (const b of list.querySelectorAll('[data-cpause]')) b.onclick = async () => {
       const box = b.closest('details'), v = (q) => box.querySelector(q).value, err = box.querySelector('.err');
       if (!v('[data-pw]')) { err.textContent = 'Choose a reason.'; return; }

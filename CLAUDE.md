@@ -10,6 +10,7 @@ Apex Coaching: personal training plans with log-ins for Coach Breeze's clients. 
 - **Secrets never in files, commits or chat.** The coach password is the `COACH_PASSWORD` GitHub secret. The coach's key for Claude is saved as a network secret for the app's host (ask with request_credential); never add an Authorization header yourself.
 - **No personal data in this public repo.** Client plans (with injuries and health notes) live only in D1. Load or change them through the API (`PUT /api/coach/clients/:id/plan`) with the key for Claude.
 - **Password rule** (the coach's decision): exactly 4 letters and 2 numbers, at least 1 capital letter, case sensitive. Enforced in `worker/index.js` (`goodPassword`) and `public/app.js`.
+- **Nothing about eating or diet** (the coach's decision): no food, meals, protein, calories or diet advice anywhere in the app or in plans.
 - **The order rule stays:** warm-up → exercises in order → cool-down → finish → next workout unlocks.
 - **Copy:** English, plain, for South African users. The coach prefers one question at a time, in chat, with lettered options. "If not sure, ask."
 - **Look:** light grey background and cards (no white), light red highlights, dull black header and text; the Apex logo exactly as supplied (`public/icons/apex-logo.jpg`).

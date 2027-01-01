@@ -432,7 +432,7 @@ function lastTime(name, before) {
   }
   return '';
 }
-// ---------- exercise demos (a copy of the Apex Training library, in public/demos) ----------
+// ---------- exercise demos (public/demos: Coach Breeze's own drawings, plus some from the Apex Training library) ----------
 // A plan's moves find their demo by name, or through plan.demos: { 'Plan move name': ['Library move', 'note'] }.
 let demoLib = {};
 fetch('demos/library.json').then((r) => r.json()).then((j) => {
@@ -446,7 +446,7 @@ function demoFor(name) {
   return d ? { ...d, key, note } : null;
 }
 function demoBody(d) {
-  return `<img src="${esc(d.image)}" alt="Demo: ${esc(d.key)}" loading="lazy" width="320" height="320">
+  return `<img src="${esc(d.image)}" alt="Demo: ${esc(d.key)}" loading="lazy">
     ${d.note ? `<p class="dnote">👉 ${esc(d.note)}</p>` : ''}
     <p><b>How:</b> ${esc(d.how)}</p>
     ${d.points?.length ? `<ul>${d.points.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}

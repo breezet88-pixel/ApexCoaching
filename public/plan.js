@@ -3,15 +3,17 @@
 //
 // A plan looks like this (see README.md for every field):
 // { title, start: 'YYYY-MM-DD', cycles: 6, where: { gym: '🏋️ Gym', home: '🏠 Home gym' },
-//   phases: [{ name, text, C: '4 × 8–10', A: '3 × 10–12', P: '4 × 5–8', rest, effort }],   // one per block, round and round
+//   phases: [{ name, text, C: '4 × 6–8', B: '4 × 10–12', A: '3 × 10–12', P: '4 × 5–8', rest, effort }],   // one per block, round and round
+//   // C: main lift (heavier, lower reps), B: big-muscle accessory (legs, back, chest: one more set), A: accessory, P: pull-up
 //   cycleTips: ['…one per cycle'], flags: { knee: '…' }, range: ['…one per cycle'], rangeMatch: 'lunge|split squat',
 //   notes: { big: '…', P: '…' },
-//   tests: { squat: 'Hack squat, to parallel', chest: 'Flat dumbbell press', chestNote: '…', deadlift: '…', pullup: '…', from: 0 },
+//   tests: { squat: 'Hack squat, to parallel', chest: 'Flat dumbbell press', chestNote: '…', deadlift: '…', pullup: '…', from: 0,
+//            relate: { 'Incline dumbbell press': ['chest', 0.85, 'pair'] } },   // suggested weights from the last test; 'pair' = two dumbbells
 //          // a test day is added before the first workout of each block (from block `from`, counting from 0),
 //          // so day 1 and everything after it move along one day in that block
 //   demos: { 'Plan move name': ['Library move (public/demos/library.json)', 'optional note'] },   // moves named like the library need no entry
 //   days: [{ k, name, tiny, focus, c, t, where, flag, kind: 'lift'|'cardio'|'free'|'rest',
-//            versions: [[['Move', 'C'|'A'|'P'|'3 × 12']]],   // lift: swap every block; cardio: swap every cycle
+//            versions: [[['Move', 'C'|'B'|'A'|'P'|'3 × 12']]],   // lift: swap every block; cardio: swap every cycle
 //            deload: [['Easy cardio', '30 min']],              // cardio only
 //            options: [{ title, text, ex: [['Move', '3 × 12']] }], // free only, one per cycle
 //            info: [['Sleep', '7–9 hours']],                    // rest only
@@ -62,6 +64,13 @@ export function vo2max(v = {}) {
   return null;
 }
 export const e1rm = (kg, reps) => kg * (1 + Math.min(reps, 15) / 30); // estimated 1-rep max (Epley)
+// a suggested working weight from an estimated 1-rep max: for the low end of the rep range plus 2 reps in reserve,
+// 60% of that in a deload; rounded to 2 kg per dumbbell (pair) or 2.5 kg otherwise
+export function suggestKg(oneRm, target, { deload = false, pair = false, ratio = 1 } = {}) {
+  const m = String(target || '').match(/^\d+\s*×\s*(\d+)/); if (!m || !(oneRm > 0)) return null;
+  const reps = +m[1] + 2, kg = ((oneRm * ratio) / (1 + reps / 30)) * (deload ? 0.6 : 1);
+  return pair ? { each: Math.max(1, Math.round(kg / 2 / 2) * 2) } : { kg: Math.max(2.5, Math.round(kg / 2.5) * 2.5) };
+}
 
 export const cycleLength = (plan) => plan.days.length;
 export const cyclesPerBlock = (plan) => Math.max(1, plan.cycles || 6);
@@ -79,14 +88,14 @@ export function workout(plan, n) {
   const P = phaseOf(plan, block), type = test ? test.type : plan.days[day];
   const deload = cycles > 1 && inBlock === cycles - 1 && type.kind !== 'rest';
   const target = (k) => {
-    if (k !== 'C' && k !== 'A' && k !== 'P') return k;
+    if (!['C', 'B', 'A', 'P'].includes(k)) return k;
     const t = P[k] || P.A || '3 × 10–12';
     return deload ? `2 × ${t.split('×')[1].trim()}` : t;
   };
   const pick = (arr, i) => (arr && arr.length ? arr[i % arr.length] : []);
   let list = [], extra = null, info = null;
   if (test) list = test.list;
-  else if (type.kind === 'lift') list = pick(type.versions, block).map(([name, k]) => ({ name, target: target(k), big: k === 'C', pu: k === 'P' }));
+  else if (type.kind === 'lift') list = pick(type.versions, block).map(([name, k]) => ({ name, target: target(k), big: k === 'C', pu: k === 'P', code: k }));
   else if (type.kind === 'cardio') list = (deload && type.deload ? type.deload : pick(type.versions, cycle)).map(([name, t]) => ({ name, target: target(t) }));
   else if (type.kind === 'free') { extra = pick(type.options, cycle) || null; list = (extra?.ex || []).map(([name, t]) => ({ name, target: target(t) })); }
   else info = type.info || [];

@@ -78,3 +78,14 @@ test('a test day is added before day 1 of each block, from block `from`', async 
   assert.equal(vo2max({}), null);
   assert.equal(Math.round(e1rm(100, 5) * 10) / 10, 116.7);
 });
+
+test('big-muscle accessories (B) get their own target, and suggested weights come from a 1-rep max', async () => {
+  const { suggestKg } = await import('../public/plan.js');
+  const p = { ...plan, phases: [{ ...plan.phases[0], B: '4 × 10–12' }], days: [{ ...plan.days[0], versions: [[['Row', 'B'], ['Curl', 'A']]] }], cycles: 2 };
+  assert.deepEqual(workout(p, 0).list.map((e) => e.target), ['4 × 10–12', '3 × 10–12']);
+  assert.equal(workout(p, 1).list[0].target, '2 × 10–12'); // deload
+  assert.deepEqual(suggestKg(163.3, '4 × 6–8'), { kg: 130 }); // 8 reps' worth
+  assert.deepEqual(suggestKg(85.3, '4 × 6–8', { pair: true }), { each: 34 });
+  assert.deepEqual(suggestKg(175, '2 × 6–8', { deload: true }), { kg: 82.5 });
+  assert.equal(suggestKg(100, '20 min'), null);
+});

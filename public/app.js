@@ -1,6 +1,6 @@
 // Apex Coaching app: log in, follow your plan in order, log every set, see your progress.
 // The coach also gets a Clients tab: create accounts, reset passwords, look at each client's log.
-import { workout as planWorkout, fieldsFor, blockLength, blockStart, cyclesPerBlock, phaseOf, DEFAULT_NOTES, vo2max, e1rm, TEST_LIFTS } from './plan.js';
+import { workout as planWorkout, fieldsFor, blockLength, blockStart, cyclesPerBlock, phaseOf, DEFAULT_NOTES, vo2max, e1rm, suggestKg, TEST_LIFTS } from './plan.js';
 
 // ---------- small helpers ----------
 const $ = (id) => document.getElementById(id);
@@ -334,6 +334,18 @@ function vo2Fields(i, it, dis) {
     : v.method === 'run' ? inp('metres', 'Distance', 'metres', 'numeric') : '';
   return `<div class="vo2">${pick}<p class="note">${how}</p>${rows}<p class="est" id="est-${i}"></p></div>`;
 }
+// a suggested weight for a move, from the latest test of the lift it relates to (plan.tests.relate, or the tested move itself)
+function suggestion(e, w) {
+  const t = S.plan?.tests; if (!t || e.test || fieldsFor(e.target).kind !== 'reps') return '';
+  let rel = t.relate?.[e.name];
+  if (!rel) { const k = TEST_LIFTS.map(([x]) => x).find((x) => t[x] === e.name); if (k) rel = [k, 1, /dumbbell/i.test(e.name) ? 'pair' : '']; }
+  if (!rel) return '';
+  const [k, ratio = 1, kind = ''] = rel, last = [...testData()].reverse().find((x) => x[k]);
+  if (!last) return '';
+  const sg = suggestKg(last[k].e1, e.target, { deload: w.deload, pair: kind === 'pair', ratio });
+  if (!sg) return '';
+  return `💡 Suggested weight: about ${sg.each ? `2 × ${sg.each} kg (each dumbbell)` : `${sg.kg} kg`}, from your ${TEST_LIFTS.find(([x]) => x === k)[1].toLowerCase()} test on ${dm(last.date)}. Adjust to how it feels.`;
+}
 // the live result under a test: the estimated 1-rep max, or the VO2max
 function testEstimates() {
   if (sel.n == null) return;
@@ -383,6 +395,7 @@ function renderDetail() {
       <div class="exh"><span class="num">${it?.done ? '✓' : i + 1}</span><b>${esc(e.name)}${hint ? `<small>${esc(hint)}</small>` : ''}</b><span class="target">${esc(e.target)}</span></div>
       ${demoBox(e.move || e.name)}
       ${prev ? `<p class="last">Last time: ${esc(prev)}</p>` : ''}
+      ${(() => { const sg = suggestion(e, w); return sg ? `<p class="last sug">${esc(sg)}</p>` : ''; })()}
       <div class="sets">${fields}</div>
       ${e.test && e.test !== 'pullup' ? `<p class="est" id="est-${i}"></p>` : ''}
       <div class="tickrow"><label><input type="checkbox" data-tick="${i}" ${it?.done ? 'checked' : ''} ${!unlocked || r?.finished || laterDone ? 'disabled' : ''}> Done</label><span class="why" id="why-${i}"></span></div>

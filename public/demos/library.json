@@ -1,5 +1,15 @@
 {
  "moves": {
+  "Air squat": {
+   "how": "Stand with feet shoulder-width apart, arms out in front. Push your hips back and bend your knees to squat down, then stand up.",
+   "points": [
+    "Knees follow your toes",
+    "Chest up, heels down",
+    "Go as low as you can with a flat back"
+   ],
+   "muscles": "Quads, glutes",
+   "image": "demos/apex-air-squat.webp"
+  },
   "Arm circles": {
    "how": "Stand tall with your arms out to the sides. Make small circles, then bigger ones, forwards and then backwards.",
    "points": [
@@ -210,6 +220,16 @@
    "muscles": "Whole body, shoulders, legs",
    "image": "demos/apex-barbell-power-snatch.webp"
   },
+  "Barbell Romanian deadlift": {
+   "how": "Stand holding a barbell at your thighs. Push your hips back and lower the bar down your legs with a flat back, then stand tall.",
+   "points": [
+    "Bar stays close to your legs",
+    "Soft knees, back flat",
+    "Stop when you feel the stretch in your hamstrings"
+   ],
+   "muscles": "Hamstrings, glutes, lower back",
+   "image": "demos/apex-barbell-romanian-deadlift.webp"
+  },
   "Barbell thruster": {
    "how": "Front squat with the bar on your shoulders, then drive up and press it overhead in one move.",
    "points": [
@@ -330,6 +350,16 @@
    "muscles": "Legs, heart and lungs",
    "image": "demos/apex-box-jump-over.webp"
   },
+  "Box squat": {
+   "how": "Stand in front of a box or bench, arms out in front. Sit back until you touch the box, then stand straight back up.",
+   "points": [
+    "Sit back, as if into a chair",
+    "Touch the box lightly, don't drop onto it",
+    "Push through your heels to stand"
+   ],
+   "muscles": "Quads, glutes",
+   "image": "demos/apex-box-squat.webp"
+  },
   "Bulgarian split squat": {
    "how": "Stand in front of a bench with your back foot resting on it. Lower straight down until your front thigh is about level, then push up through your front heel.",
    "points": [
@@ -389,6 +419,16 @@
    ],
    "muscles": "Obliques, core",
    "image": "demos/apex-cable-woodchop.webp"
+  },
+  "Calf raise on the step": {
+   "how": "Stand on a step holding the rail. Rise up onto your toes as high as you can, then lower slowly.",
+   "points": [
+    "Hold on for balance only",
+    "Pause at the top",
+    "Lower slowly, heels below the step edge if you can"
+   ],
+   "muscles": "Calves",
+   "image": "demos/apex-calf-raise-on-the-step.webp"
   },
   "Calf stretch off the step": {
    "how": "Stand with the balls of your feet on the edge of a step. Let one heel drop below the step until you feel a stretch in your calf.",
@@ -620,6 +660,16 @@
    "muscles": "Whole body, legs, shoulders",
    "image": "demos/apex-dumbbell-hang-clean.webp"
   },
+  "Dumbbell hip thrust on the bench": {
+   "how": "Sit on the floor with your upper back against a bench and a dumbbell on your hips. Drive your hips up until your body is level from knees to shoulders, then lower.",
+   "points": [
+    "Feet flat, shins upright at the top",
+    "Chin tucked, ribs down",
+    "Squeeze your glutes hard at the top"
+   ],
+   "muscles": "Glutes, hamstrings",
+   "image": "demos/apex-dumbbell-hip-thrust-on-the-bench.webp"
+  },
   "Dumbbell lateral lunge": {
    "how": "Step wide to one side, sit back into that hip with the other leg straight, then push back.",
    "points": [
@@ -800,6 +850,16 @@
    "muscles": "Front shoulders",
    "image": "demos/apex-front-raise.webp"
   },
+  "Glute bridge": {
+   "how": "Lie on your back with knees bent and feet flat. Push through your heels to lift your hips, then lower slowly.",
+   "points": [
+    "Arms flat on the mat by your sides",
+    "Squeeze your glutes at the top",
+    "Don't arch your lower back"
+   ],
+   "muscles": "Glutes, hamstrings",
+   "image": "demos/apex-glute-bridge.webp"
+  },
   "Glute bridge march": {
    "how": "Lift your hips into a bridge and hold them up while you lift one foot, then the other.",
    "points": [
@@ -849,6 +909,16 @@
    ],
    "muscles": "Biceps, shoulders",
    "image": "demos/apex-hammer-curl-to-press.webp"
+  },
+  "Hanging knee raise": {
+   "how": "Hang from a pull-up bar with straight arms. Bring your knees up towards your chest, then lower them slowly.",
+   "points": [
+    "No swinging",
+    "Curl your hips up at the top",
+    "Lower slowly"
+   ],
+   "muscles": "Abs, hip flexors",
+   "image": "demos/apex-hanging-knee-raise.webp"
   },
   "High knees (curved treadmill)": {
    "how": "On the curved treadmill, run on the spot, lifting your knees to hip height.",
@@ -909,6 +979,16 @@
    ],
    "muscles": "Biceps",
    "image": "demos/apex-incline-dumbbell-curl.webp"
+  },
+  "Incline dumbbell fly": {
+   "how": "Lie back on a bench set to a low incline, dumbbells above your chest, palms facing. Open your arms wide in an arc, then bring them back together.",
+   "points": [
+    "Slight bend in the elbows the whole time",
+    "Lower only until you feel a stretch in your chest",
+    "Squeeze your upper chest to bring them up"
+   ],
+   "muscles": "Upper chest, front shoulders",
+   "image": "demos/apex-incline-dumbbell-fly.webp"
   },
   "Incline dumbbell press": {
    "how": "On a bench set to an incline, press the dumbbells up from your shoulders until your arms are straight.",
@@ -1110,6 +1190,16 @@
    "muscles": "Hips, hamstrings (mobility)",
    "image": "demos/apex-leg-swings.webp"
   },
+  "Leg swings, side to side": {
+   "how": "Face a rail or wall and hold on with both hands. Swing one leg across your body and out to the side, loose and relaxed.",
+   "points": [
+    "Stand tall, hips face forward",
+    "Start small, then swing wider",
+    "Keep the swinging leg relaxed"
+   ],
+   "muscles": "Inner and outer hips (mobility)",
+   "image": "demos/apex-leg-swings-side-to-side.webp"
+  },
   "Low sled push": {
    "how": "Hold the low part of the sled posts with straight arms, lean in and drive it forward with short, powerful steps.",
    "points": [
@@ -1189,6 +1279,16 @@
    ],
    "muscles": "Triceps (stretch)",
    "image": "demos/apex-overhead-triceps-stretch.webp"
+  },
+  "Plank": {
+   "how": "On your forearms and toes, hold your body in a straight line from head to heels and brace your core.",
+   "points": [
+    "Elbows under shoulders",
+    "Squeeze glutes and abs, don't let your hips sag",
+    "Breathe slowly while you hold"
+   ],
+   "muscles": "Core",
+   "image": "demos/apex-plank.webp"
   },
   "Plank hip dip": {
    "how": "In a forearm plank, rotate your hips to dip one side towards the floor, then the other.",
@@ -1340,6 +1440,16 @@
    "muscles": "Hamstrings",
    "image": "demos/apex-seated-leg-curl.webp"
   },
+  "Side plank": {
+   "how": "Lie on your side on your forearm, elbow under your shoulder. Lift your hips so your body is straight from head to feet and hold. For more, reach your top arm to the ceiling.",
+   "points": [
+    "Elbow under your shoulder",
+    "Hips up, don't let them sag",
+    "Bottom knee down to make it easier"
+   ],
+   "muscles": "Obliques, core",
+   "image": "demos/apex-side-plank.webp"
+  },
   "Side plank hip dip with reach": {
    "how": "In a side plank, lower your hip towards the floor, then lift it and reach your top arm over.",
    "points": [
@@ -1349,6 +1459,16 @@
    ],
    "muscles": "Obliques, shoulders",
    "image": "demos/apex-side-plank-hip-dip-with-reach.webp"
+  },
+  "Single-arm dumbbell row": {
+   "how": "Put one knee and hand on a bench, dumbbell in the other hand. Pull the dumbbell up towards your hip, then lower it slowly.",
+   "points": [
+    "Back flat and level",
+    "Pull your elbow back past your body",
+    "Don't twist your body"
+   ],
+   "muscles": "Lats, upper back, biceps",
+   "image": "demos/apex-single-arm-dumbbell-row.webp"
   },
   "Single-leg Romanian deadlift": {
    "how": "Stand on one leg and hinge forwards as the other leg reaches back, then return to standing.",
@@ -1390,6 +1510,16 @@
    "muscles": "Back, arms, core, heart and lungs",
    "image": "demos/apex-skierg-staggered-stance-pull.webp"
   },
+  "Skillmill run": {
+   "how": "On the Skillmill (curved treadmill) you move the belt yourself. Lean forward a little and drive with your legs: the harder you push, the faster it goes.",
+   "points": [
+    "Lean forward slightly, stay on the balls of your feet",
+    "Let go of the handles once you have your balance",
+    "Slow down by moving further back on the belt"
+   ],
+   "muscles": "Legs, glutes, heart and lungs",
+   "image": "demos/apex-skillmill-run.webp"
+  },
   "Sled push": {
    "how": "Hold the sled posts at chest height, lean forward and push the sled with strong, steady steps.",
    "points": [
@@ -1409,6 +1539,16 @@
    ],
    "muscles": "Legs, glutes, heart and lungs",
    "image": "demos/apex-sprint-drive-curved-treadmill.webp"
+  },
+  "Standing calf raise": {
+   "how": "Stand tall holding a dumbbell in each hand. Rise up onto your toes as high as you can, then lower slowly.",
+   "points": [
+    "Knees straight but not locked",
+    "Pause at the top",
+    "Lower slowly all the way down"
+   ],
+   "muscles": "Calves",
+   "image": "demos/apex-standing-calf-raise.webp"
   },
   "Stationary bike": {
    "how": "Set the seat so your knee is slightly bent at the bottom, then pedal at the pace your workout asks for.",

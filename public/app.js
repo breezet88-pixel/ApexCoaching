@@ -461,7 +461,7 @@ const LIB_GROUPS = ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs and glutes', 'Co
 function libGroup(name, d) {
   const mus = String(d.muscles || '').toLowerCase(), first = mus.split(',')[0].trim();
   if (/stretch|mobility/.test(mus)) return 'Stretches and mobility';
-  if (/treadmill|bike|skierg|sled|jumping jack|battle rope|high knees/i.test(name)) return 'Cardio';
+  if (/treadmill|skillmill|bike|rower|skierg|sled|jumping jack|battle rope|high knees/i.test(name)) return 'Cardio';
   if (/^whole body/.test(first) || (first === 'legs' && /shoulders/.test(mus))) return 'Full body and power';
   if (/chest/.test(first)) return 'Chest';
   if (/^(back|lats|upper back|lower back|rear shoulders)/.test(first)) return 'Back';

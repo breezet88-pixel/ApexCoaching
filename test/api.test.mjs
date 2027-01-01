@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import worker, { goodPassword, tempPassword } from '../worker/index.js';
+import worker, { goodPassword, tempPassword, BACKUP_KEEP } from '../worker/index.js';
 import { d1 } from '../tools/d1.mjs';
 
 const plan = JSON.parse(readFileSync(new URL('./fixtures/plan.json', import.meta.url)));
@@ -365,9 +365,10 @@ test('backups: weekly copy to the backup database, coach-only download without p
   const d = await c('GET', '/api/coach/backup');
   assert.equal(d.status, 200); assert.ok(d.body.tables.users.length >= 2);
   for (const u of d.body.tables.users) { assert.equal(u.pass_hash, undefined); assert.equal(u.salt, undefined); }
-  // only 12 are kept
-  for (let i = 0; i < 14; i++) { await new Promise((ok) => setTimeout(ok, 2)); assert.equal((await c('POST', '/api/coach/backups')).status, 200); }
-  assert.equal((await c('GET', '/api/coach/backups')).body.list.length, 12);
+  // only a year (52) is kept
+  assert.equal(BACKUP_KEEP, 52);
+  for (let i = 0; i < BACKUP_KEEP + 2; i++) { await new Promise((ok) => setTimeout(ok, 2)); assert.equal((await c('POST', '/api/coach/backups')).status, 200); }
+  assert.equal((await c('GET', '/api/coach/backups')).body.list.length, BACKUP_KEEP);
   // clients can't
   const cl = await loginAndSet(env, nc.username, temp, 'Bkup12', '9.9.9.9');
   assert.equal((await cl('GET', '/api/coach/backup')).status, 403);

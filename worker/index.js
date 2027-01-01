@@ -604,10 +604,10 @@ async function api(req, env, url) {
 
 // ---------- backups ----------
 // Every Monday night (the cron in wrangler.toml) a copy of every table goes into a second, private D1 database
-// (BACKUP); the last 12 are kept. The coach can also download a copy. Log-in sessions, failed log-ins and the
+// (BACKUP); the last 52 (a year) are kept. The coach can also download a copy. Log-in sessions, failed log-ins and the
 // key for Claude are left out; a downloaded copy also leaves out password hashes.
 const BACKUP_SKIP = new Set(['sessions', 'attempts', 'api_keys']);
-const BACKUP_KEEP = 12, BACKUP_PART = 500000;
+export const BACKUP_KEEP = 52; const BACKUP_PART = 500000;
 async function dumpAll(env, forDownload) {
   await setup(env);
   const { results } = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\' AND name NOT LIKE 'd1\\_%' ESCAPE '\\' ORDER BY name").all();

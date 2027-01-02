@@ -212,11 +212,11 @@ document.addEventListener('click', (e) => {
   const end = e.target.closest('[data-pend]'); if (end) { if (confirm('End the pause now? Your plan carries on from today.')) pauseCall('PATCH', `/api/pauses/${end.dataset.pend}`); return; }
   const del = e.target.closest('[data-pdel]'); if (del && confirm('Delete this pause? Those days count as normal days again.')) pauseCall('DELETE', `/api/pauses/${del.dataset.pdel}`);
 });
-// ---------- the public pages: the sign-up link (#join, #join?code=…) and the friend link (#friend, #friend?from=…) ----------
+// ---------- the public pages: the sign-up link (#join?code=…; without a code: register interest) and the friend link (#friend, #friend?from=…) ----------
 const LOGO = '<img src="icons/apex-logo.jpg" alt="Apex by Breeze logo" width="56" height="51">';
 const hashParts = () => { const [h, q] = location.hash.slice(1).split('?'); return [h, new URLSearchParams(q || '')]; };
 const publicPage = () => ['join', 'friend'].includes(hashParts()[0]);
-function showPublic() { const [h, q] = hashParts(); return h === 'friend' ? showFriend(q.get('from') || '') : showJoin(q.get('code') || ''); }
+function showPublic() { const [h, q] = hashParts(), code = (q.get('code') || '').trim(); return h === 'friend' ? showFriend(q.get('from') || '') : code ? showJoin(code) : showFriend('', { join: true }); }
 const offerNow = () => offerOpen(today());
 // the package cards: to choose from (sign-up) or to read (friend page); the offer shows while it runs
 // how long: the number of 6-week programs, or the months (shown for the package picked); a: answers to fill in
@@ -252,23 +252,22 @@ async function showJoin(code = '') {
   show('join'); scrollTo({ top: 0 });
   const box = $('joinBox');
   box.innerHTML = `<div class="logo">${LOGO}<h1>Sign up for Apex Coaching</h1></div><p>Loading…</p>`;
-  let info, invite = null, codeErr = '';
+  let info, invite;
   try {
     info = await call('GET', '/api/join');
-    if (code) { try { invite = (await call('POST', '/api/invite', { code })).invite; } catch (e) { if (!e.status) throw e; codeErr = e.message; } }
+    try { invite = (await call('POST', '/api/invite', { code })).invite; } catch (e) { if (!e.status) throw e; showFriend('', { join: true, codeErr: e.message, info }); return; } // a wrong or used code: ask for a new one
   } catch { loadFail('Sign up for Apex Coaching', () => showJoin(code)); return; }
   box.innerHTML = `<div class="logo">${LOGO}<h1>Sign up for Apex Coaching</h1></div>
-    ${invite ? `<div class="flag good"><b>Welcome, ${esc(firstName(invite.name))}! Your code works.</b> Choose your package and answer the questions.</div>` : ''}
-    ${codeErr ? `<div class="flag bad"><b>${esc(codeErr)}</b><br><a href="${esc(waTo(info.coachPhone, ASK.newCode()))}" target="_blank" rel="noopener">💬 Ask Coach Breeze for a new code</a></div>` : ''}
+    <div class="flag good"><b>Welcome, ${esc(firstName(invite.name))}! Your code works.</b> Choose your package and answer the questions.</div>
     <p>Coach Breeze builds your own training program from your answers, and you follow it in this app. It takes about 10 minutes.</p>
     <form id="joinForm" class="qform">
-      ${invite ? `<input type="hidden" name="code" value="${esc(code)}">` : ''}
+      <input type="hidden" name="code" value="${esc(code)}">
       <h3 class="jh">1. Choose your package</h3>
       ${pkgCards(true)}
       <h3 class="jh">2. About you</h3>
       <div class="xadd">
-        <label class="field">Full name<input class="inp" name="name" required minlength="2" maxlength="80" autocomplete="name" value="${esc(invite?.name || '')}"></label>
-        <label class="field">WhatsApp number<input class="inp" name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="e.g. 082 123 4567" value="${esc(invite ? phoneShow(invite.phone) : '')}"></label>
+        <label class="field">Full name<input class="inp" name="name" required minlength="2" maxlength="80" autocomplete="name" value="${esc(invite.name)}"></label>
+        <label class="field">WhatsApp number<input class="inp" name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="e.g. 082 123 4567" value="${esc(phoneShow(invite.phone))}"></label>
       </div>
       <h3 class="jh">3. Your goals, training and health</h3>
       ${intakeFields({})}
@@ -297,20 +296,22 @@ async function showJoin(code = '') {
     finally { if ($('jBtn')) $('jBtn').disabled = false; }
   };
 }
-// the friend link: register interest (name, WhatsApp number, who shared it), then ask the coach for a code
+// the friend link, and the sign-up link without a code (o.join): register interest (name, WhatsApp number, who shared it), then ask the coach for a code
 const codeBox = () => `<div class="set"><h3>Got your code from Coach Breeze?</h3><p class="note">Tap the link in his message, or type the code here.</p>
   <div class="xadd"><label class="field">Your code<input class="inp" id="fcIn" maxlength="12" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="e.g. K7M2QX"></label><button type="button" class="btn ghost" id="fcGo">Sign up with my code</button></div></div>`;
 const bindCodeBox = () => { $('fcGo').onclick = () => { const v = $('fcIn').value.trim(); if (v) location.hash = `join?code=${encodeURIComponent(v)}`; }; };
-async function showFriend(from = '') {
+async function showFriend(from = '', o = {}) {
   show('join'); scrollTo({ top: 0 });
-  const box = $('joinBox'), title = 'Interested in Apex Coaching?';
+  const box = $('joinBox'), title = o.join ? 'Sign up for Apex Coaching' : 'Interested in Apex Coaching?';
   box.innerHTML = `<div class="logo">${LOGO}<h1>${title}</h1></div><p>Loading…</p>`;
-  let info; try { info = await call('GET', '/api/join'); } catch { loadFail(title, () => showFriend(from)); return; }
+  let info = o.info; if (!info) try { info = await call('GET', '/api/join'); } catch { loadFail(title, () => showFriend(from, o)); return; }
   box.innerHTML = `<div class="logo">${LOGO}<h1>${title}</h1></div>
+    ${o.codeErr ? `<div class="flag bad"><b>${esc(o.codeErr)}</b><br><a href="${esc(waTo(info.coachPhone, ASK.newCode()))}" target="_blank" rel="noopener">💬 Ask Coach Breeze for a new code</a></div>` : ''}
     <p>${from ? `<b>${esc(from)}</b> shared this with you. ` : ''}Coach Breeze builds you your own training program, and you follow it in this app: every workout, your weights and your progress.</p>
+    ${o.join ? `<p><b>To sign up you need a code from Coach Breeze.</b> Got one? Type it below. No code yet? Register your interest and ask him for one.</p>${codeBox()}` : ''}
     <details class="set"><summary><b>The packages</b> (tap to see)</summary>${pkgCards(false)}</details>
     <form id="friendForm">
-      <h3 class="jh">Register your interest</h3>
+      <h3 class="jh">${o.join ? 'No code yet? Register your interest' : 'Register your interest'}</h3>
       <p class="note">Then ask Coach Breeze for your sign-up code: with it you choose your package and answer the questions.</p>
       <div class="xadd">
         <label class="field">Full name<input class="inp" name="name" required minlength="2" maxlength="80" autocomplete="name"></label>
@@ -323,7 +324,7 @@ async function showFriend(from = '') {
       <p class="err" id="frErr" role="alert"></p>
       <button class="btn wide" id="frBtn">Register my interest</button>
     </form>
-    ${codeBox()}
+    ${o.join ? '' : codeBox()}
     <p class="note">Already have a log-in? <a href="./">Log in here</a></p>`;
   bindCodeBox();
   $('friendForm').onsubmit = async (e) => {
@@ -1731,11 +1732,24 @@ $('setForm').onsubmit = async (e) => {
   try { const { settings } = await call('PUT', '/api/coach/settings', { phone: $('stPhone').value, bank: $('stBank').value }); coachSet = settings; $('setForm').dataset.filled = ''; renderSettings(); $('stState').textContent = 'Saved.'; renderClients(); }
   catch (err) { $('stErr').textContent = err.message; }
 };
+// a new sign-up code, ready to send on WhatsApp (shown only once)
+const codeCard = (x, code, until) => { const untilTxt = dLong(until.slice(0, 10)), text = MSG.code({ first: firstName(x.name), code, until: untilTxt, url: location.origin });
+  return `<div class="newcred"><b>Code for ${esc(firstName(x.name))}: <code>${esc(code)}</code></b><span class="note">Works until ${esc(untilTxt)}, once. Shown only now: send it to them.</span>
+    <details class="msg"><summary>See the message</summary><pre>${esc(text)}</pre></details>
+    <div class="acts"><a class="btn wa" href="${esc(waTo(x.phone, text))}" target="_blank" rel="noopener">💬 Send to ${esc(phoneShow(x.phone))} on WhatsApp</a></div></div>`; };
+$('mkCode').onsubmit = async (e) => { // someone who WhatsApps the coach directly: make their code
+  e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f)); $('mkErr').textContent = ''; $('mkOut').innerHTML = '';
+  if (!normPhone(d.phone)) { $('mkErr').textContent = 'Check their WhatsApp number, for example 082 123 4567.'; f.elements.phone.focus(); return; }
+  f.querySelector('button').disabled = true;
+  try { const r = await call('POST', '/api/coach/interests', d); $('mkOut').innerHTML = codeCard(r, r.code, r.until); f.reset(); renderClients(); }
+  catch (err) { $('mkErr').textContent = err.message; }
+  f.querySelector('button').disabled = false;
+};
 function renderInterests(list) {
   const box = $('interests'), now = new Date().toISOString();
   if (!list.length) { box.innerHTML = ''; return; }
   const state = (x) => (!x.codeAt ? ['warn', 'No code yet'] : x.codeUntil < now ? ['warn', 'Code ran out'] : ['ok', `Code sent ${fmt(x.codeAt.slice(0, 10), { day: 'numeric', month: 'short' })}`]);
-  box.innerHTML = `<div class="set signups interests"><h3>Interested (${list.length})</h3><p class="meta">From a friend's link. Make them a code and send it on WhatsApp: with it they can sign up. A code works for 14 days, once.</p>
+  box.innerHTML = `<div class="set signups interests"><h3>Interested (${list.length})</h3><p class="meta">From the sign-up page or a friend's link, and the people you made codes for. Make them a code and send it on WhatsApp: with it they can sign up. A code works for 14 days, once.</p>
     ${list.map((x) => { const [k, st] = state(x);
       return `<details class="su" data-iid="${x.id}"><summary><b>${esc(x.name)}</b>${x.from ? ` · via ${esc(x.from)}` : ''} · ${esc(fmt(x.at.slice(0, 10), { day: 'numeric', month: 'short' }))} <span class="pill ${k}">${esc(st)}</span></summary>
         <ul class="info dsum"><li><span>WhatsApp</span><span><a href="${esc(waTo(x.phone, `Hi ${firstName(x.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(x.phone))}</a></span></li>${x.from ? `<li><span>Shared by</span><span>${esc(x.from)}</span></li>` : ''}<li><span>Registered</span><span>${esc(long(x.at.slice(0, 10)))}</span></li>${x.codeAt ? `<li><span>Code</span><span>Made ${esc(long(x.codeAt.slice(0, 10)))}, works until ${esc(long(x.codeUntil.slice(0, 10)))}</span></li>` : ''}</ul>
@@ -1746,10 +1760,8 @@ function renderInterests(list) {
     if (x.codeAt && x.codeUntil > now && !confirm(`Make a new code for ${x.name}? The code you sent before stops working.`)) return;
     err.textContent = ''; b.disabled = true;
     try {
-      const { code, until } = await call('POST', `/api/coach/interests/${x.id}/code`), untilTxt = dLong(until.slice(0, 10)), text = MSG.code({ first: firstName(x.name), code, until: untilTxt, url: location.origin });
-      d.querySelector('.icode').innerHTML = `<div class="newcred"><b>Code for ${esc(firstName(x.name))}: <code>${esc(code)}</code></b><span class="note">Works until ${esc(untilTxt)}, once. Shown only now: send it to them.</span>
-        <details class="msg"><summary>See the message</summary><pre>${esc(text)}</pre></details>
-        <div class="acts"><a class="btn wa" href="${esc(waTo(x.phone, text))}" target="_blank" rel="noopener">💬 Send to ${esc(phoneShow(x.phone))} on WhatsApp</a></div></div>`;
+      const { code, until } = await call('POST', `/api/coach/interests/${x.id}/code`);
+      d.querySelector('.icode').innerHTML = codeCard(x, code, until);
       const pill = d.querySelector('summary .pill'); pill.className = 'pill ok'; pill.textContent = 'Code made just now';
       b.textContent = '🔑 Make a new code'; x.codeAt = new Date().toISOString(); x.codeUntil = until; refreshPending();
     } catch (e) { err.textContent = e.message; }

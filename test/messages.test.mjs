@@ -33,7 +33,7 @@ test('messages: log-in and payment details, with or without banking details', ()
   assert.match(MSG.payment({ ...ctx, pkg: undefined }), /Option 1.*\n[\s\S]*Option 3/); // no package chosen yet: all the options
   assert.match(MSG.checkin(ctx), /3 workouts done/); assert.match(MSG.checkin({ ...ctx, week: null }), /^Hi Lindi, time for your weekly check-in/);
   assert.match(MSG.followUp(ctx), /body fat and full body assessment/); assert.ok(!MSG.followUp({ ...ctx, pkg: 'once6', len: 1 }).includes('body fat')); assert.match(MSG.followUp({ ...ctx, pkg: 'once6' }), /end of your 6 weeks/);
-  assert.match(MSG.packages(ctx), /https:\/\/apex\.test\/#join/);
+  assert.match(MSG.packages(ctx), /Register here and I'll WhatsApp you your sign-up code: https:\/\/apex\.test\/#join/);
   assert.match(ASK.bank({ name: 'Lindi Dube', pkg: 'full', len: 6 }), /option 3: Full support, 6 months \(R600 a month\)\. Please send me the banking details\.$/);
   assert.match(ASK.paid({ name: 'Lindi Dube', pkg: 'once6', len: 2 }), /payment for option 1: 6-week program × 2, back to back: 12 weeks \(R1,000\)/);
   assert.equal(waTo('27821234567', 'Hi & bye'), 'https://wa.me/27821234567?text=Hi%20%26%20bye'); assert.equal(waTo(null, 'x'), 'https://wa.me/?text=x');

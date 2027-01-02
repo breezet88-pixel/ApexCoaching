@@ -464,7 +464,7 @@ async function api(req, env, url) {
     return json({ ok: true }, 200, { 'set-cookie': sessionCookie('x'.repeat(20), 0) });
   }
 
-  // ---------- the public sign-up link (#join): no account yet. The coach makes the profile from it. ----------
+  // ---------- the public sign-up link (#join?code=…): no account yet, and a code from the coach is needed. The coach makes the profile from it. ----------
   if (path === '/api/join' && method === 'GET') return json({ privacyVersion: PRIVACY_VERSION, coachPhone: (await settingsOf(env)).phone || null });
   if (path === '/api/interest' && method === 'POST') { // the friend link: name, WhatsApp number, who shared it
     const b = await body(req), ip = req.headers.get('cf-connecting-ip') || 'local', keys = [`in:${ip}`, 'in:all'];
@@ -495,6 +495,7 @@ async function api(req, env, url) {
     if (await limited(env, keys, [3, 30])) return fail(429, 'too_many', { message: 'Too many sign-ups right now. Wait 15 minutes and try again, or WhatsApp Coach Breeze.' });
     const coachPhone = (await settingsOf(env)).phone || null;
     if (b?.apx_hp) return json({ ok: true, coachPhone }, 201); // the hidden box that only robots fill in: nothing is kept (a name autofill never fills)
+    if (!cleanCode(b?.code)) return fail(400, 'code_needed', { message: 'You need a sign-up code from Coach Breeze. Register your interest on the sign-up page and ask him for one.' });
     const name = String(b?.name || '').trim().replace(/\s+/g, ' ');
     if (name.length < 2 || name.length > 80) return fail(400, 'name', { message: 'Type your full name.' });
     const [bad, out] = checkIntake(b);
@@ -502,8 +503,8 @@ async function api(req, env, url) {
     for (const k of ['package', 'phone']) if (!out[k]) return fail(400, k, { message: intakeMsg(k) });
     if (b?.version !== PRIVACY_VERSION || b?.agree !== true || b?.terms !== true || b?.healthOk !== true) return fail(400, 'consent', { message: 'Tick all three boxes to carry on.' });
     if (getsOffer(out.package)) out.offer = true; // the January offer: kept with their answers
-    let inv = null; // a code from the coach (the friend link): who shared it comes along, and the interest becomes this sign-up
-    if (cleanCode(b?.code)) { const [err, row] = await byCode(env, ip, b.code); if (err) return err; inv = row; out.invited = true; if (row.source) out.from = row.source; }
+    const [err, inv] = await byCode(env, ip, b.code); if (err) return err; // the code from the coach: who shared the link comes along, and the interest becomes this sign-up
+    out.invited = true; if (inv.source) out.from = inv.source;
     await cleanSignups(env);
     const same = await env.DB.prepare('SELECT id FROM signups WHERE phone = ?').bind(out.phone).first(); // signing up again replaces the first one
     if (same) await env.DB.prepare('UPDATE signups SET name = ?, data = ?, consent = ?, at = ? WHERE id = ?').bind(name, JSON.stringify(out), PRIVACY_VERSION, isoNow(), same.id).run();
@@ -511,7 +512,7 @@ async function api(req, env, url) {
       if ((await env.DB.prepare('SELECT COUNT(*) AS n FROM signups').first()).n >= SIGNUP_MAX) return fail(503, 'full', { message: 'Sign-ups are full right now. Please WhatsApp Coach Breeze.' });
       await env.DB.prepare('INSERT INTO signups (name, phone, data, consent, at) VALUES (?, ?, ?, ?, ?)').bind(name, out.phone, JSON.stringify(out), PRIVACY_VERSION, isoNow()).run();
     }
-    if (inv) await env.DB.prepare('DELETE FROM interests WHERE id = ?').bind(inv.id).run();
+    await env.DB.prepare('DELETE FROM interests WHERE id = ?').bind(inv.id).run(); // the code is used
     await addFail(env, keys); // counts sign-ups for the limit above
     return json({ ok: true, coachPhone }, 201);
   }
@@ -718,6 +719,21 @@ async function api(req, env, url) {
     await cleanSignups(env);
     const { results } = await env.DB.prepare('SELECT id, name, phone, source, code_at, code_until, at FROM interests ORDER BY at DESC').all();
     return json({ interests: results.map((r) => ({ id: r.id, name: r.name, phone: r.phone, from: r.source, at: r.at, codeAt: r.code_at || null, codeUntil: r.code_until || null })) });
+  }
+  if (path === '/api/coach/interests' && method === 'POST') { // someone who WhatsApps the coach directly: add them and make their code in one go
+    const b = await body(req), name = String(b?.name || '').trim().replace(/\s+/g, ' '), phone = normPhone(b?.phone);
+    if (name.length < 2 || name.length > 80) return fail(400, 'name', { message: 'Type their full name.' });
+    if (!phone) return fail(400, 'phone', { message: 'Check their WhatsApp number, for example 082 123 4567.' });
+    await cleanSignups(env);
+    let row = await env.DB.prepare('SELECT id FROM interests WHERE phone = ?').bind(phone).first(); // already on the list: keep who shared the link
+    if (row) await env.DB.prepare('UPDATE interests SET name = ?, at = ? WHERE id = ?').bind(name, isoNow(), row.id).run();
+    else {
+      if ((await env.DB.prepare('SELECT COUNT(*) AS n FROM interests').first()).n >= 200) return fail(503, 'full', { message: 'The Interested list is full: remove some people first.' });
+      row = { id: (await env.DB.prepare("INSERT INTO interests (name, phone, source, at) VALUES (?, ?, '', ?)").bind(name, phone, isoNow()).run()).meta.last_row_id };
+    }
+    const code = newCode(), until = new Date(now() + CODE_DAYS * 864e5).toISOString();
+    await env.DB.prepare('UPDATE interests SET code_hash = ?, code_at = ?, code_until = ? WHERE id = ?').bind(await sha256(code), isoNow(), until, row.id).run();
+    return json({ id: row.id, name, phone, code, until }, 201);
   }
   const im = path.match(/^\/api\/coach\/interests\/(\d+)(\/code)?$/);
   if (im && method === 'DELETE' && !im[2]) { await env.DB.prepare('DELETE FROM interests WHERE id = ?').bind(+im[1]).run(); return json({ ok: true }); }

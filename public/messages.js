@@ -127,7 +127,7 @@ Please reply to confirm that you agree. The program only starts once you have co
 
 Any questions, just reply here.
 ${SIGN}`,
-  // someone who registered interest through a friend's link: their sign-up code (c: first, code, until, url)
+  // someone who registered interest, or asked the coach: their sign-up code (c: first, code, until, url)
   code: (c) => `Hi ${c.first}! Thanks for your interest in Apex Coaching 💪
 
 Here is your sign-up code: *${c.code}*
@@ -143,7 +143,7 @@ ${SIGN}`,
 
 ${packagesList(c.offerOpen)}
 
-To sign up, answer the questions here (about 10 minutes): ${c.url}/#join`,
+Interested? Register here and I'll WhatsApp you your sign-up code: ${c.url}/#join`,
 };
 // the templates on a client's tile, in the order the coach needs them
 export const TILE_MSGS = [['payment', 'Payment details'], ['paid', 'Payment received'], ['ready', 'Program ready'], ['checkin', 'Weekly check-in'], ['followUp', 'Follow-up and tests'], ['renew', 'Program ending: carry on?'], ['monthly', 'Monthly payment reminder'], ['latePause', 'Payment late: program paused']];

@@ -427,6 +427,7 @@ function openApp() {
   $('t-clients').hidden = $('t-manage').hidden = me?.role !== 'coach';
   refreshPending();
   $('signedAs').textContent = `Logged in as ${me.username}.`;
+  $('pMsg').href = waTo(coachPhone, ASK.hello({ name: me.name }));
   $('nName').value = me.name;
   fillBodyForm(); showMyData();
   $('nHelp').textContent = 'The name the app shows for you. Your coach sees it too.';
@@ -508,8 +509,9 @@ function renderHome() {
     const what = st === 'pause' ? `Paused: ${REASON[pz.reason]}` : w ? `${w.type.name}${{ done: ' (done)', skipped: ' (skipped)', moved: ' (moved here)', current: ' (up next)' }[e.status] || ''}` : d < t ? 'No workout done' : 'Nothing planned';
     return `<button type="button" class="hday ${st}${d === t ? ' today' : ''}" data-hday="${d}" style="--c:${esc(w?.type.c || 'var(--line)')}" title="${esc(`${fmt(d, { weekday: 'long', day: 'numeric', month: 'short' })}: ${what}`)}" aria-label="${esc(`${fmt(d, { weekday: 'long', day: 'numeric', month: 'short' })}: ${what}`)}"><small>${esc(fmt(d, { weekday: 'short' }).slice(0, 2))}</small><i>${mark}</i></button>`;
   };
+  const soon = start && start > t, wk = soon ? mondayOf(start) : mon; // before the plan starts: its first week
   $('homeBox').innerHTML = `${coachNote}
-    <div class="set hweek"><h3>This week</h3><div class="hdays">${[...Array(7)].map((_, i) => dayDot(addDays(mon, i))).join('')}</div>
+    <div class="set hweek"><h3>${soon ? `Your first week: from ${esc(fmt(start, { weekday: 'short', day: 'numeric', month: 'short' }))}` : 'This week'}</h3><div class="hdays">${[...Array(7)].map((_, i) => dayDot(addDays(wk, i))).join('')}</div>
       <p class="meta">✓ done · ● up next · ⏭ skipped · – missed · ⏸ paused. Tap a day to see it.</p></div>
     <div class="stats">
       <div><b>${weekDays}</b><span>Workout day${weekDays === 1 ? '' : 's'} this week${acts ? ` · plus ${acts} activit${acts === 1 ? 'y' : 'ies'}` : ''}</span></div>
@@ -518,10 +520,10 @@ function renderHome() {
       <div><b>${last ? esc(kgTxt(last.kg)) : '–'}</b><span>${last ? `Latest weigh-in (${esc(dm(last.date))})${ws.length > 1 ? `<br>${esc(signed(last.kg - first.kg, ' kg'))} since ${esc(dm(first.date))}` : ''}` : S.readOnly ? 'No weigh-ins yet' : 'No weigh-ins yet: log one on Progress'}</span></div>
     </div>
     <div class="set"><h3>${S.readOnly ? 'Their plan' : 'My plan'}</h3><ul class="info">
-      <li><span>Started</span><span>${start ? esc(long(start)) : 'Not started yet'}</span></li>
+      <li><span>${soon ? 'Starts' : 'Started'}</span><span>${start ? esc(long(start)) : 'Not started yet'}</span></li>
       <li><span>Ends</span><span>${end ? esc(long(end)) : '–'}</span></li>
       <li><span>Workouts left</span><span>${left ? `${left} of ${total}` : 'Plan finished'}</span></li>
-    </ul><p class="note">The end date assumes one workout a day from today. It moves if you miss a day or pause.</p></div>
+    </ul><p class="note">The end date assumes one workout a day from ${soon ? 'the start' : 'today'}. It moves if you miss a day or pause.</p></div>
     <div class="qlinks">
       <a class="btn ghost" href="#week">This week</a><a class="btn ghost" href="#progress">Progress</a><a class="btn ghost" href="#activity">${S.readOnly ? 'Activity' : 'My activity'}</a><a class="btn ghost" href="#library">Exercises</a>${S.readOnly ? '' : `<a class="btn ghost wa" href="${esc(waTo(coachPhone, ASK.consult({ name: me.name, pkg: S.intake?.package })))}" target="_blank" rel="noopener">📅 Book a consultation</a><a class="btn ghost wa" href="${esc(waTo(coachPhone, ASK.hello({ name: me.name })))}" target="_blank" rel="noopener">💬 Message Breeze</a><a class="btn ghost wa" href="${esc(waTo(null, SHARE.friend({ url: location.origin, name: me.name })))}" target="_blank" rel="noopener">💬 Share with a friend</a>`}
     </div>`;

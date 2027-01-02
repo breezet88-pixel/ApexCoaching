@@ -5,7 +5,7 @@
 // Each client can only read and write their own plan and workouts; only the coach sees everyone.
 
 import { workout, planWorkouts, ageOn } from '../public/plan.js';
-import { OFFERED, OFFER, lenOf, normPhone, offerOpen, MIN_AGE, ADULT, payState } from '../public/packages.js';
+import { OFFERED, OFFER, lenOf, normPhone, offerOpen, MIN_AGE, ADULT, payState, planDue } from '../public/packages.js';
 // the January offer is kept with the answers of anyone who chooses a coaching package while it runs
 const getsOffer = (pkg) => offerOpen(saDay()) && OFFER.pkgs.includes(pkg);
 
@@ -710,9 +710,13 @@ async function api(req, env, url) {
     const { results: pr } = await env.DB.prepare(`SELECT i.data, (SELECT json_group_array(paid_on) FROM payments p WHERE p.user_id = u.id) AS paid FROM users u JOIN intakes i ON i.user_id = u.id
       WHERE u.role = 'client' AND u.disabled = 0 AND EXISTS (SELECT 1 FROM payments p WHERE p.user_id = u.id)`).all();
     const pays = { due: 0, late: 0 };
+    // paid, with no plan yet: the plan is due 7 days after the first payment
+    const { results: pl } = await env.DB.prepare(`SELECT (SELECT json_group_array(paid_on) FROM payments p WHERE p.user_id = u.id) AS paid FROM users u WHERE u.role = 'client' AND u.disabled = 0
+      AND NOT EXISTS (SELECT 1 FROM plans x WHERE x.user_id = u.id) AND EXISTS (SELECT 1 FROM payments p WHERE p.user_id = u.id)`).all();
+    const plansLate = pl.filter((r) => planDue(JSON.parse(r.paid), saDay()).left < 0).length;
     for (const r of pr) { const a = JSON.parse(r.data || '{}'), st = payState(a.package, a.length, JSON.parse(r.paid || '[]'), saDay())?.status; if (st in pays) pays[st]++; }
     const n = async (where) => (await env.DB.prepare(`SELECT COUNT(*) AS n FROM intakes i JOIN users u ON u.id = i.user_id WHERE u.role = 'client' AND u.disabled = 0 AND ${where}`).first()).n;
-    return json({ payDue: pays.due, payLate: pays.late, newClients: await n("json_extract(i.data, '$.via') = 'signup' AND json_extract(i.data, '$.welcomed') IS NULL"), guardians: await n("json_extract(i.data, '$.guardian') IS NOT NULL AND json_extract(i.data, '$.guardianConfirmed') IS NULL") });
+    return json({ plans: pl.length, plansLate, payDue: pays.due, payLate: pays.late, newClients: await n("json_extract(i.data, '$.via') = 'signup' AND json_extract(i.data, '$.welcomed') IS NULL"), guardians: await n("json_extract(i.data, '$.guardian') IS NOT NULL AND json_extract(i.data, '$.guardianConfirmed') IS NULL") });
   }
 
   const cm = path.match(/^\/api\/coach\/clients\/(\d+)\/measures\/(\d{4}-\d{2}-\d{2})$/);

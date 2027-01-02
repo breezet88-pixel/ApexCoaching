@@ -31,6 +31,13 @@ export function payState(k, len, paid, today) {
   const due = addMonths(first, n), late = Math.round((Date.parse(today) - Date.parse(due)) / 864e5);
   return { paid: n, months, due, late, status: late > PAY_GRACE ? 'late' : late >= -PAY_SOON ? 'due' : 'ok' };
 }
+// the plan is ready within 7 days of the first payment (the welcome and the terms say so): the coach's countdown. left: days to go (0: today; below 0: late)
+export const PLAN_DAYS = 7;
+export function planDue(paid, today) {
+  if (!paid?.length) return null;
+  const due = new Date(Date.parse([...paid].sort()[0] + 'T00:00:00Z') + PLAN_DAYS * 864e5).toISOString().slice(0, 10);
+  return { due, left: Math.round((Date.parse(due) - Date.parse(today)) / 864e5) };
+}
 export const rands = (n) => `R${Math.round(n).toLocaleString('en-US')}`; // R1,500
 // how long, in words: "6 weeks", "3 × 6 weeks back to back (18 weeks)", "8 months"
 export function lenText(k, v) {

@@ -1,7 +1,7 @@
 // The packages and the WhatsApp message templates: numbers, banking details, and the coach's rules (no diet talk).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PACKAGES, OFFERED, pkgLine, lenOf, costText, normPhone, phoneShow, OFFER, offerOpen, offerFor, offerText, payState, addMonths } from '../public/packages.js';
+import { PACKAGES, OFFERED, pkgLine, lenOf, costText, normPhone, phoneShow, OFFER, offerOpen, offerFor, offerText, payState, addMonths, planDue } from '../public/packages.js';
 import { MSG, ASK, SHARE, TILE_MSGS, waTo, packagesList, friendLink } from '../public/messages.js';
 
 test('WhatsApp numbers: South African and international forms become digits with the country code', () => {
@@ -119,5 +119,13 @@ test('monthly payments: the same date each month as the first payment; due 3 day
   // paid late: the date stays the same each month
   assert.equal(payState('full', 8, ['2027-02-10', '2027-01-05'], '2027-02-20').due, '2027-03-05');
   assert.deepEqual(payState('coach2', 2, ['2027-01-05', '2027-02-04'], '2027-03-10'), { paid: 2, months: 2, status: 'done' }); // the free month (January offer) isn't paid
+});
+
+test("the coach's 7-day countdown to finish a plan: from the first payment", () => {
+  assert.equal(planDue([], '2027-01-10'), null);
+  assert.deepEqual(planDue(['2027-01-05'], '2027-01-07'), { due: '2027-01-12', left: 5 });
+  assert.deepEqual(planDue(['2027-02-05', '2027-01-05'], '2027-01-12'), { due: '2027-01-12', left: 0 }); // the first payment counts
+  assert.deepEqual(planDue(['2027-01-05'], '2027-01-14'), { due: '2027-01-12', left: -2 });
+  assert.deepEqual(planDue(['2027-02-25'], '2027-02-27'), { due: '2027-03-04', left: 5 }); // over the month end
 });
 

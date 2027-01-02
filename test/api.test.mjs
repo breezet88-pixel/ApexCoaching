@@ -506,7 +506,7 @@ test('sign-up link: the account is made on the spot (a temporary password, then 
   assert.equal(cl.name, 'Lindi Dube'); assert.equal(cl.mustChange, true); assert.equal(cl.consent.version, PRIVACY_VERSION);
   assert.equal(cl.intake.via, 'signup'); assert.equal(cl.intake.package, 'full'); assert.equal(cl.intake.length, 8); assert.equal(cl.intake.phone, '27825551234');
   assert.equal(cl.intake.offer, offerOpen(saToday()) || undefined); assert.equal(cl.intake.welcomed, undefined);
-  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { payDue: 0, payLate: 0, newClients: 1, guardians: 0 });
+  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { plans: 0, plansLate: 0, payDue: 0, payLate: 0, newClients: 1, guardians: 0 });
   // they log in with the temporary password and choose their own
   const l = await loginAndSet(env, 'lindi', ok.body.tempPassword, 'Lind12', '5.5.5.6');
   const me = (await l('GET', '/api/me')).body;
@@ -516,7 +516,7 @@ test('sign-up link: the account is made on the spot (a temporary password, then 
   assert.equal((await l('POST', `/api/coach/clients/${cl.id}/welcomed`, { sent: true })).status, 403);
   const w = await c('POST', `/api/coach/clients/${cl.id}/welcomed`, { sent: true });
   assert.equal(w.status, 200); assert.equal(w.body.intake.welcomed, saToday()); assert.equal(w.body.intake.package, 'full');
-  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { payDue: 0, payLate: 0, newClients: 0, guardians: 0 });
+  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { plans: 0, plansLate: 0, payDue: 0, payLate: 0, newClients: 0, guardians: 0 });
   const again = await l('POST', '/api/intake', { ...ANSWERS, phone: '082 555 1234', package: 'once6', length: '3', via: 'coach', welcomed: null }); // changing their answers keeps where they came from and the welcome
   assert.equal(again.status, 200); assert.equal(again.body.intake.via, 'signup'); assert.equal(again.body.intake.welcomed, saToday());
   assert.equal((await c('POST', `/api/coach/clients/${cl.id}/welcomed`, { sent: false })).body.intake.welcomed, undefined);
@@ -650,18 +650,18 @@ test('payments: the coach ticks them; the Clients tab counts payments due and la
   assert.equal((await pub('POST', url, {})).status, 401); // only the coach
   // the first payment a month ago, less 5 days: the next one was due 5 days ago (in the grace): due
   const p1 = await c('POST', url, { date: monthAgo(-5) }); assert.equal(p1.status, 201); assert.deepEqual(p1.body.payments.map((p) => p.on), [monthAgo(-5)]);
-  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { payDue: 1, payLate: 0, newClients: 1, guardians: 0 });
+  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { plans: 1, plansLate: 1, payDue: 1, payLate: 0, newClients: 1, guardians: 0 });
   // undo it and tick it 10 days earlier: late
   assert.equal((await c('DELETE', `${url}/${p1.body.payments[0].id}`)).status, 200); assert.equal((await c('DELETE', `${url}/${p1.body.payments[0].id}`)).status, 404);
   await c('POST', url, { date: monthAgo(-10) });
-  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { payDue: 0, payLate: 1, newClients: 1, guardians: 0 });
+  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { plans: 1, plansLate: 1, payDue: 0, payLate: 1, newClients: 1, guardians: 0 });
   // the coach pauses their program for the late payment; the next payment ends the pause and clears the flag
   await c('PUT', `/api/coach/clients/${id}/plan`, { plan });
   const pz = await c('POST', `/api/coach/clients/${id}/pauses`, { from: t, to: at(89), reason: 'payment', note: '' }); assert.equal(pz.status, 201);
   const p2 = await c('POST', url, {}); assert.equal(p2.status, 201); assert.equal(p2.body.pauseEnded, true); assert.deepEqual(p2.body.payments.map((p) => p.on), [monthAgo(-10), t]);
   const cl = (await c('GET', '/api/coach/clients')).body.clients.find((x) => x.id === id);
   assert.equal(cl.summary.pause, null); assert.equal(cl.payments.length, 2);
-  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { payDue: 0, payLate: 0, newClients: 1, guardians: 0 });
+  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { plans: 0, plansLate: 0, payDue: 0, payLate: 0, newClients: 1, guardians: 0 });
   // a switched-off client isn't counted; their own download has the dates; deleting the client deletes them
   assert.ok((await c('GET', '/api/coach/backup')).body.tables.payments.length === 2);
   const me = await loginAndSet(env, a.body.username, a.body.tempPassword, 'Lind12', '9.9.7.2');
@@ -679,5 +679,11 @@ test('payments: the coach ticks them; the Clients tab counts payments due and la
   const sixId = (await c('GET', '/api/coach/clients')).body.clients.find((x) => x.username === six.body.username).id;
   assert.equal((await c('POST', `/api/coach/clients/${sixId}/payments`, { date: at(-200) })).status, 201);
   const pend = (await c('GET', '/api/coach/pending')).body; assert.equal(pend.payDue, 0); assert.equal(pend.payLate, 0);
+  // paid with no plan yet: the plan is due 7 days after the first payment (paid 200 days ago: overdue)
+  assert.equal(pend.plans, 1); assert.equal(pend.plansLate, 1);
+  await env.DB.prepare('UPDATE payments SET paid_on = ? WHERE user_id = ?').bind(at(-2), sixId).run(); // paid 2 days ago: 5 days left
+  assert.deepEqual([(await c('GET', '/api/coach/pending')).body.plans, (await c('GET', '/api/coach/pending')).body.plansLate], [1, 0]);
+  await c('PUT', `/api/coach/clients/${sixId}/plan`, { plan }); // the plan is loaded: the countdown ends
+  assert.equal((await c('GET', '/api/coach/pending')).body.plans, 0);
 });
 

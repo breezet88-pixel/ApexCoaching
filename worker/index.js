@@ -329,6 +329,31 @@ const saDay = (ms = now()) => new Date(ms + 2 * 3600e3).toISOString().slice(0, 1
 const dayAdd = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const paymentsOf = async (env, userId) => (await env.DB.prepare('SELECT id, paid_on FROM payments WHERE user_id = ? ORDER BY paid_on, id').bind(userId).all()).results.map((r) => ({ id: r.id, on: r.paid_on }));
 // the coach ticks a payment (the date it came in: today or earlier); it also ends a late-payment pause that is running. DELETE: undo one
+// saves workout n for a user (the client's own log, or a test day the coach fills in), keeping the order rule
+async function isTestDay(env, uid, n) { try { const plan = await planOf(env, uid); return !!plan && workout(plan, n).type.kind === 'test'; } catch { return false; } }
+async function saveWorkout(env, uid, n, data) {
+  if (!data || typeof data !== 'object' || data.n !== n) return fail(400, 'bad_workout');
+  const text = JSON.stringify(data);
+  if (text.length > MAX_WORKOUT) return fail(413, 'too_big');
+  // the order rule, kept by the server too: only the next workout can be logged, and only the latest can be undone
+  const w = await workoutsOf(env, uid);
+  let cur = 0; while (w[cur]?.finished || w[cur]?.moved) cur++; // a test day moved to a later date waits aside
+  if (n > cur) return fail(409, 'locked', { message: `Finish workout ${cur + 1} first.` });
+  // skipping a workout, or moving a test day: always with a reason the coach sees
+  if (data.skipped != null) {
+    const s = data.skipped; if (!s || !SKIP_REASONS.includes(s.reason) || String(s.note || '').length > 200 || !data.finished) return fail(400, 'skip', { message: 'Choose why you are skipping it.' });
+  }
+  if (data.moved != null && JSON.stringify(data.moved) !== JSON.stringify(w[n]?.moved)) { // checked when it is set or changed
+    const mv = data.moved, plan = await planOf(env, uid), t = saDay();
+    let isTest = false; try { isTest = !!plan && workout(plan, n).type.kind === 'test'; } catch { /* */ }
+    if (!isTest) return fail(400, 'move', { message: 'Only a test day can be moved.' });
+    if (!mv || !SKIP_REASONS.includes(mv.reason) || String(mv.note || '').length > 200 || !/^\d{4}-\d{2}-\d{2}$/.test(mv.to || '') || mv.to <= t || mv.to > dayAdd(t, 42)) return fail(400, 'move', { message: 'Pick a date in the next 6 weeks and a reason.' });
+  }
+  if (w[n]?.finished && !data.finished && n !== cur - 1) return fail(409, 'not_latest', { message: 'Only the latest workout can be undone.' });
+  await env.DB.prepare('INSERT INTO workouts (user_id, n, data, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, n) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at')
+    .bind(uid, n, text, isoNow()).run();
+  return json({ ok: true });
+}
 async function paymentRoute(env, userId, id, method, req) {
   const u = await env.DB.prepare('SELECT role FROM users WHERE id = ?').bind(userId).first();
   if (!u) return fail(404, 'not_found');
@@ -395,6 +420,7 @@ async function summaryOf(env, userId) {
   for (let d = last ? dayAdd(last, 1) : plan.start || t; d < t; d = dayAdd(d, 1)) if (!paused(d)) out.quietDays++;
   try {
     out.next = workout(plan, cur).type.name;
+    out.testUp = workout(plan, cur).type.kind === 'test' ? { n: cur, on: first } : null; // the client waits for the coach to fill it in
     const total = planWorkouts(plan); out.planLeft = total - cur; out.planEnds = dayAdd(first, Math.max(0, total - cur - 1));
     for (let n = cur; n < cur + 400; n++) if (workout(plan, n).type.kind === 'test') { out.nextTest = dayAdd(first, n - cur); break; }
     if (out.moved && (!out.nextTest || out.moved.to < out.nextTest)) out.nextTest = out.moved.to < t ? t : out.moved.to;
@@ -659,29 +685,10 @@ async function api(req, env, url) {
   }
 
   let m = path.match(/^\/api\/workouts\/(\d{1,5})$/);
-  if (m && method === 'PUT') {
-    const n = +m[1], b = await body(req), data = b?.data;
-    if (!data || typeof data !== 'object' || data.n !== n) return fail(400, 'bad_workout');
-    const text = JSON.stringify(data);
-    if (text.length > MAX_WORKOUT) return fail(413, 'too_big');
-    // the order rule, kept by the server too: only the next workout can be logged, and only the latest can be undone
-    const w = await workoutsOf(env, me.id);
-    let cur = 0; while (w[cur]?.finished || w[cur]?.moved) cur++; // a test day moved to a later date waits aside
-    if (n > cur) return fail(409, 'locked', { message: `Finish workout ${cur + 1} first.` });
-    // skipping a workout, or moving a test day: always with a reason the coach sees
-    if (data.skipped != null) {
-      const s = data.skipped; if (!s || !SKIP_REASONS.includes(s.reason) || String(s.note || '').length > 200 || !data.finished) return fail(400, 'skip', { message: 'Choose why you are skipping it.' });
-    }
-    if (data.moved != null && JSON.stringify(data.moved) !== JSON.stringify(w[n]?.moved)) { // checked when it is set or changed
-      const mv = data.moved, plan = await planOf(env, me.id), t = saDay();
-      let isTest = false; try { isTest = !!plan && workout(plan, n).type.kind === 'test'; } catch { /* */ }
-      if (!isTest) return fail(400, 'move', { message: 'Only a test day can be moved.' });
-      if (!mv || !SKIP_REASONS.includes(mv.reason) || String(mv.note || '').length > 200 || !/^\d{4}-\d{2}-\d{2}$/.test(mv.to || '') || mv.to <= t || mv.to > dayAdd(t, 42)) return fail(400, 'move', { message: 'Pick a date in the next 6 weeks and a reason.' });
-    }
-    if (w[n]?.finished && !data.finished && n !== cur - 1) return fail(409, 'not_latest', { message: 'Only the latest workout can be undone.' });
-    await env.DB.prepare('INSERT INTO workouts (user_id, n, data, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, n) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at')
-      .bind(me.id, n, text, isoNow()).run();
-    return json({ ok: true });
+  if (m && method === 'PUT') { // test days are the coach's to fill in (the coach's decision): a client can't log, skip, move or undo one
+    const n = +m[1];
+    if (me.role !== 'coach' && await isTestDay(env, me.id, n)) return fail(403, 'test_day', { message: 'Coach Breeze fills in your test day with you.' });
+    return saveWorkout(env, me.id, n, (await body(req))?.data);
   }
 
   // ---------- coach only ----------
@@ -742,6 +749,13 @@ async function api(req, env, url) {
   }
   const cpay = path.match(/^\/api\/coach\/clients\/(\d+)\/payments(?:\/(\d+))?$/);
   if (cpay) return paymentRoute(env, +cpay[1], cpay[2] ? +cpay[2] : null, method, req);
+  const cw = path.match(/^\/api\/coach\/clients\/(\d+)\/workouts\/(\d{1,5})$/); // a client's test day: only the coach fills it in
+  if (cw && method === 'PUT') {
+    const uid = +cw[1], n = +cw[2];
+    if (!(await env.DB.prepare("SELECT id FROM users WHERE id = ? AND role = 'client'").bind(uid).first())) return fail(404, 'not_found');
+    if (!(await isTestDay(env, uid, n))) return fail(403, 'not_test', { message: 'You fill in test days only: clients log their other workouts.' });
+    return saveWorkout(env, uid, n, (await body(req))?.data);
+  }
   const cs = path.match(/^\/api\/coach\/clients\/(\d+)\/skinfolds\/(\d{4}-\d{2}-\d{2})$/);
   if (cs) {
     if (!(await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(+cs[1]).first())) return fail(404, 'not_found');

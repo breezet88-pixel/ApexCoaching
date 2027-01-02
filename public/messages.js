@@ -172,9 +172,9 @@ ${SIGN}`,
 Reply and let me know if the plan needs a change, or if a pause would help.
 
 ${SIGN}`,
-  testMoved: (c) => `Hi ${c.first}, I see you moved your test day${c.movedTo ? ` to ${c.movedTo}` : ''}. Does that date work for you?
+  testDay: (c) => `Hi ${c.first}, your test day is up next in the app 💪 We do it together: I fill in your results, and then your next workout unlocks.
 
-If anything is bothering you (pain, illness or a busy week), reply and let me know, and we'll plan around it.
+Which day and time suit you? Reply and let me know.
 
 ${SIGN}`,
   pauseLong: (c) => `Hi ${c.first}, I hope you're OK. Your pauses on this package now add up to ${c.pauseDays} days.
@@ -229,7 +229,7 @@ ${packagesList(c.offerOpen)}
 To sign up, choose your package and answer the questions here (about 10 minutes): ${c.url}/#join`,
 };
 // the templates on a client's tile, in the order the coach needs them
-export const TILE_MSGS = [['joined', 'Welcome: package and banking details'], ['payment', 'Payment details'], ['paid', 'Payment received'], ['ready', 'Program ready'], ['checkin', 'Weekly check-in'], ['quiet', 'Missed workouts: checking in'], ['followUp', 'Follow-up and tests'], ['renew', 'Program ending: carry on?'], ['monthly', 'Monthly payment reminder'], ['latePause', 'Payment late: program paused']];
+export const TILE_MSGS = [['joined', 'Welcome: package and banking details'], ['payment', 'Payment details'], ['paid', 'Payment received'], ['ready', 'Program ready'], ['checkin', 'Weekly check-in'], ['quiet', 'Missed workouts: checking in'], ['followUp', 'Follow-up and tests'], ['testDay', 'Book their test day'], ['renew', 'Program ending: carry on?'], ['monthly', 'Monthly payment reminder'], ['latePause', 'Payment late: program paused']];
 
 // ---- from a client to the coach (Message Breeze) ----
 const pick = (k, len) => pkgLine(k, len).replace(/^Option/, 'option');
@@ -239,6 +239,12 @@ export const ASK = {
   paid: (c) => `Hi Breeze! It's ${c.name}. I've made the payment${pick(c.pkg, c.len) ? ` for ${pick(c.pkg, c.len)}` : ''}. Here is my proof of payment:`,
   hello: (c) => `Hi Breeze! It's ${c.name}. `,
   // a consultation about the plan (the coach's decision: requested on WhatsApp): once-off with a 6-week program, weekly with the others
+  testday: (c) => `Hi Breeze! It's ${c.name}. My test day is up next in the app. I'd like to book it with you.
+
+Days and times that suit me:
+1. 
+2. 
+`,
   consult: (c) => `Hi Breeze! It's ${c.name}. I'd like to book ${c.pkg === 'once6' ? 'my consultation about my plan (the once-off one with my 6-week program)' : PACKAGES[c.pkg]?.monthly ? 'my online consultation for this week, about my plan' : 'a consultation about my plan'}.
 
 Days and times that suit me:

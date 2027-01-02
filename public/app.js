@@ -466,8 +466,9 @@ function renderHeader() {
     <span class="chip" style="background:${esc(w.type.c)};color:${esc(w.type.t)}">${esc(w.deload ? 'Deload: lighter' : String(w.type.focus || '').split('.')[0])}</span>
     <p class="sum">${esc(summaryLine(w))}</p>
     ${w.list.length && ticked ? `<div class="prog" aria-hidden="true"><i style="width:${(ticked / w.list.length) * 100}%"></i></div><p class="when">${ticked} of ${w.list.length} exercises done</p>` : ''}
-    ${movedOpen().map((x) => `<p class="pausebar">📋 Test day moved to ${esc(long(x.moved.to))} (${esc(skipWhy(x.moved))}). ${x.moved.to <= t ? 'It is due: do it today.' : 'You can also do it sooner.'} <button type="button" class="linkish" data-n="${x.n}">Open the test day</button></p>`).join('')}
-    <button type="button" class="btn" id="openCur">${S.readOnly ? 'Look at this workout' : ticked ? 'Carry on with this workout' : 'Start this workout'}</button>`;
+    ${movedOpen().map((x) => `<p class="pausebar">📋 Test day moved to ${esc(long(x.moved.to))} (${esc(skipWhy(x.moved))}). ${canLog(x.n) ? (x.moved.to <= t ? 'It is due: do it today.' : 'You can also do it sooner.') : x.moved.to <= t ? 'It is due: book it with Coach Breeze.' : 'Coach Breeze can also do it with you sooner.'} <button type="button" class="linkish" data-n="${x.n}">Open the test day</button></p>`).join('')}
+    ${!S.readOnly && !canLog(cur) ? '<p class="when">📋 Coach Breeze fills in your test day with you.</p>' : ''}
+    <button type="button" class="btn" id="openCur">${S.readOnly ? (canLog(cur) ? (ticked ? 'Carry on with their test day' : 'Fill in their test day') : 'Look at this workout') : !canLog(cur) ? 'Look at your test day' : ticked ? 'Carry on with this workout' : 'Start this workout'}</button>`;
   $('openCur').onclick = () => { revealed.add(cur); selectN(cur, true); };
 }
 
@@ -485,6 +486,29 @@ function showPending() {
 async function refreshPending() { if (me?.role !== 'coach' || !navigator.onLine) return; try { waiting = await call('GET', '/api/coach/pending'); showPending(); } catch { /* try again later */ } }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshPending(); });
 setInterval(refreshPending, 5 * 60e3);
+// Tests and assessments (the coach's view of a client): the test day to fill in and submit, and every one done, to edit
+function testsCard() {
+  if (!S.readOnly || me?.role !== 'coach' || !S.plan) return '';
+  const who = firstName(S.who.name), cur = T.cur, b = myBody();
+  const bfOf = (x) => { const i = workout(x.n).list.findIndex((e) => e.test === 'skin'), it = S.w[x.n]?.items?.[i], r = i >= 0 && it?.sf ? bodyFat(it.sf, ageOn(b.profile.dob, x.date), b.profile.sex) : null; return r ? r.pct : null; };
+  const res = (x) => { const bf = bfOf(x); return [...TEST_LIFTS.filter(([k]) => x[k]).map(([k, l]) => `${l} ${v1(x[k].e1)} kg`), x.pullup ? `Pull-ups ${x.pullup}` : '', x.vo2 ? `VO2max ${v1(x.vo2)}` : '', bf ? `Body fat ${v1(bf)}%` : ''].filter(Boolean).join(' · ') || 'No results filled in'; };
+  const open = [...(isTestN(cur) ? [cur] : []), ...movedOpen().map((x) => x.n)], started = (n) => !!(S.w[n]?.warm || (S.w[n]?.items || []).some((i) => i?.done));
+  let next = null; if (!open.length) for (let n = cur, end = planWorkouts(S.plan); n < end; n++) if (isTestN(n)) { next = n; break; } // within this plan
+  const done = testData().reverse();
+  return `<div class="set testscard" id="testsCard"><h3>Tests and assessments</h3>
+    <p class="note">Test days are yours to fill in with ${esc(who)}: body fat, the three big lifts, pull-ups and VO2max. Submit it to unlock their next workout. You can edit the results later.</p>
+    <ul class="tlist">${open.map((n) => `<li class="now"><span><b>Test day up next</b><small>${esc(S.w[n]?.moved ? `Moved to ${long(S.w[n].moved.to)}` : T.dateOf[n] ? long(T.dateOf[n]) : '')}</small></span><button type="button" class="btn" data-opentest="${n}">📋 ${started(n) ? 'Carry on' : 'Fill in'}</button></li>`).join('')}
+    ${next != null ? `<li><span><b>Next test day</b><small>${esc(T.dateOf[next] ? long(T.dateOf[next]) : '')}: it opens once ${esc(who)} gets there</small></span></li>` : ''}
+    ${done.map((x) => `<li><span><b>${esc(long(x.date))}</b><small>${esc(res(x))}</small></span><button type="button" class="btn ghost" data-edittest="${x.n}">✏️ Edit</button></li>`).join('')}</ul>
+    ${done.length ? '' : '<p class="note">No tests submitted yet.</p>'}</div>`;
+}
+document.addEventListener('click', (e) => {
+  const o = e.target.closest('[data-opentest],[data-edittest],[data-backtests]'); if (!o || !S.readOnly) return;
+  if (o.dataset.backtests != null) { location.hash = 'home'; refresh(true); $('testsCard')?.scrollIntoView({ block: 'start' }); return; }
+  const n = +(o.dataset.opentest ?? o.dataset.edittest);
+  if (o.dataset.edittest != null) fixes.add(n);
+  revealed.add(n); selectN(n, true);
+});
 function renderHome() {
   const t = today(), mon = mondayOf(t), b = S.body || EMPTY_BODY, ws = b.weights || [], R = report(0);
   $('homeTitle').textContent = S.readOnly ? `${firstName(S.who.name)}'s dashboard` : 'My dashboard';
@@ -510,7 +534,7 @@ function renderHome() {
     return `<button type="button" class="hday ${st}${d === t ? ' today' : ''}" data-hday="${d}" style="--c:${esc(w?.type.c || 'var(--line)')}" title="${esc(`${fmt(d, { weekday: 'long', day: 'numeric', month: 'short' })}: ${what}`)}" aria-label="${esc(`${fmt(d, { weekday: 'long', day: 'numeric', month: 'short' })}: ${what}`)}"><small>${esc(fmt(d, { weekday: 'short' }).slice(0, 2))}</small><i>${mark}</i></button>`;
   };
   const soon = start && start > t, wk = soon ? mondayOf(start) : mon; // before the plan starts: its first week
-  $('homeBox').innerHTML = `${coachNote}
+  $('homeBox').innerHTML = `${coachNote}${testsCard()}
     <div class="set hweek"><h3>${soon ? `Your first week: from ${esc(fmt(start, { weekday: 'short', day: 'numeric', month: 'short' }))}` : 'This week'}</h3><div class="hdays">${[...Array(7)].map((_, i) => dayDot(addDays(wk, i))).join('')}</div>
       <p class="meta">✓ done · ● up next · ⏭ skipped · – missed · ⏸ paused. Tap a day to see it.</p></div>
     <div class="stats">
@@ -764,6 +788,10 @@ function testEstimates() {
   });
 }
 
+// test days are the coach's to fill in (the coach's decision): he fills in his own and, from their dashboard, his clients'; a client only looks
+function isTestN(n) { return workout(n).type.kind === 'test'; }
+function canLog(n) { return S.readOnly ? me?.role === 'coach' && isTestN(n) : !(isTestN(n) && me?.role !== 'coach'); }
+const bookTest = () => `<a class="btn wa" href="${esc(waTo(coachPhone, ASK.testday({ name: me?.name || '' })))}" target="_blank" rel="noopener">💬 Book my test day</a>`;
 function renderDetail() {
   const box = $('detail');
   if (!S.plan) { box.innerHTML = ''; box.hidden = true; return; }
@@ -784,7 +812,7 @@ function renderDetail() {
   const date = T.dateOf[n];
   box.style.setProperty('--c', w.type.c);
   const fixing = status === 'done' && fixes.has(n); // a finished workout opens for changes only with "Fix a mistake"
-  const editable = (status === 'current' || fixing) && !S.readOnly;
+  const editable = (status === 'current' || fixing) && canLog(n);
   const notes = { ...DEFAULT_NOTES, ...(S.plan.notes || {}) };
   const items = w.list.map((e, i) => {
     const it = r?.items?.[i], f = fieldsFor(e.target);
@@ -818,30 +846,31 @@ function renderDetail() {
   const who = S.readOnly ? firstName(S.who.name) : 'you';
   const lockMsg = status === 'locked' ? `<p class="flag lock">🔒 Locked. ${S.readOnly ? `${esc(who)} finishes` : 'Finish'} ${esc(workout(cur).type.name)} (up next) first.${S.readOnly ? '' : ' You can look at this one, but not log it yet.'}</p>` : '';
   const doneMsg = status === 'done' && r.skipped ? `<p class="flag">⏭ Skipped on ${esc(long(r.date))}. Why: ${esc(skipWhy(r.skipped))}. ${S.readOnly ? '' : 'Your coach can see this.'}</p>`
-    : status === 'done' ? `<p class="flag good">✓ Finished on ${esc(long(r.date))}${r.time ? ` in ${esc(r.time)} min` : ''}.${r.editedAt ? ` Corrected on ${esc(long(r.editedAt))}.` : ''}</p>
-    ${S.readOnly || r.skipped ? '' : `<p class="fixrow"><button type="button" class="btn ghost" data-fix="${n}">${fixing ? '✓ Done fixing' : '✏️ Fix a mistake'}</button>${fixing ? ' <span class="note">Change any number or note: it saves as you type. The workout stays finished.</span>' : ''}</p>`}` : '';
+    : status === 'done' ? `<p class="flag good">✓ ${w.type.kind === 'test' ? 'Submitted' : 'Finished'} on ${esc(long(r.date))}${r.time ? ` in ${esc(r.time)} min` : ''}.${r.editedAt ? ` Corrected on ${esc(long(r.editedAt))}.` : ''}</p>
+    ${!canLog(n) || r.skipped ? '' : `<p class="fixrow"><button type="button" class="btn ghost" data-fix="${n}">${S.readOnly ? (fixing ? '✓ Done editing' : '✏️ Edit the results') : fixing ? '✓ Done fixing' : '✏️ Fix a mistake'}</button>${fixing ? ` <span class="note">${S.readOnly ? 'Change any number or note: it saves as you type. The test day stays submitted.' : 'Change any number or note: it saves as you type. The workout stays finished.'}</span>` : ''}</p>`}` : '';
   const training = w.type.kind !== 'rest';
   const flag = w.type.flag && S.plan.flags?.[w.type.flag];
   const open = revealed.has(n);
-  const movedMsg = r?.moved && !r.finished ? `<p class="flag">📋 Moved to ${esc(long(r.moved.to))}. Why: ${esc(skipWhy(r.moved))}. ${S.readOnly ? '' : 'Your other workouts carry on in order. Do this test on that day, or sooner.'}</p>` : '';
+  const movedMsg = r?.moved && !r.finished ? `<p class="flag">📋 Moved to ${esc(long(r.moved.to))}. Why: ${esc(skipWhy(r.moved))}. ${S.readOnly ? `${esc(who)}'s other workouts carry on in order.` : canLog(n) ? 'Your other workouts carry on in order. Do this test on that day, or sooner.' : 'Your other workouts carry on in order. Coach Breeze does this test with you on that day, or sooner.'}</p>` : '';
+  const testNote = !S.readOnly && !canLog(n) && !r?.finished ? `<div class="set testnote"><p>📋 <b>Coach Breeze fills in your test day with you.</b> ${status === 'current' ? 'Message him to book a time: your next workout unlocks once he has finished it.' : 'You can look at what gets tested.'}</p>${status === 'current' ? bookTest() : ''}</div>` : '';
   // can't do it today: skip it (with a reason), or move a test day to a later date
-  const canSkip = status === 'current' && !S.readOnly && w.type.kind !== 'rest';
+  const canSkip = status === 'current' && canLog(n) && w.type.kind !== 'rest';
   const reasonSel = `<label class="field">Why?<select class="inp" id="skWhy"><option value="">Choose</option>${Object.entries(SKIP).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
-      <label class="field">A note for your coach (optional)<input class="inp" id="skNote" maxlength="200" placeholder="e.g. sore knee, away for work"></label>`;
-  const skipBox = canSkip ? `<details class="set skipbox"><summary>Can't do this ${w.type.kind === 'test' ? 'test' : 'workout'}?</summary>
+      <label class="field">${S.readOnly ? 'A note (optional)' : 'A note for your coach (optional)'}<input class="inp" id="skNote" maxlength="200" placeholder="e.g. sore knee, away for work"></label>`;
+  const skipBox = canSkip ? `<details class="set skipbox"><summary>${S.readOnly ? `Can't do this test with ${esc(who)}?` : `Can't do this ${w.type.kind === 'test' ? 'test' : 'workout'}?`}</summary>
       ${reasonSel}
       ${w.type.kind === 'test' ? `<label class="field">Move the test day to<input class="inp" type="date" id="mvTo" min="${addDays(t, 1)}" max="${addDays(t, 42)}"></label>
       <p class="note">Moving it: your other workouts carry on in order, and the test day waits for that date. Skipping it: the test is left out this time.</p>
       <div class="acts"><button type="button" class="btn" id="mvGo">Move the test day</button><button type="button" class="btn ghost" id="skGo">Skip this test</button></div>`
       : `<p class="note">The workout is marked skipped and the next one unlocks. It does not count as done, and your coach sees why.</p><button type="button" class="btn ghost" id="skGo">Skip this workout</button>`}
       <p class="err" id="skErr" role="alert"></p></details>` : '';
-  box.innerHTML = `<p class="meta">${esc(status === 'done' ? `${r.skipped ? 'Skipped' : 'Done'} on ${long(r.date)}` : date === t ? `Today, ${long(date)}` : date < t ? 'Up next' : long(date))}</p>
+  box.innerHTML = `${S.readOnly && w.type.kind === 'test' && me?.role === 'coach' ? '<button type="button" class="linkish" data-backtests>← Tests and assessments</button>' : ''}<p class="meta">${esc(status === 'done' ? `${r.skipped ? 'Skipped' : 'Done'} on ${long(r.date)}` : date === t ? `Today, ${long(date)}` : date < t ? 'Up next' : long(date))}</p>
     <span class="chip" style="background:${esc(w.type.c)};color:${esc(w.type.t)}">${w.day < 0 ? 'Test day' : `Day ${w.day + 1} of ${w.len}`}</span>
     <h2>${esc(w.type.name)}${w.extra ? `: ${esc(w.extra.title)}` : ''}</h2>
     <p class="meta">${where(w.type) ? `<b>${esc(where(w.type))}</b> · ` : ''}${esc(w.type.focus || '')} ${esc(w.phase.name)} block ${w.block + 1}, cycle ${w.inBlock + 1} of ${w.cycles}.</p>
     <p class="sum">${esc(summaryLine(w))}</p>
-    ${lockMsg}${doneMsg}${movedMsg}
-    <details class="reveal" id="reveal" ${open ? 'open' : ''}><summary>${open ? 'Hide the workout' : status === 'current' && !S.readOnly ? 'Show the workout and start' : 'Show the workout'}</summary>
+    ${lockMsg}${doneMsg}${movedMsg}${testNote}
+    <details class="reveal" id="reveal" ${open ? 'open' : ''}><summary>${open ? 'Hide the workout' : status === 'current' && canLog(n) ? (S.readOnly ? `Show the test day and fill it in for ${esc(who)}` : 'Show the workout and start') : 'Show the workout'}</summary>
     ${flag ? `<p class="flag">⚠️ ${esc(flag)}</p>` : ''}
     ${w.extra?.text ? `<p>${esc(w.extra.text)}</p>` : ''}
     ${w.deload && training ? '<p class="flag">Deload: 2 sets of each move at about 60% of your usual weight. Keep the form sharp and leave fresh.</p>' : ''}
@@ -854,8 +883,8 @@ function renderDetail() {
       ${w.type.kind !== 'rest' ? `<div class="row"><label>Calories burnt (optional, e.g. from your watch)<input class="n" type="number" inputmode="numeric" min="0" max="5000" id="wCal" placeholder="kcal" value="${esc(r?.cal ?? '')}" ${editable ? '' : 'disabled'}></label></div>` : ''}
       <label class="note" for="wNote">Notes${w.list.length ? ': swaps, how it felt' : ': what you did'}</label>
       <textarea id="wNote" ${editable ? '' : 'disabled'} placeholder="${w.type.kind === 'rest' ? 'e.g. 30 min walk, slept 8 hours' : 'e.g. Felt strong. Swapped cable fly for dips.'}"></textarea>
-      ${status === 'current' && !S.readOnly ? `<button type="button" class="btn" id="finishBtn">${w.type.kind === 'rest' ? 'Rest day taken: unlock the next workout' : 'Finish workout and unlock the next'}</button><p class="status" id="finishWhy"></p>` : ''}
-      ${status === 'done' && n === cur - 1 && !S.readOnly ? `<button type="button" class="btn ghost" id="undoBtn">${r.skipped ? 'Undo skip' : 'Undo finish'} (only the latest workout)</button>` : ''}
+      ${status === 'current' && canLog(n) ? `<button type="button" class="btn" id="finishBtn">${S.readOnly ? `✓ Submit the test day: unlock ${esc(who)}'s next workout` : w.type.kind === 'rest' ? 'Rest day taken: unlock the next workout' : 'Finish workout and unlock the next'}</button><p class="status" id="finishWhy"></p>` : ''}
+      ${status === 'done' && n === cur - 1 && canLog(n) ? `<button type="button" class="btn ghost" id="undoBtn">${r.skipped ? 'Undo skip' : 'Undo finish'} (only the latest workout)</button>` : ''}
       <p class="status" id="saveStatus"></p>
     </div></details>${skipBox}`;
   $('reveal').ontoggle = (ev) => { if (ev.target.open) revealed.add(n); else revealed.delete(n); ev.target.querySelector('summary').textContent = ev.target.open ? 'Hide the workout' : 'Show the workout'; };
@@ -878,7 +907,7 @@ function wcCard(kind, w, r, editable) {
 // enable ticks and the finish button as the numbers go in, without redrawing the fields
 function gates() {
   testEstimates();
-  if (sel.n == null || S.readOnly) return;
+  if (sel.n == null || !canLog(sel.n)) return;
   const n = sel.n, w = workout(n), r = rec(n);
   w.list.forEach((e, i) => {
     const box = document.querySelector(`[data-tick="${i}"]`); if (!box) return;
@@ -912,7 +941,14 @@ document.addEventListener('click', (e) => {
   renderDetail();
 });
 function persist(n, now) {
-  if (S.readOnly) return;
+  if (!canLog(n)) return;
+  if (S.readOnly) { // the coach filling in a client's test day: straight to their log (not kept on his phone with his own)
+    if (S.w[n]?.finished && fixes.has(n)) S.w[n].editedAt = today();
+    const id = S.who.id, data = JSON.parse(JSON.stringify(S.w[n]));
+    clearTimeout(timers[n]); setStatus(now ? 'Saving…' : 'Typing…');
+    timers[n] = setTimeout(() => { chain = chain.then(() => call('PUT', `/api/coach/clients/${id}/workouts/${n}`, { data }).then(() => setStatus('Saved.'), (err) => setStatus(err.status && err.status < 500 ? err.message : 'Not saved: check your connection, then change a number to save again.'))); }, now ? 0 : 700);
+    return;
+  }
   if (S.w[n]?.finished && fixes.has(n)) S.w[n].editedAt = today(); // only a fix marks it corrected
   saveCache();
   const p = pending(); p.items[n] = JSON.parse(JSON.stringify(S.w[n])); writeJSON(PENDING, p);
@@ -947,7 +983,7 @@ function ensure(n) { if (!S.w[n]) S.w[n] = blankRec(n); const r = S.w[n]; const 
 
 document.addEventListener('input', (e) => {
   const t = e.target;
-  if (!S.plan || sel.n == null || S.readOnly || !t.closest('#detail')) return;
+  if (!S.plan || sel.n == null || !canLog(sel.n) || !t.closest('#detail')) return;
   const n = sel.n;
   if (t.id === 'wCal') { const r = ensure(n); r.cal = t.value; persist(n); return; }
   if (t.id === 'wTime' || t.id === 'wNote') { const r = ensure(n); if (t.id === 'wTime') r.time = t.value; else r.note = t.value; persist(n); gates(); return; }
@@ -1007,14 +1043,14 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('change', (e) => { // reps in for a set: rest before the next one
   const t = e.target;
-  if (!S.plan || sel.n == null || S.readOnly || t.dataset.f !== 'reps' || !t.value || !isOpen(sel.n)) return;
+  if (!S.plan || sel.n == null || !canLog(sel.n) || t.dataset.f !== 'reps' || !t.value || !isOpen(sel.n)) return;
   const w = workout(sel.n), i = +t.dataset.i, s = +t.dataset.s, e2 = w.list[i], f = fieldsFor(e2.target);
   if (s < f.count - 1) startRest(restFor(e2, w), f.kind === 'round' ? `round ${s + 2}` : `set ${s + 2} of ${e2.name.split(/[,(:]/)[0].trim()}`);
   else if (w.list[i + 1]) startRest(restFor(e2, w), w.list[i + 1].name.split(/[,(:]/)[0].trim());
 });
 document.addEventListener('change', (e) => {
   const t = e.target;
-  if (!S.plan || sel.n == null || S.readOnly) return;
+  if (!S.plan || sel.n == null || !canLog(sel.n) || !t.closest('#detail')) return;
   if (t.dataset.wc) {
     const n = sel.n, w = workout(n), r = ensure(n), k = t.dataset.wc;
     if (k === 'cool' && t.checked && !w.list.every((_, i) => r.items[i].done)) { t.checked = false; return; }
@@ -1031,7 +1067,7 @@ document.addEventListener('change', (e) => {
   r.items[i].done = t.checked;
   persist(n, true); refresh(true);
   if (t.checked && w.list[i].test === 'skin') { // also into the body fat history, dated today
-    call('PUT', `/api/skinfolds/${today()}`, { sites: r.items[i].sf }).then(({ skinfolds }) => { S.body = { ...S.body, skinfolds }; saveCache(); }).catch(() => { /* kept in the workout log; add it on Progress if offline */ });
+    const ro = S.readOnly; call('PUT', ro ? `/api/coach/clients/${S.who.id}/skinfolds/${today()}` : `/api/skinfolds/${today()}`, { sites: r.items[i].sf }).then(({ skinfolds }) => { S.body = { ...S.body, skinfolds }; if (!ro) saveCache(); }).catch(() => { /* kept in the workout log; add it on Progress if offline */ });
   }
   const next = $(`ex-${i + 1}`);
   if (t.checked && next) next.querySelector('input.n')?.focus({ preventScroll: true });
@@ -1547,7 +1583,7 @@ const msgCtx = (c, x = {}) => { const s = c.summary || {}, a = x.intake || c.int
 const skipInfo = (s) => { const sk = (s.skips || []).filter((x) => x.date >= addDays(today(), -6)); return { skipCount: sk.length, skipWhy: [...new Set(sk.map((x) => SKIP[x.reason]?.toLowerCase()).filter(Boolean))].join(', ') }; };
 // the WhatsApp quick link on each To do item: [flag, template, button]; done: tapping it also moves the item to Resolved (Undo brings it back)
 const QUICK = [[/^Session done/, 'session', 'Send check-in', 'done'], [/^Weekly check-in/, 'checkin', 'Send check-in', 'done'], [/^Quiet/, 'quiet', 'Send check-in', 'done'], [/^Low consistency/, 'consistency', 'Send check-in', 'done'], [/^Skipped/, 'skipped', 'Send check-in', 'done'],
-  [/^Test day moved/, 'testMoved', 'Send check-in', 'done'], [/^Pauses over 2 weeks/, 'pauseLong', 'Send message'], [/^Health check/, 'doctor', "Ask for doctor's go-ahead"],
+[/^Pauses over 2 weeks/, 'pauseLong', 'Send message'], [/^Health check/, 'doctor', "Ask for doctor's go-ahead"],
   [/^Asked to delete/, 'deleteAsk', 'Ask them to confirm'], [/^No plan 30 days/, 'goingAhead', 'Ask if going ahead'], [/^Has not logged in/, 'loginNudge', 'Send log-in reminder', 'done'],
   [/^Has not agreed/, 'agree', 'Send reminder', 'done'], [/^No plan yet/, 'answers', 'Send reminder', 'done'], [/^Plan ends/, 'renew', 'Ask to carry on', 'done']];
 const quickBtn = (c, txt, key) => { const q = QUICK.find(([re]) => re.test(txt)); if (!q) return '';
@@ -1608,7 +1644,7 @@ function todoFor(txt) {
     [/^No plan yet/, 'remind them to answer the questions in the app'],
     [/^Low consistency/, 'send a check-in: is the plan too much for their week?'],
     [/^Skipped/, 'send a check-in: does the plan need a change or a pause?'],
-    [/^Test day moved/, 'send a check-in: does the new date suit them?']];
+    [/^Test day up next/, 'book it with them on WhatsApp, then tap Fill it in on the day']];
   return (r.find(([re]) => re.test(txt)) || [])[1] || '';
 }
 let dashFilter = localStorage.getItem('ac-dash') || 'all', dashLast = null;
@@ -1774,7 +1810,7 @@ async function renderClients() {
     const t = today(), ago = (d) => { const n = Math.round((parse(t) - parse(d)) / 864e5); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; };
     // what needs the coach: most urgent first
     const rawFlags = (c) => {
-      const f = [], s = c.summary || {};
+      const f = [], s = c.summary || {}, waitTest = !!(c.planAt && !s.pause && (s.testUp || (s.moved && s.moved.to <= today())));
       if (c.role === 'coach') return f;
       if (c.resetAsked) f.push(['bad', `Forgot their password (${fmt(c.resetAsked.slice(0, 10), { day: 'numeric', month: 'short' })}): tap New password and send it to them`, 0]);
       if (c.consent?.deleteAsked) f.push(['bad', `Asked to delete their account (${fmt(c.consent.deleteAsked.slice(0, 10), { day: 'numeric', month: 'short' })})`, 0]);
@@ -1800,6 +1836,7 @@ async function renderClients() {
       else if (s.planLeft != null && s.planLeft <= 0) f.push(['bad', 'Plan finished: build the next block', 1]);
       else if (s.planLeft != null && s.planLeft <= 14) f.push(['warn', `Plan ends ${fmt(s.planEnds, { day: 'numeric', month: 'short' })} (${s.planLeft} workout${s.planLeft === 1 ? '' : 's'} left)`, 3]);
       else if (s.pause) { /* nothing to chase while paused */ }
+      else if (waitTest) { /* they wait for the coach to fill in their test day: not quiet */ }
       else if (s.quietDays >= 3) f.push(['bad', s.last ? `Quiet: last workout ${ago(s.last)}` : `Quiet: no workout for ${s.quietDays} days`, 1]);
       else if (s.pct14 != null && s.pct14 < 60 && s.days14 >= 7) f.push(['warn', `Low consistency: ${s.pct14}% in 14 days`, 4]);
       const sk7 = (s.skips || []).filter((x) => x.date >= addDays(t, -6)); // skipped in the last 7 days, newest first
@@ -1808,7 +1845,8 @@ async function renderClients() {
       if (c.planAt && !s.pause && s.start && s.start <= t && msgFits('checkin', c.intake?.package, c.intake?.via)) f.push(['warn', `Weekly check-in (Mon ${fmt(mondayOf(t), { day: 'numeric', month: 'short' })})`, 4]);
       // Full support: a check-in after each session they tick done (today's or yesterday's latest), until it's sent
       const ls = s.lastSession; if (c.planAt && c.intake?.package === 'full' && ls && ls.date >= addDays(t, -1)) f.push(['warn', `Session done: ${ls.name || 'a workout'} (${ls.date === t ? 'today' : 'yesterday'})${ls.note ? `: "${ls.note}"` : ''}`, 3]);
-      if (s.moved) f.push([s.moved.reason === 'injured' || s.moved.reason === 'sick' ? 'bad' : 'warn', `Test day moved to ${fmt(s.moved.to, { day: 'numeric', month: 'short' })} (${SKIP[s.moved.reason].toLowerCase()})${s.moved.note ? `: "${s.moved.note}"` : ''}`, 4]);
+      // test days are the coach's to fill in: up next (or a moved one that is due), the client waits for him
+      if (waitTest) f.push(['warn', `Test day up next (${s.testUp ? fmt(s.testUp.on, { weekday: 'short', day: 'numeric', month: 'short' }) : `moved to ${fmt(s.moved.to, { day: 'numeric', month: 'short' })}`}): book it with them, then fill it in from their dashboard`, 3, 'sticky']);
       return f;
     };
     // the coach can mark a To do item Resolved; it comes back by itself if the situation changes
@@ -1824,7 +1862,7 @@ async function renderClients() {
     const pausedNow = people.filter((c) => c.summary?.pause);
     const onTrack = people.filter((c) => c.planAt && !flags(c).length);
     const tested = people.filter((c) => c.summary?.nextTest && Math.round((parse(c.summary.nextTest) - parse(t)) / 864e5) <= 7);
-    const todoBlock0 = attention.length ? `<div class="set todo" id="todo"><h3>To do (${attention.length} client${attention.length === 1 ? '' : 's'})</h3><p class="meta">Most urgent first. Tap a name to open their tile.</p><ul>${[...attention].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => `<li><a href="#clients" data-goto="${c.id}">${esc(c.name)}</a>${flags(c).filter((x) => x[0] !== 'off').map(([k, txt]) => `<span class="tdo ${k}${/^(Send the payment details|Under 18|New client|Forgot their password|Payment due|Payment late)/.test(txt) || quickBtn(c, txt, '') ? ' two' : ''}"><span><b>${esc(/^(Skipped|Test day moved|Pauses over|Payment due|Payment late|Build their plan|Plan overdue|Weekly check-in|Session done)/.test(txt) ? txt : txt.split(': ')[0].split(' (')[0])}</b>${todoFor(txt) ? ` <em>→ ${esc(todoFor(txt))}</em>` : ''}</span>${/^(No plan 30 days|Asked to delete)/.test(txt) ? `<span class="tbtns">${quickBtn(c, txt, fkey(c, [k, txt]))}<button type="button" class="resbtn" data-del="${c.id}" data-name="${esc(c.name)}">🗑️ Delete account</button><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : /^(Build their plan: due today|Plan overdue)/.test(txt) ? '' : /^Payment due/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.monthly(msgCtx(c))))}" target="_blank" rel="noopener">💬 Send reminder</a><button type="button" class="resbtn" data-paid="${c.id}">✓ Paid</button></span>` : /^Payment late/.test(txt) ? `<span class="tbtns">${c.summary?.pause?.reason === 'payment' ? `<a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.latePause(msgCtx(c))))}" target="_blank" rel="noopener">💬 Send message</a>` : c.planAt ? `<button type="button" class="resbtn" data-paypause="${c.id}" data-name="${esc(firstName(c.name))}">⏸️ Pause program</button>` : ''}<button type="button" class="resbtn" data-paid="${c.id}">✓ Paid</button></span>` : /^Forgot their password/.test(txt) ? `<span class="tbtns"><button type="button" class="resbtn" data-reset="${c.id}">🔑 New password</button><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : quickBtn(c, txt, '') ? `<span class="tbtns">${quickBtn(c, txt, fkey(c, [k, txt]))}<button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : /^New client/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.joined(msgCtx(c))))}" target="_blank" rel="noopener" data-welcome="${c.id}">💬 Send welcome</a><button type="button" class="resbtn" data-welcomed="${c.id}">✓ Sent</button></span>` : /^Under 18/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(c.intake.guardianPhone, MSG.guardian({ guardian: c.intake.guardian, name: c.name })))}" target="_blank" rel="noopener">💬 Ask ${esc(firstName(c.intake.guardian))}</a><button type="button" class="resbtn" data-gconf="${c.id}">✓ Parent confirmed</button></span>` : /^Send the payment details/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.payment(msgCtx(c))))}" target="_blank" rel="noopener" data-wasent="${esc(fkey(c, [k, txt]))}">💬 Send on WhatsApp</a><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : `<button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button>`}</span>`).join('')}</li>`).join('')}</ul>${resolvedList(resolvedNow)}</div>` : people.length ? `<p class="flag good">Everyone is on track.</p>${resolvedNow.length ? `<div class="set todo">${resolvedList(resolvedNow)}</div>` : ''}` : '';
+    const todoBlock0 = attention.length ? `<div class="set todo" id="todo"><h3>To do (${attention.length} client${attention.length === 1 ? '' : 's'})</h3><p class="meta">Most urgent first. Tap a name to open their tile.</p><ul>${[...attention].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => `<li><a href="#clients" data-goto="${c.id}">${esc(c.name)}</a>${flags(c).filter((x) => x[0] !== 'off').map(([k, txt]) => `<span class="tdo ${k}${/^(Send the payment details|Under 18|New client|Forgot their password|Payment due|Payment late|Test day up next)/.test(txt) || quickBtn(c, txt, '') ? ' two' : ''}"><span><b>${esc(/^(Skipped|Test day up next|Pauses over|Payment due|Payment late|Build their plan|Plan overdue|Weekly check-in|Session done)/.test(txt) ? txt.replace(/: book it with them.*$/, '') : txt.split(': ')[0].split(' (')[0])}</b>${todoFor(txt) ? ` <em>→ ${esc(todoFor(txt))}</em>` : ''}</span>${/^(No plan 30 days|Asked to delete)/.test(txt) ? `<span class="tbtns">${quickBtn(c, txt, fkey(c, [k, txt]))}<button type="button" class="resbtn" data-del="${c.id}" data-name="${esc(c.name)}">🗑️ Delete account</button><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : /^(Build their plan: due today|Plan overdue)/.test(txt) ? '' : /^Test day up next/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.testDay(msgCtx(c))))}" target="_blank" rel="noopener">💬 Book the test</a><button type="button" class="resbtn" data-tests="${c.id}">📋 Fill it in</button></span>` : /^Payment due/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.monthly(msgCtx(c))))}" target="_blank" rel="noopener">💬 Send reminder</a><button type="button" class="resbtn" data-paid="${c.id}">✓ Paid</button></span>` : /^Payment late/.test(txt) ? `<span class="tbtns">${c.summary?.pause?.reason === 'payment' ? `<a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.latePause(msgCtx(c))))}" target="_blank" rel="noopener">💬 Send message</a>` : c.planAt ? `<button type="button" class="resbtn" data-paypause="${c.id}" data-name="${esc(firstName(c.name))}">⏸️ Pause program</button>` : ''}<button type="button" class="resbtn" data-paid="${c.id}">✓ Paid</button></span>` : /^Forgot their password/.test(txt) ? `<span class="tbtns"><button type="button" class="resbtn" data-reset="${c.id}">🔑 New password</button><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : quickBtn(c, txt, '') ? `<span class="tbtns">${quickBtn(c, txt, fkey(c, [k, txt]))}<button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : /^New client/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.joined(msgCtx(c))))}" target="_blank" rel="noopener" data-welcome="${c.id}">💬 Send welcome</a><button type="button" class="resbtn" data-welcomed="${c.id}">✓ Sent</button></span>` : /^Under 18/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(c.intake.guardianPhone, MSG.guardian({ guardian: c.intake.guardian, name: c.name })))}" target="_blank" rel="noopener">💬 Ask ${esc(firstName(c.intake.guardian))}</a><button type="button" class="resbtn" data-gconf="${c.id}">✓ Parent confirmed</button></span>` : /^Send the payment details/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.payment(msgCtx(c))))}" target="_blank" rel="noopener" data-wasent="${esc(fkey(c, [k, txt]))}">💬 Send on WhatsApp</a><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : `<button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button>`}</span>`).join('')}</li>`).join('')}</ul>${resolvedList(resolvedNow)}</div>` : people.length ? `<p class="flag good">Everyone is on track.</p>${resolvedNow.length ? `<div class="set todo">${resolvedList(resolvedNow)}</div>` : ''}` : '';
     const todoBlock = todoBlock0; manageTodo = todoBlock.replace('id="todo"', 'id="manageTodoList"'); showManage();
     $('dash').innerHTML = `<div class="stats">
         <div><b>${people.length}</b><span>Active clients</span></div>
@@ -1857,7 +1895,7 @@ async function renderClients() {
         ${s.nextTest ? `<li><span>Next test day</span><span>${esc(fmt(s.nextTest, { weekday: 'short', day: 'numeric', month: 'short' }))}${s.nextTest === t ? ' (today)' : ''}</span></li>` : ''}
         <li><span>Username</span><span>${esc(c.username)}</span></li>${contactRows(c)}
       </ul>` : `<ul class="info dsum"><li><span>Username</span><span>${esc(c.username)}</span></li>${contactRows(c)}</ul>`}
-      <div class="acts">${c.planAt ? `<button type="button" data-edit="${c.id}">✏️ ${c.role === 'coach' ? 'Edit my plan' : 'Edit plan'}</button>` : ''}${c.role === 'coach' ? '' : `<button type="button" data-view="${c.id}">View their plan</button><button type="button" data-reset="${c.id}">New password</button><button type="button" data-off="${c.id}" data-now="${c.disabled ? 1 : 0}">${c.disabled ? 'Switch on' : 'Switch off'}</button><button type="button" class="danger" data-del="${c.id}" data-name="${esc(c.name)}">Delete</button>`}</div>
+      <div class="acts">${c.planAt ? `<button type="button" data-edit="${c.id}">✏️ ${c.role === 'coach' ? 'Edit my plan' : 'Edit plan'}</button>` : ''}${c.role === 'coach' ? '' : `<button type="button" data-view="${c.id}">View their plan</button>${c.planAt ? `<button type="button" data-tests="${c.id}">📋 Tests and assessments</button>` : ''}<button type="button" data-reset="${c.id}">New password</button><button type="button" data-off="${c.id}" data-now="${c.disabled ? 1 : 0}">${c.disabled ? 'Switch on' : 'Switch off'}</button><button type="button" class="danger" data-del="${c.id}" data-name="${esc(c.name)}">Delete</button>`}</div>
       ${c.role === 'coach' ? '' : waMenu(c)}
       ${c.intake ? `<details class="cpause"><summary>Their answers (${esc(fmt(c.intake.at.slice(0, 10), { day: 'numeric', month: 'short' }))})</summary>${answersList(c.intake)}</details>` : ''}
       ${payBox(c)}
@@ -1930,10 +1968,11 @@ $('newClient').onsubmit = async (e) => {
   } catch (err) { $('ncErr').textContent = err.message; }
 };
 document.addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-view],[data-edit],[data-reset],[data-off],[data-del]');
+  const b = e.target.closest('[data-view],[data-tests],[data-edit],[data-reset],[data-off],[data-del]');
   if (!b || me?.role !== 'coach') return;
   try {
     if (b.dataset.view) return viewClient(+b.dataset.view);
+    if (b.dataset.tests) return viewClient(+b.dataset.tests, 'tests');
     if (b.dataset.edit) return openEdit(+b.dataset.edit);
     if (b.dataset.reset) { if (!confirm('Make a new temporary password? Their old password stops working.')) return; const r = await call('POST', `/api/coach/clients/${b.dataset.reset}/reset`); showCred(r.client, r.tempPassword, 'New password', lastClients.get(+b.dataset.reset)?.intake); }
     if (b.dataset.off) await call('POST', `/api/coach/clients/${b.dataset.off}/disable`, { disabled: b.dataset.now !== '1' });
@@ -1941,7 +1980,7 @@ document.addEventListener('click', async (e) => {
     renderClients();
   } catch (err) { alert(err.message); }
 });
-async function viewClient(id) {
+async function viewClient(id, focus) {
   const data = await call('GET', `/api/coach/clients/${id}`);
   mine = mine || { ...S };
   S = { plan: data.plan, w: data.workouts || {}, readOnly: true, who: data.user, body: data.body || EMPTY_BODY, intake: data.intake };
@@ -1949,6 +1988,7 @@ async function viewClient(id) {
   if (S.plan) sel = { n: T.cur, date: T.dateOf[T.cur] }, weekRef = mondayOf(T.dateOf[T.cur]), monthRef = T.dateOf[T.cur].slice(0, 7);
   $('viewing').hidden = false; $('viewingTxt').textContent = `Looking at ${data.user.name}'s plan`; $('editPlan').hidden = !data.plan;
   location.hash = 'home'; refresh(true); scrollTo({ top: 0 });
+  if (focus === 'tests') $('testsCard')?.scrollIntoView({ block: 'start' });
 }
 // the logo and name go home: your own dashboard, at the top
 $('homeLink').onclick = (e) => {

@@ -77,7 +77,8 @@ test("quick links on the coach's To do: check-ins and reminders say what they sh
   assert.match(MSG.quiet({ ...ctx, last: '' }), /I see you haven't logged a workout in the app yet\./);
   assert.match(MSG.consistency(ctx), /you've done 3 of your 8 workouts/);
   assert.match(MSG.skipped(ctx), /you skipped 2 workouts this week \(sick, no time\)/); assert.match(MSG.skipped({ ...ctx, skipCount: 1, skipWhy: 'injured' }), /skipped a workout this week \(injured\)/);
-  assert.match(MSG.testMoved(ctx), /moved your test day to Saturday 9 January\. Does that date work for you\?/);
+  assert.equal(MSG.testDay(ctx), `Hi ${ctx.first}, your test day is up next in the app 💪 We do it together: I fill in your results, and then your next workout unlocks.\n\nWhich day and time suit you? Reply and let me know.\n\nCoach Breeze`);
+  assert.match(ASK.testday({ name: 'Lindi Dube' }), /^Hi Breeze! It's Lindi Dube\. My test day is up next in the app\. I'd like to book it with you\.\n\nDays and times that suit me:\n1\. \n2\. \n$/);
   assert.match(MSG.pauseLong(ctx), /pauses on this package now add up to 17 days\.\n\nThe terms allow up to 2 weeks of pauses in total per package, and a longer pause needs my OK/);
   assert.match(MSG.doctor(ctx), /go-ahead from your doctor before you start training/);
   // the doctor message: their yes answers, and details asked only where their notes don't explain
@@ -93,7 +94,7 @@ test("quick links on the coach's To do: check-ins and reminders say what they sh
   assert.match(MSG.goingAhead(ctx), /Are you still keen to go ahead\?/); assert.match(MSG.goingAhead(ctx), /delete your account and answers, as the privacy notice says/);
   assert.match(MSG.loginNudge(ctx), /App: https:\/\/apex\.test\nUsername: lindi\n/); assert.ok(!MSG.loginNudge(ctx).includes('Abcd23')); // never a password
   assert.match(MSG.agree(ctx), /agree to the privacy notice and terms/); assert.match(MSG.answers(ctx), /answer the questions in the Apex Coaching app/);
-  for (const k of ['quiet', 'consistency', 'skipped', 'testMoved', 'pauseLong', 'doctor', 'deleteAsk', 'goingAhead', 'loginNudge', 'agree', 'answers']) assert.match(MSG[k](ctx), /\nCoach Breeze$/, k);
+  for (const k of ['quiet', 'consistency', 'skipped', 'testDay', 'pauseLong', 'doctor', 'deleteAsk', 'goingAhead', 'loginNudge', 'agree', 'answers']) assert.match(MSG[k](ctx), /\nCoach Breeze$/, k);
 });
 
 test('messages: every template fills in, and none talks about eating or diet', () => {

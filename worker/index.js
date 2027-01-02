@@ -440,7 +440,7 @@ async function api(req, env, url) {
     const b = await body(req), ip = req.headers.get('cf-connecting-ip') || 'local', keys = [`su:${ip}`, 'su:all'];
     if (await limited(env, keys, [3, 30])) return fail(429, 'too_many', { message: 'Too many sign-ups right now. Wait 15 minutes and try again, or WhatsApp Coach Breeze.' });
     const coachPhone = (await settingsOf(env)).phone || null;
-    if (b?.website) return json({ ok: true, coachPhone }, 201); // the hidden box that only robots fill in: nothing is kept
+    if (b?.apx_hp) return json({ ok: true, coachPhone }, 201); // the hidden box that only robots fill in: nothing is kept (a name autofill never fills)
     const name = String(b?.name || '').trim().replace(/\s+/g, ' ');
     if (name.length < 2 || name.length > 80) return fail(400, 'name', { message: 'Type your full name.' });
     const [bad, out] = checkIntake(b);

@@ -237,7 +237,7 @@ async function showJoin() {
       <details class="set"><summary><b>Terms of use</b> (tap to read)</summary>${$('termsText').innerHTML}</details>
       <label class="check"><input type="checkbox" name="terms"> I have read and agree to the terms of use. I understand that I train at my own risk, and I will tell my coach about any change in my health.</label>
       <label class="check"><input type="checkbox" name="healthOk"> I agree that my coach can use my health information (injuries, medical notes and body fat) to plan my training.</label>
-      <label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
+      <label class="hp" aria-hidden="true">Leave this empty<input name="apx_hp" tabindex="-1" autocomplete="off"></label>
       <p class="note">Only you and Coach Breeze see your answers.</p>
       <p class="err" id="jErr" role="alert"></p>
       <button class="btn wide" id="jBtn">Send my answers to Coach Breeze</button>

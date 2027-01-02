@@ -469,7 +469,7 @@ test('sign-up link: no account needed; WhatsApp number, package and the privacy 
     const r = await pub('POST', '/api/signup', { ...base, [k]: v }); assert.equal(r.status, 400, k); assert.equal(r.body.error, err, k);
   }
   // a robot fills in the hidden box: nothing is kept
-  assert.equal((await pub('POST', '/api/signup', { ...base, website: 'x' })).status, 201);
+  assert.equal((await pub('POST', '/api/signup', { ...base, apx_hp: 'x' })).status, 201);
   assert.equal((await c('GET', '/api/coach/signups')).body.signups.length, 0);
   const ok = await pub('POST', '/api/signup', base);
   assert.equal(ok.status, 201); assert.equal(ok.body.coachPhone, '27712345678');

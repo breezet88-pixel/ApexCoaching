@@ -240,7 +240,7 @@ function bindMinor(f) {
 function bindPkg(f) {
   const sync = () => {
     const k = f.querySelector('input[name=package]:checked')?.value ?? f.elements.package?.value ?? '';
-    for (const x of f.querySelectorAll('.plen')) x.hidden = x.dataset.for !== k;
+    for (const x of f.querySelectorAll('.plen')) { x.hidden = x.dataset.for !== k; for (const i of x.querySelectorAll('input, select')) i.required = !x.hidden; } // how long: needed for the package picked
     const L = lenOf(k, k === 'once6' ? f.elements.len_once6.value : f.elements.len_full.value), t = f.querySelector('.ptotal');
     const p = PACKAGES[k]; // "Total: R4,800 (R600 a month for 8 months)" or "Total: R1,000 once-off (12 weeks)"
     t.textContent = !k ? '' : !L ? (k === 'once6' ? `Type a number from 1 to ${MAX_6WEEK}.` : '') : p.monthly ? `Total: ${rands(p.rand * L)} (${p.price} for ${L} months).${offerNow() && OFFER.pkgs.includes(k) ? ` 🎁 January offer: you train for ${L + 1} months.` : ''}` : `Total: ${rands(p.rand * L)} once-off (${L * 6} weeks).`;

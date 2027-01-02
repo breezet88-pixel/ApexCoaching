@@ -588,6 +588,7 @@ async function api(req, env, url) {
     const [bad, out] = checkIntake(await body(req));
     if (bad) return fail(400, bad, { message: intakeMsg(bad) });
     const prev = await intakeOf(env, me.id); for (const k of ['via', 'invited', 'from', 'offer']) if (prev?.[k] != null) out[k] = prev[k];
+    if (prev?.guardianConfirmed && out.guardianPhone && out.guardianPhone === prev.guardianPhone) out.guardianConfirmed = prev.guardianConfirmed; // a new parent or number: confirm again
     if (getsOffer(out.package)) out.offer = true; // a coaching package chosen during the offer (the January offer)
     await env.DB.prepare('INSERT INTO intakes (user_id, data, at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, at = excluded.at').bind(me.id, JSON.stringify(out), isoNow()).run();
     // the answers fill in the profile (what is not set yet) and today's weigh-in
@@ -709,7 +710,8 @@ async function api(req, env, url) {
   if (path === '/api/coach/pending' && method === 'GET') {
     await cleanSignups(env);
     const n = async (q, ...a) => (await env.DB.prepare(q).bind(...a).first()).n;
-    return json({ signups: await n('SELECT COUNT(*) AS n FROM signups'), interests: await n('SELECT COUNT(*) AS n FROM interests WHERE code_hash IS NULL OR code_until < ?', isoNow()) });
+    return json({ signups: await n('SELECT COUNT(*) AS n FROM signups'), interests: await n('SELECT COUNT(*) AS n FROM interests WHERE code_hash IS NULL OR code_until < ?', isoNow()),
+      guardians: await n("SELECT COUNT(*) AS n FROM intakes i JOIN users u ON u.id = i.user_id WHERE u.role = 'client' AND u.disabled = 0 AND json_extract(i.data, '$.guardian') IS NOT NULL AND json_extract(i.data, '$.guardianConfirmed') IS NULL") }); // under 18s whose parent hasn't been confirmed
   }
   // interested people (the friend link): list, make a code (a new one replaces the old), remove
   if (path === '/api/coach/interests' && method === 'GET') {
@@ -765,12 +767,20 @@ async function api(req, env, url) {
     if (!(await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(+cs[1]).first())) return fail(404, 'not_found');
     return skinfoldRoute(env, +cs[1], cs[2], method, req);
   }
-  m = path.match(/^\/api\/coach\/clients\/(\d+)(?:\/(plan|reset|disable))?$/);
+  m = path.match(/^\/api\/coach\/clients\/(\d+)(?:\/(plan|reset|disable|guardian))?$/);
   if (m) {
     const id = +m[1], action = m[2] || '';
     const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
     if (!u) return fail(404, 'not_found');
     if (!action && method === 'GET') return json({ user: publicUser(u), intake: await intakeOf(env, id), plan: await planOf(env, id), workouts: await workoutsOf(env, id), body: await bodyOf(env, id) });
+    if (action === 'guardian' && method === 'POST') { // under 18: the coach ticks that the parent or guardian confirmed (or undoes it)
+      const a = await intakeOf(env, id);
+      if (!a?.guardian) return fail(400, 'no_guardian', { message: 'They have no parent or guardian in their answers.' });
+      const { at, ...data } = a, yes = (await body(req))?.confirmed === true;
+      if (yes) data.guardianConfirmed = saDay(); else delete data.guardianConfirmed;
+      await env.DB.prepare('UPDATE intakes SET data = ? WHERE user_id = ?').bind(JSON.stringify(data), id).run();
+      return json({ intake: await intakeOf(env, id) });
+    }
     if (action === 'plan' && method === 'PUT') {
       const b = await body(req), plan = b?.plan, why = checkPlan(plan);
       if (why) return fail(400, 'bad_plan', { message: why });

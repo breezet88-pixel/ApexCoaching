@@ -514,11 +514,11 @@ function renderHeader() {
 
 // ---------- my dashboard: where the app opens. The next workout is in the header above it ----------
 // the flags: new sign-ups and interested people waiting for a code (a number on the Clients tab, a note on the coach's dashboard)
-let waiting = { signups: 0, interests: 0 }; // what is waiting for the coach
+let waiting = { signups: 0, interests: 0, guardians: 0 }; // what is waiting for the coach
 function showPending() {
-  const n = waiting.signups + waiting.interests, b = $('cBadge'); if (b) { b.textContent = n; b.hidden = !n; }
+  const n = waiting.signups + waiting.interests + (waiting.guardians || 0), b = $('cBadge'); if (b) { b.textContent = n; b.hidden = !n; }
   const box = $('pendNote'); if (!box) return;
-  const bits = [waiting.signups && `<b>${waiting.signups} new sign-up${waiting.signups === 1 ? '' : 's'}</b>`, waiting.interests && `<b>${waiting.interests} interested</b> (waiting for a code)`].filter(Boolean);
+  const bits = [waiting.signups && `<b>${waiting.signups} new sign-up${waiting.signups === 1 ? '' : 's'}</b>`, waiting.interests && `<b>${waiting.interests} interested</b> (waiting for a code)`, waiting.guardians && `<b>${waiting.guardians} under 18</b> (parent to confirm)`].filter(Boolean);
   box.innerHTML = bits.length ? `<a class="set newnote" href="#clients">🆕 ${bits.join(' and ')}: open Clients ›</a>` : '';
 }
 async function refreshPending() { if (me?.role !== 'coach' || !navigator.onLine) return; try { waiting = await call('GET', '/api/coach/pending'); showPending(); } catch { /* try again later */ } }
@@ -1608,6 +1608,7 @@ function todoFor(txt) {
   const r = [[/^Forgot their password/, 'tap New password on their tile and send it to them'],
     [/^Asked to delete/, 'confirm with them, then tap Delete on their tile'],
     [/^Health check/, "ask for a doctor's go-ahead before they train (see their answers)"],
+    [/^Under 18/, 'WhatsApp their parent or guardian, then tick Parent confirmed'],
     [/^Send the payment details/, 'tap Send on WhatsApp and send it: their package, your banking details and the 7 days'],
     [/^Answers in/, 'build their plan from their answers'],
     [/^Plan finished/, 'build the next block'],
@@ -1705,8 +1706,9 @@ function animateDash(chartsOnly) {
 // which messages suit a client's package (no package chosen: all of them)
 const msgFits = (k, pkg) => !pkg || (k === 'checkin' ? pkg !== 'once6' : k === 'monthly' || k === 'latePause' ? !!PACKAGES[pkg]?.monthly : true);
 // under 18: the parent or guardian, with a button to ask them to confirm
-const guardianRow = (a, name) => (a?.guardian ? `<li><span>Under 18</span><span>Parent or guardian: ${esc(a.guardian)}<br><a href="${esc(waTo(a.guardianPhone, MSG.guardian({ guardian: a.guardian, name })))}" target="_blank" rel="noopener">💬 Ask ${esc(firstName(a.guardian))} to confirm (${esc(phoneShow(a.guardianPhone))})</a></span></li>` : '');
-const contactRows = (c) => `${guardianRow(c.intake, c.name)}${c.intake?.phone ? `<li><span>WhatsApp</span><span><a href="${esc(waTo(c.intake.phone, `Hi ${firstName(c.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(c.intake.phone))}</a></span></li>` : ''}${c.intake?.package ? `<li><span>Package</span><span>${esc(pkgLine(c.intake.package, c.intake.length))}${offerFor(c.intake.package, c.intake.offer) ? `<br>🎁 ${esc(offerText(c.intake.package, c.intake.length))} (${esc(OFFER.label)})` : ''}</span></li>` : ''}${c.intake?.from ? `<li><span>Shared by</span><span>${esc(c.intake.from)}</span></li>` : ''}`;
+const guardianDue = (c) => c.role !== 'coach' && !c.disabled && !!c.intake?.guardian && !c.intake.guardianConfirmed;
+const guardianRow = (a, name, cid) => (a?.guardian ? `<li><span>Under 18</span><span>Parent or guardian: ${esc(a.guardian)}<br><a href="${esc(waTo(a.guardianPhone, MSG.guardian({ guardian: a.guardian, name })))}" target="_blank" rel="noopener">💬 Ask ${esc(firstName(a.guardian))} to confirm (${esc(phoneShow(a.guardianPhone))})</a>${cid == null ? '' : a.guardianConfirmed ? `<br>✓ Parent confirmed ${esc(fmt(a.guardianConfirmed, { day: 'numeric', month: 'short' }))} <button type="button" class="linkish" data-gundo="${cid}">Undo</button>` : `<br><button type="button" class="btn ghost" data-gconf="${cid}">✓ Parent confirmed</button>`}</span></li>` : '');
+const contactRows = (c) => `${guardianRow(c.intake, c.name, c.id)}${c.intake?.phone ? `<li><span>WhatsApp</span><span><a href="${esc(waTo(c.intake.phone, `Hi ${firstName(c.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(c.intake.phone))}</a></span></li>` : ''}${c.intake?.package ? `<li><span>Package</span><span>${esc(pkgLine(c.intake.package, c.intake.length))}${offerFor(c.intake.package, c.intake.offer) ? `<br>🎁 ${esc(offerText(c.intake.package, c.intake.length))} (${esc(OFFER.label)})` : ''}</span></li>` : ''}${c.intake?.from ? `<li><span>Shared by</span><span>${esc(c.intake.from)}</span></li>` : ''}`;
 function waMenu(c) {
   const ctx = msgCtx(c), phone = phoneOf(c);
   return `<details class="cpause wam"><summary>💬 WhatsApp messages</summary>
@@ -1788,7 +1790,7 @@ async function renderClients() {
     const [{ clients, privacyVersion }, { signups }, { settings }, { interests }] = await Promise.all([call('GET', '/api/coach/clients'), call('GET', '/api/coach/signups'), call('GET', '/api/coach/settings'), call('GET', '/api/coach/interests')]);
     coachSet = settings; lastClients.clear(); for (const c of clients) lastClients.set(c.id, c);
     renderSettings(); renderSignups(signups); renderInterests(interests);
-    const now = new Date().toISOString(); waiting = { signups: signups.length, interests: interests.filter((x) => !x.codeAt || x.codeUntil < now).length }; showPending();
+    const now = new Date().toISOString(); waiting = { signups: signups.length, interests: interests.filter((x) => !x.codeAt || x.codeUntil < now).length, guardians: clients.filter(guardianDue).length }; showPending();
     const t = today(), ago = (d) => { const n = Math.round((parse(t) - parse(d)) / 864e5); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; };
     // what needs the coach: most urgent first
     const rawFlags = (c) => {
@@ -1800,6 +1802,7 @@ async function renderClients() {
       else if (c.mustChange) f.push(['warn', 'Has not logged in yet', 3]);
       else if (!c.consent?.version || c.consent.version < privacyVersion) f.push(['warn', 'Has not agreed to the privacy notice and terms yet', 2]);
       if (s.pause) f.push(['off', `⏸️ Paused until ${fmt(s.pause.to, { day: 'numeric', month: 'short' })} (${REASON[s.pause.reason].toLowerCase()})`, 8]);
+      if (guardianDue(c)) f.push(['bad', 'Under 18: confirm with their parent or guardian before they start', 0, 'sticky']);
       if (healthYes(c.intake).length) f.push(['bad', `Health check: ${healthYes(c.intake).length} yes: get a doctor's go-ahead`, 0]);
       if (!c.planAt && c.intake && c.intake.via !== 'signup') f.push(['bad', 'Send the payment details: package and banking details', 1]);
       if (!c.planAt) f.push(c.intake ? ['bad', 'Answers in: ready for their plan', 1] : ['warn', 'No plan yet: waiting for their answers', 5]);
@@ -1818,7 +1821,7 @@ async function renderClients() {
       const anchor = { 'Forgot their password': c.resetAsked, 'Asked to delete their account': c.consent?.deleteAsked, 'Health check': c.intake?.at, 'Answers in': c.intake?.at, 'Send the payment details': c.intake?.at,
         'Plan finished': s.planEnds, 'Plan ends': s.planEnds, Quiet: s.last || 'none', 'Low consistency': mondayOf(t), Skipped: s.skips?.[0]?.date, 'Test day moved': s.moved?.to, 'Has not agreed to the privacy notice and terms yet': privacyVersion }[kind] || '';
       return `${c.id}|${kind}|${anchor}`; };
-    const flags = (c) => rawFlags(c).filter((x) => x[0] === 'off' || !resolved.has(fkey(c, x)));
+    const flags = (c) => rawFlags(c).filter((x) => x[0] === 'off' || x[3] === 'sticky' || !resolved.has(fkey(c, x))); // sticky: only their own button clears it
     const resolvedNow = clients.flatMap((c) => rawFlags(c).filter((x) => x[0] !== 'off' && resolved.has(fkey(c, x))).map((x) => [c, x, fkey(c, x)]));
     const rank = (c) => (c.role === 'coach' ? -1 : Math.min(99, ...flags(c).map((x) => x[2])));
     const sorted = [...clients].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
@@ -1833,7 +1836,7 @@ async function renderClients() {
         <div><b>${tested.length}</b><span>Test day within 7 days</span></div>
         ${pausedNow.length ? `<div><b>${pausedNow.length}</b><span>Paused now</span></div>` : ''}
       </div>
-      ${attention.length ? `<div class="set todo" id="todo"><h3>To do (${attention.length} client${attention.length === 1 ? '' : 's'})</h3><p class="meta">Most urgent first. Tap a name to open their tile.</p><ul>${[...attention].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => `<li><a href="#clients" data-goto="${c.id}">${esc(c.name)}</a>${flags(c).filter((x) => x[0] !== 'off').map(([k, txt]) => `<span class="tdo ${k}${/^Send the payment details/.test(txt) ? ' two' : ''}"><span><b>${esc(/^(Skipped|Test day moved)/.test(txt) ? txt : txt.split(': ')[0].split(' (')[0])}</b>${todoFor(txt) ? ` <em>→ ${esc(todoFor(txt))}</em>` : ''}</span>${/^Send the payment details/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.payment(msgCtx(c))))}" target="_blank" rel="noopener" data-wasent="${esc(fkey(c, [k, txt]))}">💬 Send on WhatsApp</a><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : `<button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button>`}</span>`).join('')}</li>`).join('')}</ul>${resolvedList(resolvedNow)}</div>` : people.length ? `<p class="flag good">Everyone is on track.</p>${resolvedNow.length ? `<div class="set todo">${resolvedList(resolvedNow)}</div>` : ''}` : ''}
+      ${attention.length ? `<div class="set todo" id="todo"><h3>To do (${attention.length} client${attention.length === 1 ? '' : 's'})</h3><p class="meta">Most urgent first. Tap a name to open their tile.</p><ul>${[...attention].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => `<li><a href="#clients" data-goto="${c.id}">${esc(c.name)}</a>${flags(c).filter((x) => x[0] !== 'off').map(([k, txt]) => `<span class="tdo ${k}${/^(Send the payment details|Under 18)/.test(txt) ? ' two' : ''}"><span><b>${esc(/^(Skipped|Test day moved)/.test(txt) ? txt : txt.split(': ')[0].split(' (')[0])}</b>${todoFor(txt) ? ` <em>→ ${esc(todoFor(txt))}</em>` : ''}</span>${/^Under 18/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(c.intake.guardianPhone, MSG.guardian({ guardian: c.intake.guardian, name: c.name })))}" target="_blank" rel="noopener">💬 Ask ${esc(firstName(c.intake.guardian))}</a><button type="button" class="resbtn" data-gconf="${c.id}">✓ Parent confirmed</button></span>` : /^Send the payment details/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.payment(msgCtx(c))))}" target="_blank" rel="noopener" data-wasent="${esc(fkey(c, [k, txt]))}">💬 Send on WhatsApp</a><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : `<button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button>`}</span>`).join('')}</li>`).join('')}</ul>${resolvedList(resolvedNow)}</div>` : people.length ? `<p class="flag good">Everyone is on track.</p>${resolvedNow.length ? `<div class="set todo">${resolvedList(resolvedNow)}</div>` : ''}` : ''}
       ${people.length ? `<div id="dashCharts">${dashView(people, { onTrack, attention, pausedNow })}</div>` : ''}`;
     list.innerHTML = sorted.map((c) => { const s = c.summary || {}, fl = flags(c);
       return `<details class="client tile${fl.some((x) => x[0] === 'bad') ? ' needs' : ''}" data-cid="${c.id}"${cOpen.has(String(c.id)) ? ' open' : ''}>
@@ -1880,6 +1883,10 @@ async function renderClients() {
     for (const a of dash.querySelectorAll('[data-goto]')) a.onclick = (e) => {
       e.preventDefault(); const d = list.querySelector(`[data-cid="${a.dataset.goto}"]`); if (!d) return;
       d.open = true; cOpen.add(a.dataset.goto); d.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    for (const b of document.querySelectorAll('#v-clients [data-gconf], #v-clients [data-gundo]')) b.onclick = async () => { // under 18: the parent confirmed (or undo)
+      const yes = !!b.dataset.gconf;
+      try { await call('POST', `/api/coach/clients/${b.dataset.gconf || b.dataset.gundo}/guardian`, { confirmed: yes }); renderClients(); } catch (e) { alert(e.message); }
     };
     for (const b of list.querySelectorAll('[data-paypause]')) b.onclick = async () => { // the terms: 7 days late, then the program waits
       if (!confirm(`Pause ${b.dataset.name}'s program for a late payment? Their next workout waits until you end the pause, and they can't end it themselves.`)) return;

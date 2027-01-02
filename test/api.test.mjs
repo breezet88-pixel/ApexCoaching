@@ -532,12 +532,12 @@ test('friend link: register interest; the coach makes a code; the code opens the
   assert.equal((await pub('POST', '/api/interest', { ...I, name: 'Fran F' })).status, 201); // the same number again replaces
   let list = (await c('GET', '/api/coach/interests')).body.interests;
   assert.equal(list.length, 1); assert.equal(list[0].name, 'Fran F'); assert.equal(list[0].from, 'Amy Alpha'); assert.equal(list[0].phone, '27832220001'); assert.equal(list[0].codeAt, null);
-  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { signups: 0, interests: 1 });
+  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { signups: 0, interests: 1, guardians: 0 });
   assert.equal((await pub('POST', '/api/invite', { code: 'AAAAAA' })).body.error, 'code');
   const mk = await c('POST', `/api/coach/interests/${list[0].id}/code`);
   assert.equal(mk.status, 200); assert.match(mk.body.code, /^[A-HJKMNP-Z2-9]{6}$/);
   assert.ok(Date.parse(mk.body.until) - Date.now() > 13 * 864e5);
-  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { signups: 0, interests: 0 }); // a code is out: nothing to do for now
+  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { signups: 0, interests: 0, guardians: 0 }); // a code is out: nothing to do for now
   const inv = await pub('POST', '/api/invite', { code: `${mk.body.code.slice(0, 3).toLowerCase()} ${mk.body.code.slice(3)}` }); // small letters and a space are fine
   assert.equal(inv.status, 200); assert.deepEqual(inv.body.invite, { name: 'Fran F', phone: '27832220001', from: 'Amy Alpha' });
   const mk2 = await c('POST', `/api/coach/interests/${list[0].id}/code`); // a new code replaces the old one
@@ -551,7 +551,7 @@ test('friend link: register interest; the coach makes a code; the code opens the
   assert.equal(su[0].intake.offer, offerOpen(saToday()) || undefined); // the January offer, while it runs
   assert.equal((await c('GET', '/api/coach/interests')).body.interests.length, 0); // the interest became the sign-up
   assert.equal((await pub('POST', '/api/invite', { code: mk2.body.code })).status, 400); // used once
-  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { signups: 1, interests: 0 });
+  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { signups: 1, interests: 0, guardians: 0 });
   const cr = await c('POST', `/api/coach/signups/${su[0].id}/create`, {});
   assert.equal(cr.body.intake.from, 'Amy Alpha');
   const l = await loginAndSet(env, cr.body.client.username, cr.body.tempPassword, 'Fran12', '9.9.8.2');
@@ -575,7 +575,7 @@ test('codes: wrong guesses are limited, codes run out, interests are cleaned up 
   assert.equal((await pub('POST', '/api/invite', { code })).status, 200);
   await env.DB.prepare("UPDATE interests SET code_until = '2020-01-01T00:00:00.000Z'").run(); // the 14 days are up
   assert.equal((await pub('POST', '/api/invite', { code })).status, 400);
-  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { signups: 0, interests: 1 }); // back on the coach's list
+  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { signups: 0, interests: 1, guardians: 0 }); // back on the coach's list
   assert.equal((await c('GET', '/api/coach/backup')).body.tables.interests, undefined);
   await env.DB.prepare("UPDATE interests SET at = '2020-01-01T00:00:00.000Z'").run();
   await cleanSignups(env);
@@ -617,6 +617,19 @@ test('under 18: the parent or guardian is needed (name, WhatsApp number, their c
   const made = await newClient(env, c, 'Lwazi Teen'), l = await loginAndSet(env, made.client.username, made.tempPassword, 'Lwaz12', '9.9.5.3');
   assert.equal((await l('POST', '/api/intake', { ...ANSWERS, dob: `${y - 16}-06-01` })).body.error, 'guardian');
   assert.equal((await l('POST', '/api/intake', { ...ANSWERS, dob: `${y - 16}-06-01`, ...parent })).body.intake.guardian, 'Thandi Dube');
+  // the coach is flagged until he ticks that the parent confirmed
+  assert.equal((await c('GET', '/api/coach/pending')).body.guardians, 1);
+  assert.equal((await l('POST', `/api/coach/clients/${made.client.id}/guardian`, { confirmed: true })).status, 403); // not the client
+  const yes = await c('POST', `/api/coach/clients/${made.client.id}/guardian`, { confirmed: true });
+  assert.equal(yes.status, 200); assert.equal(yes.body.intake.guardianConfirmed, saToday()); assert.equal(yes.body.intake.guardian, 'Thandi Dube');
+  assert.equal((await c('GET', '/api/coach/pending')).body.guardians, 0);
+  assert.equal((await l('POST', '/api/intake', { ...ANSWERS, dob: `${y - 16}-06-01`, ...parent, goal: 'Get fitter' })).body.intake.guardianConfirmed, saToday()); // same parent: still confirmed
+  assert.equal((await l('POST', '/api/intake', { ...ANSWERS, dob: `${y - 16}-06-01`, ...parent, guardianPhone: '083 777 0009' })).body.intake.guardianConfirmed, undefined); // a new number: confirm again
+  assert.equal((await c('GET', '/api/coach/pending')).body.guardians, 1);
+  await c('POST', `/api/coach/clients/${made.client.id}/guardian`, { confirmed: true });
+  assert.equal((await c('POST', `/api/coach/clients/${made.client.id}/guardian`, { confirmed: false })).body.intake.guardianConfirmed, undefined); // undo
+  const adultMade = await newClient(env, c, 'Ada Adult');
+  assert.equal((await c('POST', `/api/coach/clients/${adultMade.client.id}/guardian`, { confirmed: true })).body.error, 'no_guardian');
 });
 
 // ---------- late payment (the terms): only the coach pauses and ends it ----------

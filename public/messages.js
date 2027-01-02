@@ -9,7 +9,8 @@ const s = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 // offerOpen: the offer can still be had (it shows on the packages); a client's own package shows it if they got it (c.offer)
 const bonusLine = (on) => (on ? `\n🎁 ${OFFER.label}: ${OFFER.text} (sign up by 31 January)` : '');
 export const packagesList = (offerOpen = false) => Object.entries(PACKAGES).map(([k, p]) => `*Option ${p.n}: ${p.name}*: ${p.price}\n${p.what.map((w) => `• ${w}`).join('\n')}${bonusLine(offerOpen && OFFER.pkgs.includes(k))}`).join('\n\n');
-const bankBlock = ({ bank, name }) => (bank ? `${bank.trim()}\nReference: ${name}` : 'Reply to this message and I will send you the banking details.');
+// the reference is the coach's format: Apex - Name Surname
+const bankBlock = ({ bank, name }) => (bank ? `${bank.trim()}\nReference: Apex - ${name}` : 'Reply to this message and I will send you the banking details.');
 const payBlock = (c) => {
   const p = PACKAGES[c.pkg];
   return `${p ? `*Your package*\n${pkgLine(c.pkg)}\n${p.what.map((w) => `• ${w}`).join('\n')}${offerFor(c.pkg, c.offer) ? `\n🎁 ${OFFER.text} (${OFFER.label})` : ''}` : `*Packages*\n${packagesList(c.offerOpen)}\n\nReply with the option you'd like.`}

@@ -20,7 +20,7 @@ const ctx = { first: 'Lindi', name: 'Lindi Dube', username: 'lindi', pw: 'Abcd23
 
 test('messages: log-in and payment details, with or without banking details', () => {
   const t = MSG.profileReady(ctx);
-  for (const want of ['Username: lindi', 'Temporary password: Abcd23', 'https://apex.test', 'Option 2: 6-week program with support (R700)', 'Bank: Test Bank', 'Reference: Lindi Dube', 'about 7 days']) assert.ok(t.includes(want), want);
+  for (const want of ['Username: lindi', 'Temporary password: Abcd23', 'https://apex.test', 'Option 2: 6-week program with support (R700)', 'Bank: Test Bank', 'Reference: Apex - Lindi Dube', 'about 7 days']) assert.ok(t.includes(want), want);
   const noBank = MSG.payment({ ...ctx, bank: '' });
   assert.match(noBank, /send you the banking details/); assert.ok(!noBank.includes('Reference'));
   assert.match(MSG.payment({ ...ctx, pkg: undefined }), /Option 1.*\n[\s\S]*Option 3/); // no package chosen yet: all the options

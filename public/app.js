@@ -1714,10 +1714,11 @@ function renderSignups(list) {
   const box = $('signups');
   if (!list.length) { box.innerHTML = ''; return; }
   const day = (at) => fmt(at.slice(0, 10), { day: 'numeric', month: 'short' });
-  box.innerHTML = `<div class="set signups"><h3>New sign-ups (${list.length})</h3><p class="meta">From your sign-up link. Create their profile, then send them their log-in with the payment details on WhatsApp.</p>
+  box.innerHTML = `<div class="set signups"><h3>New sign-ups (${list.length})</h3><p class="meta">From your sign-up link. When they ask for the banking details, tap <b>Send the banking details</b>. Create their profile, then send them their log-in (it has the payment details too).</p>
     ${list.map((x) => { const a = x.intake, hy = healthYes(a).length;
       return `<details class="su"><summary><b>${esc(x.name)}</b> · ${esc(PACKAGES[a.package] ? `Option ${PACKAGES[a.package].n}` : 'No package')} · ${esc(day(x.at))}${hy ? ' <span class="pill bad">Health check</span>' : ''}</summary>
         <ul class="info dsum"><li><span>WhatsApp</span><span><a href="${esc(waTo(x.phone, `Hi ${firstName(x.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(x.phone))}</a></span></li><li><span>Package</span><span>${esc(pkgLine(a.package))}${offerFor(a.package, a.offer) ? `<br>🎁 ${esc(OFFER.text)} (${esc(OFFER.label)})` : ''}</span></li>${a.from ? `<li><span>Shared by</span><span>${esc(a.from)}</span></li>` : a.invited ? '<li><span>Came through</span><span>A friend\'s link, with your code</span></li>' : ''}<li><span>Signed up</span><span>${esc(long(x.at.slice(0, 10)))}</span></li></ul>
+        <div class="acts"><a class="btn wa" href="${esc(waTo(x.phone, MSG.payment({ first: firstName(x.name), name: x.name, pkg: a.package, offer: !!a.offer, offerOpen: offerNow(), bank: coachSet.bank || '' })))}" target="_blank" rel="noopener">💬 Send the banking details</a></div>
         <details class="cpause"><summary>Their answers</summary>${answersList(a)}</details>
         <div class="xadd"><label class="field">Username (optional: made from the name)<input class="inp" data-suu maxlength="30" autocapitalize="none" spellcheck="false" autocomplete="off"></label>
           <button type="button" class="btn" data-sucreate="${x.id}">Create profile</button><button type="button" class="btn ghost" data-sudel="${x.id}" data-name="${esc(x.name)}">Remove</button></div>

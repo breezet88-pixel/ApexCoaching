@@ -277,6 +277,23 @@ test('coach dashboard: each client has a summary (last workout, consistency, nex
   assert.equal(d.nextTest, new Date(Date.parse(day) + 2 * 864e5).toISOString().slice(0, 10)); // workout 5 (test before cycle 2), due in 2 days
 });
 
+test('pauses: the days paused on this package are counted for the coach (over 2 weeks is flagged); late-payment pauses and days before the plan do not count', async () => {
+  const env = fresh(), c = await coach(env);
+  const made = await newClient(env, c, 'Pam Pause'), s = await loginAndSet(env, made.client.username, made.tempPassword, 'Pamp12', '5.6.7.15');
+  const day = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10), at = (n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
+  const sum = async () => (await c('GET', '/api/coach/clients')).body.clients.find((x) => x.id === made.client.id).summary;
+  assert.equal((await sum()).pauseDays, undefined); // no plan yet
+  await c('PUT', `/api/coach/clients/${made.client.id}/plan`, { plan: { title: 'T', start: at(-10), cycles: 20, days: [{ name: 'Upper', kind: 'lift', versions: [[['Press', '3 × 10']]] }, { name: 'Rest', kind: 'rest' }], phases: [{ name: 'Base' }] } });
+  assert.equal((await sum()).pauseDays, 0);
+  assert.equal((await s('POST', '/api/pauses', { from: at(-12), to: at(-8), reason: 'illness' })).status, 201); // 2 days before the plan: only 3 count
+  assert.equal((await s('POST', '/api/pauses', { from: at(0), to: at(9), reason: 'holiday' })).status, 201); // 10 days, booked ahead
+  assert.equal((await sum()).pauseDays, 13);
+  assert.equal((await c('POST', `/api/coach/clients/${made.client.id}/pauses`, { from: at(30), to: at(59), reason: 'payment', note: '' })).status, 201); // late payment: not theirs
+  assert.equal((await sum()).pauseDays, 13);
+  assert.equal((await s('POST', '/api/pauses', { from: at(20), to: at(21), reason: 'other' })).status, 201);
+  assert.equal((await sum()).pauseDays, 15); // over 14: the coach's To do flags it
+});
+
 test('pauses: checked, no overlaps, end early; paused days are not missed on the dashboard', async () => {
   const env = fresh(), c = await coach(env);
   const made = await newClient(env, c, 'Kay Client');

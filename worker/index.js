@@ -343,6 +343,9 @@ async function summaryOf(env, userId) {
   let strip = ''; for (let i = 13; i >= 0; i--) { const d = dayAdd(t, -i); strip += dates.has(d) ? 'd' : paused(d) ? 'p' : '-'; }
   const out = { pause: pauseNow ? { id: pauseNow.id, to: pauseNow.to_d, reason: pauseNow.reason } : null, pausedWeek: [...Array(7)].filter((_, i) => dayAdd(monday, i) <= t && paused(dayAdd(monday, i))).length, last, quietDays: null, pct14: span ? Math.round((in14 / span) * 100) : null, days14: span, done14: in14, week, streak, activitiesWeek: acts?.n || 0, weeks, strip, start, next: null, nextTest: null };
   if (!plan || !Array.isArray(plan.days) || !plan.days.length) return out;
+  // days paused on this plan (the plan covers the package), booked ones too; a late-payment pause doesn't count. The terms allow 2 weeks per package
+  const pd = new Set(); for (const p of pz) if (p.reason !== 'payment') for (let d = plan.start && p.from_d < plan.start ? plan.start : p.from_d, k = 0; d <= p.to_d && k < 800; d = dayAdd(d, 1), k++) pd.add(d);
+  out.pauseDays = pd.size;
   let cur = 0; while (w[cur]?.finished || w[cur]?.moved) cur++;
   // skipped in the last 14 days (newest first) and a test day moved to later: the coach sees the reasons
   out.skips = Object.values(w).filter((x) => x?.skipped && x.date >= dayAdd(t, -13)).sort((a, b) => (a.date < b.date ? 1 : -1)).map((x) => ({ date: x.date, reason: x.skipped.reason, note: x.skipped.note || '' }));

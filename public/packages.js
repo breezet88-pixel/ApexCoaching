@@ -19,6 +19,18 @@ export function lenOf(k, v) {
   if (k === 'once6') return Number.isInteger(n) && n >= 1 && n <= MAX_6WEEK ? n : null;
   return p.months?.includes(n) ? n : null;
 }
+// monthly payments (the terms: paid in advance on the same date each month as the first payment; 7 days' grace, then the program pauses).
+// The coach ticks each payment; the first sets the date, and each covers a month. The January offer's free month isn't paid.
+export const PAY_SOON = 3, PAY_GRACE = 7; // flag it 3 days before it's due; late after 7 days
+export const addMonths = (d, n) => { const [y, m, day] = d.split('-').map(Number), last = new Date(Date.UTC(y, m + n, 0)).getUTCDate(); return new Date(Date.UTC(y, m - 1 + n, Math.min(day, last))).toISOString().slice(0, 10); };
+// null: not a monthly package, or no payment ticked yet. status: ok, due (from 3 days before to 7 days after), late, or done (all months paid)
+export function payState(k, len, paid, today) {
+  if (!PACKAGES[k]?.monthly || !paid?.length) return null;
+  const months = lenOf(k, len), n = paid.length, first = [...paid].sort()[0];
+  if (months && n >= months) return { paid: n, months, status: 'done' };
+  const due = addMonths(first, n), late = Math.round((Date.parse(today) - Date.parse(due)) / 864e5);
+  return { paid: n, months, due, late, status: late > PAY_GRACE ? 'late' : late >= -PAY_SOON ? 'due' : 'ok' };
+}
 export const rands = (n) => `R${Math.round(n).toLocaleString('en-US')}`; // R1,500
 // how long, in words: "6 weeks", "3 × 6 weeks back to back (18 weeks)", "8 months"
 export function lenText(k, v) {

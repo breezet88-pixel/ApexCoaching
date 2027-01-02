@@ -1,7 +1,7 @@
 // The packages and the WhatsApp message templates: numbers, banking details, and the coach's rules (no diet talk).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PACKAGES, OFFERED, pkgLine, lenOf, costText, normPhone, phoneShow, OFFER, offerOpen, offerFor, offerText } from '../public/packages.js';
+import { PACKAGES, OFFERED, pkgLine, lenOf, costText, normPhone, phoneShow, OFFER, offerOpen, offerFor, offerText, payState, addMonths } from '../public/packages.js';
 import { MSG, ASK, SHARE, TILE_MSGS, waTo, packagesList, friendLink } from '../public/messages.js';
 
 test('WhatsApp numbers: South African and international forms become digits with the country code', () => {
@@ -105,3 +105,18 @@ test('messages: every template fills in, and none talks about eating or diet', (
   // the coach's decision: always a blank line between the last sentence and "Coach Breeze"
   for (const k of Object.keys(MSG)) { const t = MSG[k]({ ...ctx, guardian: 'Thandi Dube', health: ['yes', 'no', 'no', 'no', 'no', 'no', 'no', 'no'] }); if (/Coach Breeze$/.test(t)) assert.match(t, /\S\n\nCoach Breeze$/, k); }
 });
+
+test('monthly payments: the same date each month as the first payment; due 3 days before, late after 7 days; done when all months are paid', () => {
+  assert.equal(addMonths('2027-01-31', 1), '2027-02-28'); assert.equal(addMonths('2027-01-31', 2), '2027-03-31'); assert.equal(addMonths('2027-11-15', 3), '2028-02-15'); assert.equal(addMonths('2028-01-30', 1), '2028-02-29');
+  assert.equal(payState('full', 8, [], '2027-02-01'), null); // nothing ticked yet
+  assert.equal(payState('once6', 2, ['2027-01-05'], '2027-02-01'), null); // 6-week programs are paid once-off
+  assert.deepEqual(payState('full', 8, ['2027-01-05'], '2027-02-01'), { paid: 1, months: 8, due: '2027-02-05', late: -4, status: 'ok' });
+  assert.equal(payState('full', 8, ['2027-01-05'], '2027-02-02').status, 'due'); // 3 days before
+  assert.equal(payState('full', 8, ['2027-01-05'], '2027-02-05').status, 'due');
+  assert.equal(payState('full', 8, ['2027-01-05'], '2027-02-12').status, 'due'); // day 7 of the grace
+  assert.deepEqual(payState('full', 8, ['2027-01-05'], '2027-02-13'), { paid: 1, months: 8, due: '2027-02-05', late: 8, status: 'late' });
+  // paid late: the date stays the same each month
+  assert.equal(payState('full', 8, ['2027-02-10', '2027-01-05'], '2027-02-20').due, '2027-03-05');
+  assert.deepEqual(payState('coach2', 2, ['2027-01-05', '2027-02-04'], '2027-03-10'), { paid: 2, months: 2, status: 'done' }); // the free month (January offer) isn't paid
+});
+

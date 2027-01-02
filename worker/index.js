@@ -5,12 +5,12 @@
 // Each client can only read and write their own plan and workouts; only the coach sees everyone.
 
 import { workout, planWorkouts, ageOn } from '../public/plan.js';
-import { OFFERED, OFFER, lenOf, normPhone, offerOpen, MIN_AGE, ADULT } from '../public/packages.js';
+import { OFFERED, OFFER, lenOf, normPhone, offerOpen, MIN_AGE, ADULT, payState } from '../public/packages.js';
 // the January offer is kept with the answers of anyone who chooses a coaching package while it runs
 const getsOffer = (pkg) => offerOpen(saDay()) && OFFER.pkgs.includes(pkg);
 
 // the privacy notice version: raise it when the notice changes, and clients are asked again
-export const PRIVACY_VERSION = 5; // 2: the terms of use were added; 3: signing up, WhatsApp number and package; 4: payment, pauses, support, assessments, the offer and under 18s; 5: accounts are made on the spot at sign-up (no waiting list, no codes).
+export const PRIVACY_VERSION = 6; // 2: the terms of use were added; 3: signing up, WhatsApp number and package; 4: payment, pauses, support, assessments, the offer and under 18s; 6: the dates payments came in; 5: accounts are made on the spot at sign-up (no waiting list, no codes).
 const enc = new TextEncoder();
 const ITER = 100000; // PBKDF2 rounds (the most Workers allow)
 const SESSION_DAYS = 60;
@@ -68,6 +68,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS intakes (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS measures (user_id INTEGER NOT NULL, date TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (user_id, date))`,
   `CREATE TABLE IF NOT EXISTS pauses (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, from_d TEXT NOT NULL, to_d TEXT NOT NULL, reason TEXT NOT NULL, note TEXT NOT NULL DEFAULT '')`,
+  // monthly payments the coach ticks: the first sets the date each month
+  `CREATE TABLE IF NOT EXISTS payments (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, paid_on TEXT NOT NULL, at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS consents (user_id INTEGER PRIMARY KEY, version INTEGER NOT NULL, at TEXT NOT NULL, delete_asked TEXT)`,
   `CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, date TEXT NOT NULL, data TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS skinfolds (user_id INTEGER NOT NULL, date TEXT NOT NULL, sites TEXT NOT NULL, PRIMARY KEY (user_id, date))`,
@@ -319,6 +321,32 @@ export async function cleanSignups(env) {
 // South African dates (UTC+2, no daylight saving)
 const saDay = (ms = now()) => new Date(ms + 2 * 3600e3).toISOString().slice(0, 10);
 const dayAdd = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const paymentsOf = async (env, userId) => (await env.DB.prepare('SELECT id, paid_on FROM payments WHERE user_id = ? ORDER BY paid_on, id').bind(userId).all()).results.map((r) => ({ id: r.id, on: r.paid_on }));
+// the coach ticks a payment (the date it came in: today or earlier); it also ends a late-payment pause that is running. DELETE: undo one
+async function paymentRoute(env, userId, id, method, req) {
+  const u = await env.DB.prepare('SELECT role FROM users WHERE id = ?').bind(userId).first();
+  if (!u) return fail(404, 'not_found');
+  if (u.role === 'coach') return fail(400, 'coach_account', { message: 'Payments are for clients.' });
+  const t = saDay();
+  if (id == null && method === 'POST') {
+    const b = await body(req), date = b?.date ? String(b.date) : t;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + 'T00:00:00Z')) || dayAdd(date, 0) !== date) return fail(400, 'bad_date', { message: 'Choose the date the payment came in.' });
+    if (date > t) return fail(400, 'future', { message: "That date hasn't come yet." });
+    if (date < dayAdd(t, -400)) return fail(400, 'too_old', { message: 'That date is more than a year ago.' });
+    if ((await env.DB.prepare('SELECT COUNT(*) AS n FROM payments WHERE user_id = ?').bind(userId).first()).n >= 60) return fail(400, 'too_many', { message: 'That is a lot of payments: undo some first.' });
+    const pz = await env.DB.prepare("SELECT id, from_d FROM pauses WHERE user_id = ? AND reason = 'payment' AND from_d <= ? AND to_d >= ?").bind(userId, t, t).first();
+    const q = [env.DB.prepare('INSERT INTO payments (user_id, paid_on, at) VALUES (?, ?, ?)').bind(userId, date, isoNow())];
+    if (pz) q.push(pz.from_d >= t ? env.DB.prepare('DELETE FROM pauses WHERE id = ?').bind(pz.id) : env.DB.prepare('UPDATE pauses SET to_d = ? WHERE id = ?').bind(dayAdd(t, -1), pz.id));
+    await env.DB.batch(q);
+    return json({ payments: await paymentsOf(env, userId), pauseEnded: !!pz }, 201);
+  }
+  if (id != null && method === 'DELETE') {
+    if (!(await env.DB.prepare('SELECT 1 FROM payments WHERE id = ? AND user_id = ?').bind(id, userId).first())) return fail(404, 'not_found');
+    await env.DB.prepare('DELETE FROM payments WHERE id = ?').bind(id).run();
+    return json({ payments: await paymentsOf(env, userId) });
+  }
+  return fail(405, 'method');
+}
 const dayDiff = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5);
 // how a client is doing, for the coach's dashboard
 async function summaryOf(env, userId) {
@@ -583,7 +611,7 @@ async function api(req, env, url) {
   }
   if (path === '/api/export' && method === 'GET') {
     const out = { exported: isoNow(), account: { username: me.username, name: me.name, role: me.role, created: me.created_at }, consent: await consentOf(env, me.id), answers: await intakeOf(env, me.id),
-      plan: await planOf(env, me.id), workouts: await workoutsOf(env, me.id), body: await bodyOf(env, me.id) };
+      plan: await planOf(env, me.id), workouts: await workoutsOf(env, me.id), body: await bodyOf(env, me.id), payments: (await paymentsOf(env, me.id)).map((p) => p.on) };
     return new Response(JSON.stringify(out, null, 2), { headers: { 'content-type': 'application/json; charset=utf-8', 'content-disposition': `attachment; filename="apex-coaching-${me.username}.json"`, 'cache-control': 'no-store' } });
   }
 
@@ -658,7 +686,7 @@ async function api(req, env, url) {
       FROM users u ORDER BY u.role = 'coach' DESC, u.name COLLATE NOCASE`).all();
     const clients = [];
     for (const r of results) clients.push({ id: r.id, username: r.username, name: r.name, role: r.role, mustChange: !!r.must_change, disabled: !!r.disabled, createdAt: r.created_at, planAt: r.plan_at, done: r.done || 0, last: r.last, resetAsked: r.reset_asked || null,
-      consent: await consentOf(env, r.id), intake: await intakeOf(env, r.id), summary: await summaryOf(env, r.id) });
+      consent: await consentOf(env, r.id), intake: await intakeOf(env, r.id), summary: await summaryOf(env, r.id), payments: await paymentsOf(env, r.id) });
     return json({ clients, privacyVersion: PRIVACY_VERSION });
   }
 
@@ -677,9 +705,13 @@ async function api(req, env, url) {
     return json({ settings: st });
   }
   // what is waiting for the coach: new sign-ups, and interested people with no working code yet (the flags)
-  if (path === '/api/coach/pending' && method === 'GET') { // the flags: new clients waiting for their welcome, under 18s whose parent isn't confirmed
+  if (path === '/api/coach/pending' && method === 'GET') { // the flags: new clients waiting for their welcome, under 18s whose parent isn't confirmed, monthly payments due or late
+    const { results: pr } = await env.DB.prepare(`SELECT i.data, (SELECT json_group_array(paid_on) FROM payments p WHERE p.user_id = u.id) AS paid FROM users u JOIN intakes i ON i.user_id = u.id
+      WHERE u.role = 'client' AND u.disabled = 0 AND EXISTS (SELECT 1 FROM payments p WHERE p.user_id = u.id)`).all();
+    const pays = { due: 0, late: 0 };
+    for (const r of pr) { const a = JSON.parse(r.data || '{}'), st = payState(a.package, a.length, JSON.parse(r.paid || '[]'), saDay())?.status; if (st in pays) pays[st]++; }
     const n = async (where) => (await env.DB.prepare(`SELECT COUNT(*) AS n FROM intakes i JOIN users u ON u.id = i.user_id WHERE u.role = 'client' AND u.disabled = 0 AND ${where}`).first()).n;
-    return json({ newClients: await n("json_extract(i.data, '$.via') = 'signup' AND json_extract(i.data, '$.welcomed') IS NULL"), guardians: await n("json_extract(i.data, '$.guardian') IS NOT NULL AND json_extract(i.data, '$.guardianConfirmed') IS NULL") });
+    return json({ payDue: pays.due, payLate: pays.late, newClients: await n("json_extract(i.data, '$.via') = 'signup' AND json_extract(i.data, '$.welcomed') IS NULL"), guardians: await n("json_extract(i.data, '$.guardian') IS NOT NULL AND json_extract(i.data, '$.guardianConfirmed') IS NULL") });
   }
 
   const cm = path.match(/^\/api\/coach\/clients\/(\d+)\/measures\/(\d{4}-\d{2}-\d{2})$/);
@@ -692,6 +724,8 @@ async function api(req, env, url) {
     if (!(await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(+cp[1]).first())) return fail(404, 'not_found');
     return pauseRoute(env, +cp[1], cp[2] ? +cp[2] : null, method, req, true);
   }
+  const cpay = path.match(/^\/api\/coach\/clients\/(\d+)\/payments(?:\/(\d+))?$/);
+  if (cpay) return paymentRoute(env, +cpay[1], cpay[2] ? +cpay[2] : null, method, req);
   const cs = path.match(/^\/api\/coach\/clients\/(\d+)\/skinfolds\/(\d{4}-\d{2}-\d{2})$/);
   if (cs) {
     if (!(await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(+cs[1]).first())) return fail(404, 'not_found');
@@ -746,7 +780,7 @@ async function api(req, env, url) {
       return json({ ok: true });
     }
     if (!action && method === 'DELETE') {
-      await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'plans WHERE user_id', 'workouts WHERE user_id', 'profiles WHERE user_id', 'weights WHERE user_id', 'skinfolds WHERE user_id', 'activities WHERE user_id', 'consents WHERE user_id', 'pauses WHERE user_id', 'measures WHERE user_id', 'intakes WHERE user_id', 'recovery WHERE user_id', 'reset_requests WHERE user_id'].map((t) => env.DB.prepare(`DELETE FROM ${t} = ?`).bind(id)));
+      await env.DB.batch(['users WHERE id', 'sessions WHERE user_id', 'plans WHERE user_id', 'workouts WHERE user_id', 'profiles WHERE user_id', 'weights WHERE user_id', 'skinfolds WHERE user_id', 'activities WHERE user_id', 'consents WHERE user_id', 'payments WHERE user_id', 'pauses WHERE user_id', 'measures WHERE user_id', 'intakes WHERE user_id', 'recovery WHERE user_id', 'reset_requests WHERE user_id'].map((t) => env.DB.prepare(`DELETE FROM ${t} = ?`).bind(id)));
       return json({ ok: true });
     }
   }

@@ -1,7 +1,7 @@
 // Apex Coaching app: log in, follow your plan in order, log every set, see your progress.
 // The coach also gets a Clients tab: create accounts, reset passwords, look at each client's log.
 import { workout as planWorkout, planWorkouts, fieldsFor, blockLength, blockStart, cyclesPerBlock, testEvery, phaseOf, DEFAULT_NOTES, vo2max, e1rm, suggestKg, TEST_LIFTS, TEST_MOVES, TEST_GUIDE, SKINFOLD_SITES, bodyFat, ageOn, stampDone, asDone, planMoves, swapEverywhere } from './plan.js';
-import { PACKAGES, OFFERED, MAX_6WEEK, pkgLine, lenOf, rands, MIN_AGE, ADULT, normPhone, phoneShow, OFFER, offerOpen, offerFor, offerText } from './packages.js';
+import { PACKAGES, OFFERED, MAX_6WEEK, pkgLine, lenOf, rands, MIN_AGE, ADULT, normPhone, phoneShow, OFFER, offerOpen, offerFor, offerText, payState } from './packages.js';
 import { MSG, ASK, SHARE, TILE_MSGS, waTo, packagesList, friendLink } from './messages.js';
 
 // ---------- small helpers ----------
@@ -467,12 +467,13 @@ function renderHeader() {
 
 // ---------- my dashboard: where the app opens. The next workout is in the header above it ----------
 // the flags: new clients waiting for their welcome, under 18s waiting for their parent (a number on the Clients tab, a note on the coach's dashboard)
-let waiting = { newClients: 0, guardians: 0 }; // what is waiting for the coach
+let waiting = { newClients: 0, guardians: 0, payDue: 0, payLate: 0 }; // what is waiting for the coach
 function showPending() {
-  const n = (waiting.newClients || 0) + (waiting.guardians || 0), b = $('cBadge'); if (b) { b.textContent = n; b.hidden = !n; }
+  const n = (waiting.newClients || 0) + (waiting.guardians || 0) + (waiting.payLate || 0) + (waiting.payDue || 0), b = $('cBadge'); if (b) { b.textContent = n; b.hidden = !n; }
   const box = $('pendNote'); if (!box) return;
-  const bits = [waiting.newClients && `<b>${waiting.newClients} new client${waiting.newClients === 1 ? '' : 's'}</b> (send the welcome)`, waiting.guardians && `<b>${waiting.guardians} under 18</b> (parent to confirm)`].filter(Boolean);
-  box.innerHTML = bits.length ? `<a class="set newnote" href="#clients">🆕 ${bits.join(' and ')}: open Clients ›</a>` : '';
+  const pl = (k, one, many = `${one}s`) => `${waiting[k]} ${waiting[k] === 1 ? one : many}`;
+  const bits = [waiting.payLate && `<b>${pl('payLate', 'payment')} late</b>`, waiting.newClients && `<b>${pl('newClients', 'new client')}</b> (send the welcome)`, waiting.guardians && `<b>${waiting.guardians} under 18</b> (parent to confirm)`, waiting.payDue && `<b>${pl('payDue', 'payment')} due</b>`].filter(Boolean);
+  box.innerHTML = bits.length ? `<a class="set newnote" href="#clients">🆕 ${bits.length > 1 ? `${bits.slice(0, -1).join(', ')} and ${bits[bits.length - 1]}` : bits[0]}: open Clients ›</a>` : '';
 }
 async function refreshPending() { if (me?.role !== 'coach' || !navigator.onLine) return; try { waiting = await call('GET', '/api/coach/pending'); showPending(); } catch { /* try again later */ } }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshPending(); });
@@ -1528,7 +1529,7 @@ const dLong = (d) => fmt(d, { weekday: 'long', day: 'numeric', month: 'long' });
 const msgCtx = (c, x = {}) => { const s = c.summary || {}, a = x.intake || c.intake || {};
   return { first: firstName(c.name), name: c.name, username: c.username, pw: x.pw, url: location.origin, pkg: a.package, len: a.length, offer: !!a.offer, offerOpen: offerNow(), bank: coachSet.bank || '',
     week: c.planAt ? (s.week ?? 0) : null, nextTest: s.nextTest ? dLong(s.nextTest) : '', planEnds: s.planEnds ? dLong(s.planEnds) : '', readyBy: dLong(addDays(today(), 7)),
-    health: a.health || [], medical: a.medical || '', injuries: a.injuries || '', last: s.last ? dLong(s.last) : '', done14: s.done14 ?? 0, days14: s.days14 ?? 0, pauseDays: s.pauseDays ?? 0, movedTo: s.moved?.to ? dLong(s.moved.to) : '', ...skipInfo(s) }; };
+    payDue: (() => { const p = payStateOf(c); return p?.due ? dLong(p.due) : ''; })(), health: a.health || [], medical: a.medical || '', injuries: a.injuries || '', last: s.last ? dLong(s.last) : '', done14: s.done14 ?? 0, days14: s.days14 ?? 0, pauseDays: s.pauseDays ?? 0, movedTo: s.moved?.to ? dLong(s.moved.to) : '', ...skipInfo(s) }; };
 const skipInfo = (s) => { const sk = (s.skips || []).filter((x) => x.date >= addDays(today(), -6)); return { skipCount: sk.length, skipWhy: [...new Set(sk.map((x) => SKIP[x.reason]?.toLowerCase()).filter(Boolean))].join(', ') }; };
 // the WhatsApp quick link on each To do item: [flag, template, button]; done: tapping it also moves the item to Resolved (Undo brings it back)
 const QUICK = [[/^Quiet/, 'quiet', 'Send check-in', 'done'], [/^Low consistency/, 'consistency', 'Send check-in', 'done'], [/^Skipped/, 'skipped', 'Send check-in', 'done'],
@@ -1573,6 +1574,8 @@ function todoFor(txt) {
     [/^Health check/, "ask for a doctor's go-ahead before they train (see their answers); tap Resolved once you have it"],
     [/^Under 18/, 'WhatsApp their parent or guardian, then tick Parent confirmed'],
     [/^New client/, 'tap Send welcome: their package, the total and your banking details'],
+    [/^Payment due/, 'send the reminder; tap Paid when the money is in'],
+    [/^Payment late/, "more than 7 days: pause their program (the terms), then send the message; tap Paid when it's in (that ends the pause)"],
     [/^Pauses over 2 weeks/, 'the terms allow 2 weeks per package: talk to them, then OK it or agree the end date; tap Resolved once sorted (more pause days bring it back)'],
     [/^No plan 30 days/, "if they aren't going ahead, delete their account (the privacy notice promises this); if they are, tap Resolved"],
     [/^Send the payment details/, 'tap Send on WhatsApp and send it: their package, your banking details and the 7 days'],
@@ -1673,6 +1676,18 @@ function animateDash(chartsOnly) {
 // which messages suit a client's package (no package chosen: all of them)
 const msgFits = (k, pkg, via) => (k === 'joined' ? via === 'signup' : k === 'payment' && via === 'signup' ? false : !pkg || (k === 'checkin' ? pkg !== 'once6' : k === 'monthly' || k === 'latePause' ? !!PACKAGES[pkg]?.monthly : true)); // sign-ups get the welcome, not the payment details
 // under 18: the parent or guardian, with a button to ask them to confirm
+// monthly payments: the first one the coach ticks sets the date each month (see payState in packages.js)
+const payStateOf = (c) => payState(c.intake?.package, c.intake?.length, (c.payments || []).map((p) => p.on), today());
+function payBox(c) { // on a client's tile: tick each payment as it comes in
+  const a = c.intake || {}; if (c.role === 'coach' || !PACKAGES[a.package]?.monthly) return '';
+  const pays = c.payments || [], st = payStateOf(c), last = pays[pays.length - 1], dm = { day: 'numeric', month: 'short' };
+  const line = !st ? 'No payments ticked yet. Tick the first one when it comes in: its date sets their payment date each month.'
+    : st.status === 'done' ? `All ${st.months} months paid ✓${a.offer ? ' (plus the free month)' : ''}`
+    : `Paid ${st.paid}${st.months ? ` of ${st.months}` : ''} month${(st.months || st.paid) === 1 ? '' : 's'}. Next payment due <b>${esc(fmt(st.due, { weekday: 'short', ...dm }))}</b>${st.status === 'late' ? ' (late)' : st.status === 'due' ? (st.late > 0 ? ' (in the 7 days\' grace)' : ' (soon)') : ''}.`;
+  return `<div class="set paybox"><h3>Payments</h3><p class="note">${line}</p>${pays.length ? `<p class="meta">Paid: ${pays.map((x) => esc(fmt(x.on, { ...dm, year: 'numeric' }))).join(', ')}</p>` : ''}
+    ${st?.status === 'done' ? '' : `<div class="payrow"><label class="field">Paid on<input type="date" data-paydate="${c.id}" value="${today()}" max="${today()}"></label><button type="button" class="btn" data-paid="${c.id}">✓ Paid</button></div>`}
+    ${last ? `<button type="button" class="linkish" data-payundo="${c.id}:${last.id}" data-when="${esc(fmt(last.on, dm))}">Undo the last payment (${esc(fmt(last.on, dm))})</button>` : ''}<p class="err" data-paymsg="${c.id}" role="alert"></p></div>`;
+}
 const PAUSE_DAYS = 14; // the terms: pauses move the end date by up to 2 weeks per package
 // a sign-up who still has no plan 30 days on: the privacy notice says the coach deletes the account of anyone who doesn't go ahead
 const STALE_DAYS = 30, staleSignup = (c) => c.role !== 'coach' && !c.disabled && !c.planAt && c.intake?.via === 'signup' && !!c.createdAt && addDays(new Date(Date.parse(c.createdAt) + 2 * 3600e3).toISOString().slice(0, 10), STALE_DAYS) <= today();
@@ -1710,7 +1725,8 @@ async function renderClients() {
     const [{ clients, privacyVersion }, { settings }] = await Promise.all([call('GET', '/api/coach/clients'), call('GET', '/api/coach/settings')]);
     coachSet = settings; lastClients.clear(); for (const c of clients) lastClients.set(c.id, c);
     renderSettings();
-    waiting = { newClients: clients.filter(welcomeDue).length, guardians: clients.filter(guardianDue).length }; showPending();
+    const payOf = (c) => (c.role === 'coach' || c.disabled ? null : payStateOf(c)?.status);
+    waiting = { newClients: clients.filter(welcomeDue).length, guardians: clients.filter(guardianDue).length, payDue: clients.filter((c) => payOf(c) === 'due').length, payLate: clients.filter((c) => payOf(c) === 'late').length }; showPending();
     const t = today(), ago = (d) => { const n = Math.round((parse(t) - parse(d)) / 864e5); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; };
     // what needs the coach: most urgent first
     const rawFlags = (c) => {
@@ -1724,6 +1740,9 @@ async function renderClients() {
       if (s.pause) f.push(['off', `⏸️ Paused until ${fmt(s.pause.to, { day: 'numeric', month: 'short' })} (${REASON[s.pause.reason].toLowerCase()})`, 8]);
       if (welcomeDue(c)) f.push(['bad', 'New client: send the welcome message (their package, the total and your banking details)', 0, 'sticky']);
       if (staleSignup(c)) f.push(['warn', 'No plan 30 days after signing up: delete their account?', 4]);
+      const pay = payStateOf(c), dm = { day: 'numeric', month: 'short' }; // only Paid clears these
+      if (pay?.status === 'late') f.push(['bad', `Payment late: due ${fmt(pay.due, dm)} (${pay.late} days ago)`, 0, 'sticky']);
+      else if (pay?.status === 'due') f.push(['warn', `Payment due ${fmt(pay.due, dm)}${pay.late > 0 ? ` (${pay.late} day${pay.late === 1 ? '' : 's'} late)` : pay.late === 0 ? ' (today)' : ''}`, 2, 'sticky']);
       if (s.pauseDays > PAUSE_DAYS) f.push(['warn', `Pauses over 2 weeks: ${s.pauseDays} days on this package`, 4]); // the terms: up to 2 weeks per package, longer needs the coach's OK
       if (guardianDue(c)) f.push(['bad', 'Under 18: confirm with their parent or guardian before they start', 0, 'sticky']);
       if (healthYes(c.intake).length) f.push(['bad', `Health check: ${healthYes(c.intake).length} yes: get a doctor's go-ahead`, 0]);
@@ -1759,7 +1778,7 @@ async function renderClients() {
         <div><b>${tested.length}</b><span>Test day within 7 days</span></div>
         ${pausedNow.length ? `<div><b>${pausedNow.length}</b><span>Paused now</span></div>` : ''}
       </div>
-      ${attention.length ? `<div class="set todo" id="todo"><h3>To do (${attention.length} client${attention.length === 1 ? '' : 's'})</h3><p class="meta">Most urgent first. Tap a name to open their tile.</p><ul>${[...attention].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => `<li><a href="#clients" data-goto="${c.id}">${esc(c.name)}</a>${flags(c).filter((x) => x[0] !== 'off').map(([k, txt]) => `<span class="tdo ${k}${/^(Send the payment details|Under 18|New client|Forgot their password)/.test(txt) || quickBtn(c, txt, '') ? ' two' : ''}"><span><b>${esc(/^(Skipped|Test day moved|Pauses over)/.test(txt) ? txt : txt.split(': ')[0].split(' (')[0])}</b>${todoFor(txt) ? ` <em>→ ${esc(todoFor(txt))}</em>` : ''}</span>${/^(No plan 30 days|Asked to delete)/.test(txt) ? `<span class="tbtns">${quickBtn(c, txt, fkey(c, [k, txt]))}<button type="button" class="resbtn" data-del="${c.id}" data-name="${esc(c.name)}">🗑️ Delete account</button><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : /^Forgot their password/.test(txt) ? `<span class="tbtns"><button type="button" class="resbtn" data-reset="${c.id}">🔑 New password</button><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : quickBtn(c, txt, '') ? `<span class="tbtns">${quickBtn(c, txt, fkey(c, [k, txt]))}<button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : /^New client/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.joined(msgCtx(c))))}" target="_blank" rel="noopener" data-welcome="${c.id}">💬 Send welcome</a><button type="button" class="resbtn" data-welcomed="${c.id}">✓ Sent</button></span>` : /^Under 18/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(c.intake.guardianPhone, MSG.guardian({ guardian: c.intake.guardian, name: c.name })))}" target="_blank" rel="noopener">💬 Ask ${esc(firstName(c.intake.guardian))}</a><button type="button" class="resbtn" data-gconf="${c.id}">✓ Parent confirmed</button></span>` : /^Send the payment details/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.payment(msgCtx(c))))}" target="_blank" rel="noopener" data-wasent="${esc(fkey(c, [k, txt]))}">💬 Send on WhatsApp</a><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : `<button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button>`}</span>`).join('')}</li>`).join('')}</ul>${resolvedList(resolvedNow)}</div>` : people.length ? `<p class="flag good">Everyone is on track.</p>${resolvedNow.length ? `<div class="set todo">${resolvedList(resolvedNow)}</div>` : ''}` : ''}
+      ${attention.length ? `<div class="set todo" id="todo"><h3>To do (${attention.length} client${attention.length === 1 ? '' : 's'})</h3><p class="meta">Most urgent first. Tap a name to open their tile.</p><ul>${[...attention].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => `<li><a href="#clients" data-goto="${c.id}">${esc(c.name)}</a>${flags(c).filter((x) => x[0] !== 'off').map(([k, txt]) => `<span class="tdo ${k}${/^(Send the payment details|Under 18|New client|Forgot their password|Payment due|Payment late)/.test(txt) || quickBtn(c, txt, '') ? ' two' : ''}"><span><b>${esc(/^(Skipped|Test day moved|Pauses over|Payment due|Payment late)/.test(txt) ? txt : txt.split(': ')[0].split(' (')[0])}</b>${todoFor(txt) ? ` <em>→ ${esc(todoFor(txt))}</em>` : ''}</span>${/^(No plan 30 days|Asked to delete)/.test(txt) ? `<span class="tbtns">${quickBtn(c, txt, fkey(c, [k, txt]))}<button type="button" class="resbtn" data-del="${c.id}" data-name="${esc(c.name)}">🗑️ Delete account</button><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : /^Payment due/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.monthly(msgCtx(c))))}" target="_blank" rel="noopener">💬 Send reminder</a><button type="button" class="resbtn" data-paid="${c.id}">✓ Paid</button></span>` : /^Payment late/.test(txt) ? `<span class="tbtns">${c.summary?.pause?.reason === 'payment' ? `<a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.latePause(msgCtx(c))))}" target="_blank" rel="noopener">💬 Send message</a>` : c.planAt ? `<button type="button" class="resbtn" data-paypause="${c.id}" data-name="${esc(firstName(c.name))}">⏸️ Pause program</button>` : ''}<button type="button" class="resbtn" data-paid="${c.id}">✓ Paid</button></span>` : /^Forgot their password/.test(txt) ? `<span class="tbtns"><button type="button" class="resbtn" data-reset="${c.id}">🔑 New password</button><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : quickBtn(c, txt, '') ? `<span class="tbtns">${quickBtn(c, txt, fkey(c, [k, txt]))}<button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : /^New client/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.joined(msgCtx(c))))}" target="_blank" rel="noopener" data-welcome="${c.id}">💬 Send welcome</a><button type="button" class="resbtn" data-welcomed="${c.id}">✓ Sent</button></span>` : /^Under 18/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(c.intake.guardianPhone, MSG.guardian({ guardian: c.intake.guardian, name: c.name })))}" target="_blank" rel="noopener">💬 Ask ${esc(firstName(c.intake.guardian))}</a><button type="button" class="resbtn" data-gconf="${c.id}">✓ Parent confirmed</button></span>` : /^Send the payment details/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.payment(msgCtx(c))))}" target="_blank" rel="noopener" data-wasent="${esc(fkey(c, [k, txt]))}">💬 Send on WhatsApp</a><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : `<button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button>`}</span>`).join('')}</li>`).join('')}</ul>${resolvedList(resolvedNow)}</div>` : people.length ? `<p class="flag good">Everyone is on track.</p>${resolvedNow.length ? `<div class="set todo">${resolvedList(resolvedNow)}</div>` : ''}` : ''}
       ${people.length ? `<div id="dashCharts">${dashView(people, { onTrack, attention, pausedNow })}</div>` : ''}`;
     list.innerHTML = sorted.map((c) => { const s = c.summary || {}, fl = flags(c);
       return `<details class="client tile${fl.some((x) => x[0] === 'bad') ? ' needs' : ''}" data-cid="${c.id}"${cOpen.has(String(c.id)) ? ' open' : ''}>
@@ -1786,6 +1805,7 @@ async function renderClients() {
       <div class="acts">${c.planAt ? `<button type="button" data-edit="${c.id}">✏️ ${c.role === 'coach' ? 'Edit my plan' : 'Edit plan'}</button>` : ''}${c.role === 'coach' ? '' : `<button type="button" data-view="${c.id}">View their plan</button><button type="button" data-reset="${c.id}">New password</button><button type="button" data-off="${c.id}" data-now="${c.disabled ? 1 : 0}">${c.disabled ? 'Switch on' : 'Switch off'}</button><button type="button" class="danger" data-del="${c.id}" data-name="${esc(c.name)}">Delete</button>`}</div>
       ${c.role === 'coach' ? '' : waMenu(c)}
       ${c.intake ? `<details class="cpause"><summary>Their answers (${esc(fmt(c.intake.at.slice(0, 10), { day: 'numeric', month: 'short' }))})</summary>${answersList(c.intake)}</details>` : ''}
+      ${payBox(c)}
       ${c.role === 'coach' || !c.planAt ? '' : s.pause?.reason === 'payment' ? `<div class="acts"><button type="button" class="btn" data-payend="${c.id}:${s.pause.id}">▶️ Payment is in: end the pause</button></div>` : `<div class="acts"><button type="button" class="btn ghost" data-paypause="${c.id}" data-name="${esc(firstName(c.name))}">⏸️ Pause: payment late</button></div><p class="err" data-payerr="${c.id}" role="alert"></p>`}
       ${c.role === 'coach' ? '' : `<details class="cpause"><summary>Add a pause (holiday, illness, injury)</summary><div class="xadd">
         <label class="field">First day<input class="inp" type="date" data-pf value="${t}"></label><label class="field">Last day<input class="inp" type="date" data-pt value="${addDays(t, 6)}"></label>
@@ -1814,11 +1834,22 @@ async function renderClients() {
       const yes = !!b.dataset.gconf;
       try { await call('POST', `/api/coach/clients/${b.dataset.gconf || b.dataset.gundo}/guardian`, { confirmed: yes }); renderClients(); } catch (e) { alert(e.message); }
     };
-    for (const b of list.querySelectorAll('[data-paypause]')) b.onclick = async () => { // the terms: 7 days late, then the program waits
+    for (const b of document.querySelectorAll('#v-clients [data-paypause]')) b.onclick = async () => { // the terms: 7 days late, then the program waits (on the tile and in To do)
       if (!confirm(`Pause ${b.dataset.name}'s program for a late payment? Their next workout waits until you end the pause, and they can't end it themselves.`)) return;
-      const t0 = today(), err = list.querySelector(`[data-payerr="${b.dataset.paypause}"]`);
+      const t0 = today(), err = list.querySelector(`[data-payerr="${b.dataset.paypause}"]`), say = (m) => (err && list.contains(b) ? (err.textContent = m) : alert(m));
       try { await call('POST', `/api/coach/clients/${b.dataset.paypause}/pauses`, { from: t0, to: addDays(t0, 89), reason: 'payment', note: '' }); renderClients(); }
-      catch (e) { err.textContent = e.status === 409 ? 'They already have a pause now. End it first, then pause for the payment.' : e.message; }
+      catch (e) { say(e.status === 409 ? 'They already have a pause now. End it first, then pause for the payment.' : e.message); }
+    };
+    for (const b of document.querySelectorAll('#v-clients [data-paid]')) b.onclick = async () => { // a payment is in (the date on the tile, or today from To do)
+      const id = b.dataset.paid, inp = b.closest('.paybox')?.querySelector('[data-paydate]'), msg = list.querySelector(`[data-paymsg="${id}"]`);
+      b.disabled = true;
+      try { await call('POST', `/api/coach/clients/${id}/payments`, { date: inp?.value || today() }); renderClients(); }
+      catch (e) { b.disabled = false; if (msg && b.closest('.paybox')) msg.textContent = e.message; else alert(e.message); }
+    };
+    for (const b of list.querySelectorAll('[data-payundo]')) b.onclick = async () => {
+      const [cid, pid] = b.dataset.payundo.split(':');
+      if (!confirm(`Undo the payment of ${b.dataset.when}?`)) return;
+      try { await call('DELETE', `/api/coach/clients/${cid}/payments/${pid}`); renderClients(); } catch (e) { alert(e.message); }
     };
     for (const b of list.querySelectorAll('[data-payend]')) b.onclick = async () => {
       const [cid, pid] = b.dataset.payend.split(':');

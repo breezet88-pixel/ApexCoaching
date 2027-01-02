@@ -502,7 +502,7 @@ test('sign-up link: the account is made on the spot (a temporary password, then 
   assert.equal(cl.name, 'Lindi Dube'); assert.equal(cl.mustChange, true); assert.equal(cl.consent.version, PRIVACY_VERSION);
   assert.equal(cl.intake.via, 'signup'); assert.equal(cl.intake.package, 'full'); assert.equal(cl.intake.length, 8); assert.equal(cl.intake.phone, '27825551234');
   assert.equal(cl.intake.offer, offerOpen(saToday()) || undefined); assert.equal(cl.intake.welcomed, undefined);
-  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { newClients: 1, guardians: 0 });
+  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { payDue: 0, payLate: 0, newClients: 1, guardians: 0 });
   // they log in with the temporary password and choose their own
   const l = await loginAndSet(env, 'lindi', ok.body.tempPassword, 'Lind12', '5.5.5.6');
   const me = (await l('GET', '/api/me')).body;
@@ -512,7 +512,7 @@ test('sign-up link: the account is made on the spot (a temporary password, then 
   assert.equal((await l('POST', `/api/coach/clients/${cl.id}/welcomed`, { sent: true })).status, 403);
   const w = await c('POST', `/api/coach/clients/${cl.id}/welcomed`, { sent: true });
   assert.equal(w.status, 200); assert.equal(w.body.intake.welcomed, saToday()); assert.equal(w.body.intake.package, 'full');
-  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { newClients: 0, guardians: 0 });
+  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { payDue: 0, payLate: 0, newClients: 0, guardians: 0 });
   const again = await l('POST', '/api/intake', { ...ANSWERS, phone: '082 555 1234', package: 'once6', length: '3', via: 'coach', welcomed: null }); // changing their answers keeps where they came from and the welcome
   assert.equal(again.status, 200); assert.equal(again.body.intake.via, 'signup'); assert.equal(again.body.intake.welcomed, saToday());
   assert.equal((await c('POST', `/api/coach/clients/${cl.id}/welcomed`, { sent: false })).body.intake.welcomed, undefined);
@@ -631,3 +631,43 @@ test('late payment: only the coach can pause for it or end it; the client sees i
   s = (await c('GET', '/api/coach/clients')).body.clients.find((x) => x.id === made.client.id).summary;
   assert.equal(s.pause, null);
 });
+
+test('payments: the coach ticks them; the Clients tab counts payments due and late; a payment ends a late-payment pause; undo; gone with the client', async () => {
+  const env = fresh(), c = await coach(env), pub = client(env, '9.9.7.1');
+  const t = saToday(), at = (n) => new Date(Date.parse(t) + n * 864e5).toISOString().slice(0, 10);
+  const monthAgo = (n) => { const d = new Date(Date.parse(t)); d.setUTCMonth(d.getUTCMonth() - 1); return new Date(d.getTime() + n * 864e5).toISOString().slice(0, 10); };
+  const a = await pub('POST', '/api/signup', { ...SIGNUP, package: 'full', length: 8, version: PRIVACY_VERSION }); assert.equal(a.status, 201);
+  const id = (await c('GET', '/api/coach/clients')).body.clients.find((x) => x.username === a.body.username).id, url = `/api/coach/clients/${id}/payments`;
+  assert.deepEqual((await c('GET', '/api/coach/clients')).body.clients.find((x) => x.id === id).payments, []);
+  // checked
+  for (const [date, code] of [['2027-13-01', 'bad_date'], ['2027-02-30', 'bad_date'], ['soon', 'bad_date'], [at(1), 'future'], [at(-500), 'too_old']]) assert.equal((await c('POST', url, { date })).body.error, code, date);
+  assert.equal((await c('POST', '/api/coach/clients/1/payments', {})).body.error, 'coach_account');
+  assert.equal((await c('POST', '/api/coach/clients/999/payments', {})).status, 404);
+  assert.equal((await pub('POST', url, {})).status, 401); // only the coach
+  // the first payment a month ago, less 5 days: the next one was due 5 days ago (in the grace): due
+  const p1 = await c('POST', url, { date: monthAgo(-5) }); assert.equal(p1.status, 201); assert.deepEqual(p1.body.payments.map((p) => p.on), [monthAgo(-5)]);
+  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { payDue: 1, payLate: 0, newClients: 1, guardians: 0 });
+  // undo it and tick it 10 days earlier: late
+  assert.equal((await c('DELETE', `${url}/${p1.body.payments[0].id}`)).status, 200); assert.equal((await c('DELETE', `${url}/${p1.body.payments[0].id}`)).status, 404);
+  await c('POST', url, { date: monthAgo(-10) });
+  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { payDue: 0, payLate: 1, newClients: 1, guardians: 0 });
+  // the coach pauses their program for the late payment; the next payment ends the pause and clears the flag
+  await c('PUT', `/api/coach/clients/${id}/plan`, { plan });
+  const pz = await c('POST', `/api/coach/clients/${id}/pauses`, { from: t, to: at(89), reason: 'payment', note: '' }); assert.equal(pz.status, 201);
+  const p2 = await c('POST', url, {}); assert.equal(p2.status, 201); assert.equal(p2.body.pauseEnded, true); assert.deepEqual(p2.body.payments.map((p) => p.on), [monthAgo(-10), t]);
+  const cl = (await c('GET', '/api/coach/clients')).body.clients.find((x) => x.id === id);
+  assert.equal(cl.summary.pause, null); assert.equal(cl.payments.length, 2);
+  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { payDue: 0, payLate: 0, newClients: 1, guardians: 0 });
+  // a switched-off client isn't counted; their own download has the dates; deleting the client deletes them
+  assert.ok((await c('GET', '/api/coach/backup')).body.tables.payments.length === 2);
+  const me = await loginAndSet(env, a.body.username, a.body.tempPassword, 'Lind12', '9.9.7.2');
+  assert.deepEqual((await me('GET', '/api/export')).body.payments, [monthAgo(-10), t]);
+  assert.equal((await me('POST', url, {})).status, 403); // clients can't tick their own
+  await env.DB.prepare("DELETE FROM payments WHERE paid_on = ?").bind(t).run(); // late again
+  assert.equal((await c('GET', '/api/coach/pending')).body.payLate, 1);
+  await c('POST', `/api/coach/clients/${id}/disable`, { disabled: true });
+  assert.equal((await c('GET', '/api/coach/pending')).body.payLate, 0);
+  assert.equal((await c('DELETE', `/api/coach/clients/${id}`)).status, 200);
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM payments').first()).n, 0);
+});
+

@@ -128,7 +128,7 @@ ${packagesList(c.offerOpen)}
 Reply with the option you'd like and I'll build your next program.
 
 ${SIGN}`,
-  monthly: (c) => { const p = PACKAGES[c.pkg] || PACKAGES.full, L = lenOf(c.pkg, c.len); return `Hi ${c.first}! A friendly reminder that this month's payment for your ${p.short} package (${rands(p.rand)}) is due.${offerFor(c.pkg, c.offer) && L ? ` You pay for ${L} months and train for ${L + 1} 🎁` : ''}
+  monthly: (c) => { const p = PACKAGES[c.pkg] || PACKAGES.full, L = lenOf(c.pkg, c.len); return `Hi ${c.first}! A friendly reminder that this month's payment for your ${p.short} package (${rands(p.rand)}) is due${c.payDue ? ` on ${c.payDue}` : ''}.${offerFor(c.pkg, c.offer) && L ? ` You pay for ${L} months and train for ${L + 1} 🎁` : ''}
 
 ${bankBlock(c)}
 Please send me the proof of payment here. Thank you!

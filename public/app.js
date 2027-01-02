@@ -1103,7 +1103,8 @@ $('wNext').onclick = () => { weekRef = addDays(weekRef, 7); renderWeek(); };
 const moveMonth = (k) => { const [y, m] = monthRef.split('-').map(Number); monthRef = iso(new Date(y, m - 1 + k, 1)).slice(0, 7); renderMonth(); };
 $('mPrev').onclick = () => moveMonth(-1);
 $('mNext').onclick = () => moveMonth(1);
-addEventListener('hashchange', () => { if (me && !$('s-app').hidden) refresh(false); else if (publicPage()) showPublic(); else if (!$('s-join').hidden) show('login'); });
+// the sign-up and friend links open from anywhere (logged in too); leaving them starts the app again (the app, or the log-in screen)
+addEventListener('hashchange', () => { if (publicPage()) showPublic(); else if (!$('s-join').hidden) location.reload(); else if (me && !$('s-app').hidden) refresh(false); });
 document.addEventListener('keydown', (e) => {
   if (e.target.closest('input,textarea,select') || !S.plan) return;
   if (view() === 'week' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { weekRef = addDays(weekRef, e.key === 'ArrowLeft' ? -7 : 7); renderWeek(); }

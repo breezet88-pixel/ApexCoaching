@@ -110,7 +110,7 @@ Questions? Just WhatsApp me.
 
 ${SIGN}`,
   checkin: (c) => `Hi ${c.first}, time for your weekly check-in 💪
-${c.week != null ? `\nThis week in the app: ${s(c.week, 'workout')} done.\n` : ''}
+${c.lastWeek != null ? `\nLast week in the app: ${s(c.lastWeek, 'workout')} done.\n` : c.week != null ? `\nThis week in the app: ${s(c.week, 'workout')} done.\n` : ''}
 Please reply with:
 1. How did the workouts feel: easy, just right or hard?
 2. Any pain or niggles?

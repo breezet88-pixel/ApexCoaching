@@ -374,6 +374,7 @@ async function summaryOf(env, userId) {
   // days paused on this plan (the plan covers the package), booked ones too; a late-payment pause doesn't count. The terms allow 2 weeks per package
   const pd = new Set(); for (const p of pz) if (p.reason !== 'payment') for (let d = plan.start && p.from_d < plan.start ? plan.start : p.from_d, k = 0; d <= p.to_d && k < 800; d = dayAdd(d, 1), k++) pd.add(d);
   out.pauseDays = pd.size;
+  out.start = plan.start || null; out.lastWeek = weeks[6]; // for the Monday check-in: workouts done last week (Monday to Sunday)
   let cur = 0; while (w[cur]?.finished || w[cur]?.moved) cur++;
   // skipped in the last 14 days (newest first) and a test day moved to later: the coach sees the reasons
   out.skips = Object.values(w).filter((x) => x?.skipped && x.date >= dayAdd(t, -13)).sort((a, b) => (a.date < b.date ? 1 : -1)).map((x) => ({ date: x.date, reason: x.skipped.reason, note: x.skipped.note || '' }));

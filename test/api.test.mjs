@@ -295,7 +295,7 @@ test('pauses: checked, no overlaps, end early; paused days are not missed on the
   assert.equal((await s('POST', '/api/pauses', { from: at(1), to: at(4), reason: 'holiday' })).status, 409);
   let d = (await c('GET', '/api/coach/clients')).body.clients.find((x) => x.id === made.client.id).summary;
   assert.equal(d.quietDays, 0); // the days since the last workout are all paused
-  assert.deepEqual(d.pause, { to: at(1), reason: 'illness' });
+  assert.deepEqual(d.pause, { id: ill.body.pauses[0].id, to: at(1), reason: 'illness' });
   assert.equal(d.days14, 3); assert.equal(d.pct14, 100); assert.equal(d.streak, 3);
   // end it now: the last paused day becomes yesterday
   const end = await s('PATCH', `/api/pauses/${id}`);
@@ -589,4 +589,46 @@ test('the January offer is kept with the answers of anyone who signs up or answe
   const first = await o('POST', '/api/intake', { ...ANSWERS, package: 'coach2' });
   assert.equal(first.body.intake.length, 2); // coaching: always 2 months
   assert.equal(first.body.intake.offer, offerOpen(saToday()) || undefined);
+});
+
+// ---------- under 18: a parent or guardian agrees; 13 or older ----------
+test('under 18: the parent or guardian is needed (name, WhatsApp number, their consent); under 13 is refused; adults are not asked', async () => {
+  const env = fresh(), c = await coach(env), pub = client(env, '9.9.5.1');
+  const y = +saToday().slice(0, 4), base = { ...SIGNUP, name: 'Sipho Dube', phone: '083 777 0001', version: PRIVACY_VERSION };
+  const teen = { ...base, dob: `${y - 15}-01-01` }, parent = { guardian: 'Thandi  Dube', guardianPhone: '083 777 0002', guardianOk: true };
+  assert.equal((await pub('POST', '/api/signup', { ...base, dob: `${y - 12}-01-01`, ...parent })).body.error, 'young');
+  const e = async (extra) => (await pub('POST', '/api/signup', { ...teen, ...parent, ...extra })).body;
+  assert.equal((await e({ guardian: '' })).error, 'guardian');
+  assert.equal((await e({ guardianPhone: '12' })).error, 'guardianPhone');
+  assert.equal((await e({ guardianOk: false })).error, 'guardianOk');
+  assert.match((await e({ guardianOk: 'yes' })).message, /tick the box/);
+  assert.equal((await pub('POST', '/api/signup', { ...teen, ...parent })).status, 201);
+  const su = (await c('GET', '/api/coach/signups')).body.signups[0];
+  assert.equal(su.intake.guardian, 'Thandi Dube'); assert.equal(su.intake.guardianPhone, '27837770002'); assert.equal(su.intake.guardianOk, true);
+  // an adult: the parent fields are not kept
+  assert.equal((await client(env, '9.9.5.2')('POST', '/api/signup', { ...base, phone: '083 777 0003', ...parent })).status, 201);
+  const adult = (await c('GET', '/api/coach/signups')).body.signups.find((x) => x.phone === '27837770003');
+  assert.equal(adult.intake.guardian, undefined); assert.equal(adult.intake.guardianOk, undefined);
+  // the in-app questions follow the same rule
+  const made = await newClient(env, c, 'Lwazi Teen'), l = await loginAndSet(env, made.client.username, made.tempPassword, 'Lwaz12', '9.9.5.3');
+  assert.equal((await l('POST', '/api/intake', { ...ANSWERS, dob: `${y - 16}-06-01` })).body.error, 'guardian');
+  assert.equal((await l('POST', '/api/intake', { ...ANSWERS, dob: `${y - 16}-06-01`, ...parent })).body.intake.guardian, 'Thandi Dube');
+});
+
+// ---------- late payment (the terms): only the coach pauses and ends it ----------
+test('late payment: only the coach can pause for it or end it; the client sees it but cannot remove it', async () => {
+  const env = fresh(), c = await coach(env);
+  const made = await newClient(env, c, 'Pat Pay'), p = await loginAndSet(env, made.client.username, made.tempPassword, 'Patp12', '9.9.4.1');
+  const t = saToday(), plus = (n) => new Date(Date.parse(t) + n * 864e5).toISOString().slice(0, 10);
+  assert.equal((await p('POST', '/api/pauses', { from: t, to: plus(5), reason: 'payment' })).body.error, 'reason'); // not the client
+  const made2 = await c('POST', `/api/coach/clients/${made.client.id}/pauses`, { from: t, to: plus(89), reason: 'payment', note: '' });
+  assert.equal(made2.status, 201); const id = made2.body.pauses[0].id;
+  assert.equal((await p('GET', '/api/me')).body.body.pauses[0].reason, 'payment');
+  assert.equal((await p('DELETE', `/api/pauses/${id}`)).status, 403);
+  const end = await p('PATCH', `/api/pauses/${id}`); assert.equal(end.status, 403); assert.match(end.body.message, /once your payment is in/);
+  let s = (await c('GET', '/api/coach/clients')).body.clients.find((x) => x.id === made.client.id).summary;
+  assert.deepEqual(s.pause, { id, to: plus(89), reason: 'payment' });
+  assert.equal((await c('PATCH', `/api/coach/clients/${made.client.id}/pauses/${id}`)).status, 200); // the payment is in
+  s = (await c('GET', '/api/coach/clients')).body.clients.find((x) => x.id === made.client.id).summary;
+  assert.equal(s.pause, null);
 });

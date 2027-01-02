@@ -1,7 +1,7 @@
 // Apex Coaching app: log in, follow your plan in order, log every set, see your progress.
 // The coach also gets a Clients tab: create accounts, reset passwords, look at each client's log.
 import { workout as planWorkout, planWorkouts, fieldsFor, blockLength, blockStart, cyclesPerBlock, testEvery, phaseOf, DEFAULT_NOTES, vo2max, e1rm, suggestKg, TEST_LIFTS, TEST_MOVES, TEST_GUIDE, SKINFOLD_SITES, bodyFat, ageOn, stampDone, asDone, planMoves, swapEverywhere } from './plan.js';
-import { PACKAGES, OFFERED, MAX_6WEEK, pkgLine, lenOf, rands, normPhone, phoneShow, OFFER, offerOpen, offerFor, offerText } from './packages.js';
+import { PACKAGES, OFFERED, MAX_6WEEK, pkgLine, lenOf, rands, MIN_AGE, ADULT, normPhone, phoneShow, OFFER, offerOpen, offerFor, offerText } from './packages.js';
 import { MSG, ASK, SHARE, TILE_MSGS, waTo, packagesList, friendLink } from './messages.js';
 
 // ---------- small helpers ----------
@@ -56,7 +56,9 @@ const where = (t) => (t.where && S.plan.where?.[t.where]) || '';
 
 // where every workout falls: finished ones on the day they were finished, the rest from today on, one a day
 // ---------- pauses: holiday, illness, injury. The plan waits and the days don't count as missed ----------
-const REASON = { holiday: 'Holiday', illness: 'Illness', injury: 'Injury', other: 'Other' };
+const REASON = { holiday: 'Holiday', illness: 'Illness', injury: 'Injury', other: 'Other', payment: 'Payment late' };
+const reasonOpts = () => Object.entries(REASON).filter(([k]) => k !== 'payment').map(([k, v]) => `<option value="${k}">${v}</option>`).join(''); // payment: only the coach's button
+const payPaused = () => !S.readOnly && pauseOn(today())?.reason === 'payment';
 const pausesOf = () => (S.body || EMPTY_BODY).pauses || [];
 const pauseOn = (d) => pausesOf().find((p) => d >= p.from && d <= p.to) || null;
 function timeline() {
@@ -191,11 +193,11 @@ function renderPauses() {
   const t = today(), list = pausesOf().slice().reverse();
   box.innerHTML = `${list.length ? `<ul class="xlist">${list.map((p) => { const now = t >= p.from && t <= p.to, past = p.to < t;
       return `<li><span><b>${esc(REASON[p.reason])}</b> · ${esc(dm(p.from))}${p.to !== p.from ? ` to ${esc(dm(p.to))}` : ''}${now ? ' · <b>now</b>' : past ? '' : ' · coming up'}${p.note ? `<br><small>${esc(p.note)}</small>` : ''}</span>
-        <span>${now ? `<button type="button" class="linkish" data-pend="${p.id}">End now</button>` : ''}<button type="button" class="linkish" data-pdel="${p.id}">Delete</button></span></li>`; }).join('')}</ul>` : ''}
+        <span>${p.reason === 'payment' ? '<small>Coach Breeze ends it once your payment is in.</small>' : `${now ? `<button type="button" class="linkish" data-pend="${p.id}">End now</button>` : ''}<button type="button" class="linkish" data-pdel="${p.id}">Delete</button>`}</span></li>`; }).join('')}</ul>` : ''}
     <div class="xadd">
       <label class="field">First day<input class="inp" id="pFrom" type="date" value="${t}" min="${addDays(t, -60)}"></label>
       <label class="field">Last day<input class="inp" id="pTo" type="date" value="${addDays(t, 6)}" min="${addDays(t, -60)}"></label>
-      <label class="field">Reason<select class="inp" id="pWhy"><option value="">Choose</option>${Object.entries(REASON).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+      <label class="field">Reason<select class="inp" id="pWhy"><option value="">Choose</option>${reasonOpts()}</select></label>
       <label class="field">Note (optional)<input class="inp" id="pNote" maxlength="120" placeholder="e.g. Durban, back on the 12th"></label>
       <button type="button" class="btn ghost" id="pAdd">Pause my plan</button>
     </div><p class="err" id="paErr" role="alert"></p>`;
@@ -225,6 +227,16 @@ const pkgBonus = (k) => (offerNow() && OFFER.pkgs.includes(k) ? `<span class="bo
 // the package cards: to choose from (sign-up) or to read (friend page); the offer shows while it runs
 const pkgCards = (pick) => `<div class="pkgs">${OFFERED.map((k) => { const p = PACKAGES[k]; return `<${pick ? 'label' : 'div'} class="pkg${pick ? '' : ' ro'}">${pick ? `<input type="radio" name="package" value="${k}" required>` : ''}<span><b>Option ${p.n}: ${esc(p.name)}</b><span class="price">${esc(p.price)}</span><ul>${p.what.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>${pkgBonus(k)}</span></${pick ? 'label' : 'div'}>`; }).join('')}</div>${pick ? lenFields() : ''}`;
 // show the length choice for the package picked, and what it costs
+// under 18: ask for the parent or guardian (shown from the date of birth)
+function bindMinor(f) {
+  const dob = f.elements.dob, box = f.querySelector('.minor'); if (!dob || !box) return;
+  const sync = () => {
+    const age = dob.value ? ageOn(dob.value, today()) : null, minor = age != null && age >= MIN_AGE && age < ADULT;
+    box.hidden = !minor; f.querySelector('.err.young').hidden = !(age != null && age < MIN_AGE);
+    for (const n of ['guardian', 'guardianPhone', 'guardianOk']) f.elements[n].required = minor;
+  };
+  dob.addEventListener('input', sync); dob.addEventListener('change', sync); sync();
+}
 function bindPkg(f) {
   const sync = () => {
     const k = f.querySelector('input[name=package]:checked')?.value ?? f.elements.package?.value ?? '';
@@ -233,7 +245,7 @@ function bindPkg(f) {
     const p = PACKAGES[k]; // "Total: R4,800 (R600 a month for 8 months)" or "Total: R1,000 once-off (12 weeks)"
     t.textContent = !k ? '' : !L ? (k === 'once6' ? `Type a number from 1 to ${MAX_6WEEK}.` : '') : p.monthly ? `Total: ${rands(p.rand * L)} (${p.price} for ${L} months).${offerNow() && OFFER.pkgs.includes(k) ? ` 🎁 January offer: you train for ${L + 1} months.` : ''}` : `Total: ${rands(p.rand * L)} once-off (${L * 6} weeks).`;
   };
-  f.addEventListener('change', sync); f.addEventListener('input', sync); sync();
+  f.addEventListener('change', sync); f.addEventListener('input', sync); sync(); bindMinor(f);
 }
 const loadFail = (title, retry) => { $('joinBox').innerHTML = `<div class="logo">${LOGO}<h1>${title}</h1></div><p class="err">Could not reach the server. Check your connection.</p><button type="button" class="btn" id="jRetry">Try again</button>`; $('jRetry').onclick = retry; };
 async function showJoin(code = '') {
@@ -377,7 +389,7 @@ function intakeFields(a = {}) {
     <label class="field">Your main goal<select class="inp" name="goal" required><option value="">Choose</option>${GOALS.map((g) => `<option ${a.goal === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
     <label class="field">More about your goal (optional)<textarea class="inp" name="goalMore" maxlength="300" placeholder="e.g. Fit into my suit by June, run 5 km">${val('goalMore')}</textarea></label>
     <div class="xadd">
-      <label class="field">Date of birth<input class="inp" type="date" name="dob" required value="${val('dob', p.dob || '')}" max="${addDays(today(), -3650)}"></label>
+      <label class="field">Date of birth<input class="inp" type="date" name="dob" required value="${val('dob', p.dob || '')}" max="${+today().slice(0, 4) - MIN_AGE}${today().slice(4)}"></label>
       <label class="field">Sex<select class="inp" name="sex" required><option value="">Choose</option>${opt({ male: 'Male', female: 'Female' }, a.sex || p.sex)}</select></label>
       <label class="field">Height (cm)<input class="inp" type="number" inputmode="numeric" name="heightCm" min="100" max="250" required value="${val('heightCm', p.heightCm || '')}"></label>
       <label class="field">Weight (kg)<input class="inp" type="number" inputmode="decimal" name="weightKg" min="20" max="400" step="0.1" required value="${val('weightKg')}"></label>
@@ -386,6 +398,15 @@ function intakeFields(a = {}) {
       <label class="field">Time for a session<select class="inp" name="mins"><option value="">Choose</option>${[30, 45, 60, 75, 90].map((m) => `<option value="${m}" ${+a.mins === m ? 'selected' : ''}>${m} min</option>`).join('')}</select></label>
       <label class="field">Where will you train?<select class="inp" name="where" required><option value="">Choose</option>${opt(WHERE, a.where)}</select></label>
     </div>
+    <div class="minor set" hidden>
+      <p><b>Under 18?</b> Your parent or guardian must agree. Coach Breeze will WhatsApp them to confirm before your program starts.</p>
+      <div class="xadd">
+        <label class="field">Parent or guardian's full name<input class="inp" name="guardian" maxlength="80" autocomplete="off" value="${val('guardian')}"></label>
+        <label class="field">Their WhatsApp number<input class="inp" name="guardianPhone" type="tel" inputmode="tel" maxlength="20" placeholder="e.g. 082 123 4567" value="${esc(a.guardianPhone ? phoneShow(a.guardianPhone) : '')}"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="guardianOk" ${a.guardianOk ? 'checked' : ''}> My parent or guardian agrees to me signing up for Apex Coaching, and to the terms.</label>
+    </div>
+    <p class="err young" hidden>You must be ${MIN_AGE} or older to sign up for Apex Coaching.</p>
     <label class="field">Kit you have at home (if you train at home)<textarea class="inp" name="kit" maxlength="400" placeholder="e.g. Dumbbells 2 to 12 kg, bench, bands, mat">${val('kit')}</textarea></label>
     <fieldset class="health"><legend>Health check: answer each one</legend>
       ${HEALTH.map((q, i) => `<div class="hq"><span>${i + 1}. ${esc(q)}</span><span class="yn"><label><input type="radio" name="h${i}" value="no" required ${a.health?.[i] === 'no' ? 'checked' : ''}> No</label><label><input type="radio" name="h${i}" value="yes" ${a.health?.[i] === 'yes' ? 'checked' : ''}> Yes</label></span></div>`).join('')}
@@ -396,7 +417,7 @@ function intakeFields(a = {}) {
     <label class="field">Moves or training you like or don't like (optional)<textarea class="inp" name="likes" maxlength="400">${val('likes')}</textarea></label>
     <label class="field">When would you like to start? (optional)<input class="inp" type="date" name="start" value="${val('start')}" min="${today()}"></label>`;
 }
-const formAnswers = (f) => { const d = Object.fromEntries(new FormData(f)); d.length = d.package === 'once6' ? d.len_once6 : d.package === 'full' ? d.len_full : d.package ? 2 : ''; delete d.len_once6; delete d.len_full; d.health = HEALTH.map((_, i) => d['h' + i] || ''); for (let i = 0; i < HEALTH.length; i++) delete d['h' + i]; return d; };
+const formAnswers = (f) => { const d = Object.fromEntries(new FormData(f)); d.length = d.package === 'once6' ? d.len_once6 : d.package === 'full' ? d.len_full : d.package ? 2 : ''; delete d.len_once6; delete d.len_full; d.guardianOk = !!f.elements.guardianOk?.checked; d.health = HEALTH.map((_, i) => d['h' + i] || ''); for (let i = 0; i < HEALTH.length; i++) delete d['h' + i]; return d; };
 function bindIntake(box, done) { // box: where the form is (the waiting screen and My profile can both have one)
   const f = box.querySelector('form.qform'); if (!f) return; const qErr = f.querySelector('.qerr'); bindPkg(f);
   f.onsubmit = async (e) => {
@@ -407,7 +428,7 @@ function bindIntake(box, done) { // box: where the form is (the waiting screen a
 }
 function answersList(a) {
   if (!a) return '';
-  const rows = [['Package', pkgLine(a.package, a.length)], ['WhatsApp', phoneShow(a.phone)], ['Shared by', a.from || ''], ['Goal', `${a.goal}${a.goalMore ? `: ${a.goalMore}` : ''}`], ['Date of birth', a.dob ? long(a.dob) : ''], ['Sex', a.sex === 'male' ? 'Male' : a.sex === 'female' ? 'Female' : ''], ['Height', a.heightCm ? `${a.heightCm} cm` : ''], ['Weight', a.weightKg ? `${a.weightKg} kg` : ''],
+  const rows = [['Package', pkgLine(a.package, a.length)], ['WhatsApp', phoneShow(a.phone)], ['Parent or guardian', a.guardian ? `${a.guardian} (${phoneShow(a.guardianPhone)})` : ''], ['Shared by', a.from || ''], ['Goal', `${a.goal}${a.goalMore ? `: ${a.goalMore}` : ''}`], ['Date of birth', a.dob ? long(a.dob) : ''], ['Sex', a.sex === 'male' ? 'Male' : a.sex === 'female' ? 'Female' : ''], ['Height', a.heightCm ? `${a.heightCm} cm` : ''], ['Weight', a.weightKg ? `${a.weightKg} kg` : ''],
     ['Training', YEARS[a.years] || ''], ['Days a week', a.days || ''], ['Session', a.mins ? `${a.mins} min` : ''], ['Where', WHERE[a.where] || ''], ['Home kit', a.kit], ['Injuries', a.injuries], ['Medical', a.medical], ['Likes / dislikes', a.likes], ['Start', a.start ? long(a.start) : '']];
   const yes = healthYes(a);
   const hx = a.health ? (yes.length ? `<div class="flag bad"><b>Health check: ${yes.length} yes</b><ul>${yes.map((q) => `<li>${esc(q)}</li>`).join('')}</ul>Ask for a doctor's go-ahead before they start.</div>` : '<p class="flag good">Health check: no to every question.</p>') : '';
@@ -481,7 +502,7 @@ function renderHeader() {
   const ticked = w.list.filter((_, i) => rec?.items?.[i]?.done).length;
   const t = today(), when = T.dateOf[cur] === t ? 'Today' : T.dateOf[cur] > t ? short(T.dateOf[cur]) : 'Waiting for you';
   $('today').innerHTML = `<p class="when">Up next · ${esc(when)}${where(w.type) ? ` · ${esc(where(w.type))}` : ''}</p>
-    ${pauseOn(t) ? `<p class="pausebar">⏸️ Paused until ${esc(long(pauseOn(t).to))} (${esc(REASON[pauseOn(t).reason].toLowerCase())}). Your plan waits. You can still train if you feel up to it.${S.readOnly ? '' : ` <button type="button" class="linkish" data-pend="${pauseOn(t).id}">End the pause now</button>`}</p>` : ''}
+    ${payPaused() ? `<p class="pausebar">⏸️ <b>Your program is paused: your monthly payment is more than 7 days late.</b> It carries on as soon as Coach Breeze has your payment. <a href="${esc(waTo(coachPhone, ASK.paid({ name: me?.name || '', pkg: S.intake?.package, len: S.intake?.length })))}" target="_blank" rel="noopener">💬 I've paid</a></p>` : pauseOn(t) ? `<p class="pausebar">⏸️ Paused until ${esc(long(pauseOn(t).to))} (${esc(REASON[pauseOn(t).reason].toLowerCase())}). Your plan waits. You can still train if you feel up to it.${S.readOnly ? '' : ` <button type="button" class="linkish" data-pend="${pauseOn(t).id}">End the pause now</button>`}</p>` : ''}
     <h2>${esc(w.type.name)}${w.extra ? `: ${esc(w.extra.title)}` : ''}</h2>
     <span class="chip" style="background:${esc(w.type.c)};color:${esc(w.type.t)}">${esc(w.deload ? 'Deload: lighter' : String(w.type.focus || '').split('.')[0])}</span>
     <p class="sum">${esc(summaryLine(w))}</p>
@@ -506,7 +527,8 @@ setInterval(refreshPending, 5 * 60e3);
 function renderHome() {
   const t = today(), mon = mondayOf(t), b = S.body || EMPTY_BODY, ws = b.weights || [], R = report(0);
   $('homeTitle').textContent = S.readOnly ? `${firstName(S.who.name)}'s dashboard` : 'My dashboard';
-  const coachNote = S.readOnly ? '' : me?.role === 'coach' ? '<div id="pendNote"></div>' : S.intake && !S.intake.phone ? '<a class="set newnote" href="#profile">📱 <b>Add your WhatsApp number</b> so Coach Breeze can reply to you: My profile, My answers ›</a>' : '';
+  const payNote = payPaused() ? `<p class="pausebar">⏸️ <b>Your program is paused: your monthly payment is more than 7 days late.</b> It carries on as soon as Coach Breeze has your payment. <a href="${esc(waTo(coachPhone, ASK.paid({ name: me?.name || '', pkg: S.intake?.package, len: S.intake?.length })))}" target="_blank" rel="noopener">💬 I've paid</a></p>` : '';
+  const coachNote = S.readOnly ? '' : me?.role === 'coach' ? '<div id="pendNote"></div>' : payNote ? payNote : S.intake && !S.intake.phone ? '<a class="set newnote" href="#profile">📱 <b>Add your WhatsApp number</b> so Coach Breeze can reply to you: My profile, My answers ›</a>' : '';
   const all = doneList(), weekDays = new Set(all.filter((x) => x.date >= mon && x.date <= t).map((x) => x.date)).size;
   const total = planWorkouts(S.plan), left = Math.max(0, total - T.cur);
   const end = T.dateOf[total - 1] || (left ? addDays(T.dateOf[T.cur], left - 1) : all.at(-1)?.date);
@@ -787,6 +809,11 @@ function renderDetail() {
   }
   const n = sel.n, w = workout(n), cur = T.cur, r = rec(n);
   const status = r?.finished ? 'done' : isOpen(n) ? 'current' : 'locked';
+  if (status === 'current' && payPaused()) { // the terms: after 7 days late, the program waits until the payment is in
+    box.style.setProperty('--c', 'var(--line)');
+    box.innerHTML = `<h2>Your program is paused</h2><p class="pausebar">Your monthly payment is more than 7 days late, so your next workout waits. It carries on as soon as Coach Breeze has your payment.</p><a class="btn wa" href="${esc(waTo(coachPhone, ASK.paid({ name: me?.name || '', pkg: S.intake?.package, len: S.intake?.length })))}" target="_blank" rel="noopener">💬 I've paid</a>`;
+    return;
+  }
   const date = T.dateOf[n];
   box.style.setProperty('--c', w.type.c);
   const fixing = status === 'done' && fixes.has(n); // a finished workout opens for changes only with "Fix a mistake"
@@ -1676,8 +1703,10 @@ function animateDash(chartsOnly) {
   $('dash').onpointermove = show; $('dash').onpointerdown = show; $('dash').onpointerleave = () => { tip.hidden = true; };
 }
 // which messages suit a client's package (no package chosen: all of them)
-const msgFits = (k, pkg) => !pkg || (k === 'checkin' ? pkg !== 'once6' : k === 'monthly' ? !!PACKAGES[pkg]?.monthly : true);
-const contactRows = (c) => `${c.intake?.phone ? `<li><span>WhatsApp</span><span><a href="${esc(waTo(c.intake.phone, `Hi ${firstName(c.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(c.intake.phone))}</a></span></li>` : ''}${c.intake?.package ? `<li><span>Package</span><span>${esc(pkgLine(c.intake.package, c.intake.length))}${offerFor(c.intake.package, c.intake.offer) ? `<br>🎁 ${esc(offerText(c.intake.package, c.intake.length))} (${esc(OFFER.label)})` : ''}</span></li>` : ''}${c.intake?.from ? `<li><span>Shared by</span><span>${esc(c.intake.from)}</span></li>` : ''}`;
+const msgFits = (k, pkg) => !pkg || (k === 'checkin' ? pkg !== 'once6' : k === 'monthly' || k === 'latePause' ? !!PACKAGES[pkg]?.monthly : true);
+// under 18: the parent or guardian, with a button to ask them to confirm
+const guardianRow = (a, name) => (a?.guardian ? `<li><span>Under 18</span><span>Parent or guardian: ${esc(a.guardian)}<br><a href="${esc(waTo(a.guardianPhone, MSG.guardian({ guardian: a.guardian, name })))}" target="_blank" rel="noopener">💬 Ask ${esc(firstName(a.guardian))} to confirm (${esc(phoneShow(a.guardianPhone))})</a></span></li>` : '');
+const contactRows = (c) => `${guardianRow(c.intake, c.name)}${c.intake?.phone ? `<li><span>WhatsApp</span><span><a href="${esc(waTo(c.intake.phone, `Hi ${firstName(c.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(c.intake.phone))}</a></span></li>` : ''}${c.intake?.package ? `<li><span>Package</span><span>${esc(pkgLine(c.intake.package, c.intake.length))}${offerFor(c.intake.package, c.intake.offer) ? `<br>🎁 ${esc(offerText(c.intake.package, c.intake.length))} (${esc(OFFER.label)})` : ''}</span></li>` : ''}${c.intake?.from ? `<li><span>Shared by</span><span>${esc(c.intake.from)}</span></li>` : ''}`;
 function waMenu(c) {
   const ctx = msgCtx(c), phone = phoneOf(c);
   return `<details class="cpause wam"><summary>💬 WhatsApp messages</summary>
@@ -1735,8 +1764,8 @@ function renderSignups(list) {
   const day = (at) => fmt(at.slice(0, 10), { day: 'numeric', month: 'short' });
   box.innerHTML = `<div class="set signups"><h3>New sign-ups (${list.length})</h3><p class="meta">From your sign-up link. When they ask for the banking details, tap <b>Send the banking details</b>. Create their profile, then send them their log-in (it has the payment details too).</p>
     ${list.map((x) => { const a = x.intake, hy = healthYes(a).length;
-      return `<details class="su"><summary><b>${esc(x.name)}</b> · ${esc(PACKAGES[a.package] ? `Option ${PACKAGES[a.package].n}` : 'No package')} · ${esc(day(x.at))}${hy ? ' <span class="pill bad">Health check</span>' : ''}</summary>
-        <ul class="info dsum"><li><span>WhatsApp</span><span><a href="${esc(waTo(x.phone, `Hi ${firstName(x.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(x.phone))}</a></span></li><li><span>Package</span><span>${esc(pkgLine(a.package, a.length))}${offerFor(a.package, a.offer) ? `<br>🎁 ${esc(offerText(a.package, a.length))} (${esc(OFFER.label)})` : ''}</span></li>${a.from ? `<li><span>Shared by</span><span>${esc(a.from)}</span></li>` : a.invited ? '<li><span>Came through</span><span>A friend\'s link, with your code</span></li>' : ''}<li><span>Signed up</span><span>${esc(long(x.at.slice(0, 10)))}</span></li></ul>
+      return `<details class="su"><summary><b>${esc(x.name)}</b> · ${esc(PACKAGES[a.package] ? `Option ${PACKAGES[a.package].n}` : 'No package')} · ${esc(day(x.at))}${hy ? ' <span class="pill bad">Health check</span>' : ''}${a.guardian ? ' <span class="pill warn">Under 18</span>' : ''}</summary>
+        <ul class="info dsum">${guardianRow(a, x.name)}<li><span>WhatsApp</span><span><a href="${esc(waTo(x.phone, `Hi ${firstName(x.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(x.phone))}</a></span></li><li><span>Package</span><span>${esc(pkgLine(a.package, a.length))}${offerFor(a.package, a.offer) ? `<br>🎁 ${esc(offerText(a.package, a.length))} (${esc(OFFER.label)})` : ''}</span></li>${a.from ? `<li><span>Shared by</span><span>${esc(a.from)}</span></li>` : a.invited ? '<li><span>Came through</span><span>A friend\'s link, with your code</span></li>' : ''}<li><span>Signed up</span><span>${esc(long(x.at.slice(0, 10)))}</span></li></ul>
         <div class="acts"><a class="btn wa" href="${esc(waTo(x.phone, MSG.payment({ first: firstName(x.name), name: x.name, pkg: a.package, len: a.length, offer: !!a.offer, offerOpen: offerNow(), bank: coachSet.bank || '' })))}" target="_blank" rel="noopener">💬 Send the banking details</a></div>
         <details class="cpause"><summary>Their answers</summary>${answersList(a)}</details>
         <div class="xadd"><label class="field">Username (optional: made from the name)<input class="inp" data-suu maxlength="30" autocapitalize="none" spellcheck="false" autocomplete="off"></label>
@@ -1831,9 +1860,10 @@ async function renderClients() {
       <div class="acts">${c.planAt ? `<button type="button" data-edit="${c.id}">✏️ ${c.role === 'coach' ? 'Edit my plan' : 'Edit plan'}</button>` : ''}${c.role === 'coach' ? '' : `<button type="button" data-view="${c.id}">View their plan</button><button type="button" data-reset="${c.id}">New password</button><button type="button" data-off="${c.id}" data-now="${c.disabled ? 1 : 0}">${c.disabled ? 'Switch on' : 'Switch off'}</button><button type="button" class="danger" data-del="${c.id}" data-name="${esc(c.name)}">Delete</button>`}</div>
       ${c.role === 'coach' ? '' : waMenu(c)}
       ${c.intake ? `<details class="cpause"><summary>Their answers (${esc(fmt(c.intake.at.slice(0, 10), { day: 'numeric', month: 'short' }))})</summary>${answersList(c.intake)}</details>` : ''}
+      ${c.role === 'coach' || !c.planAt ? '' : s.pause?.reason === 'payment' ? `<div class="acts"><button type="button" class="btn" data-payend="${c.id}:${s.pause.id}">▶️ Payment is in: end the pause</button></div>` : `<div class="acts"><button type="button" class="btn ghost" data-paypause="${c.id}" data-name="${esc(firstName(c.name))}">⏸️ Pause: payment late</button></div><p class="err" data-payerr="${c.id}" role="alert"></p>`}
       ${c.role === 'coach' ? '' : `<details class="cpause"><summary>Add a pause (holiday, illness, injury)</summary><div class="xadd">
         <label class="field">First day<input class="inp" type="date" data-pf value="${t}"></label><label class="field">Last day<input class="inp" type="date" data-pt value="${addDays(t, 6)}"></label>
-        <label class="field">Reason<select class="inp" data-pw><option value="">Choose</option>${Object.entries(REASON).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+        <label class="field">Reason<select class="inp" data-pw><option value="">Choose</option>${reasonOpts()}</select></label>
         <label class="field">Note (optional)<input class="inp" data-pn maxlength="120"></label>
         <button type="button" class="btn ghost" data-cpause="${c.id}">Pause ${esc(firstName(c.name))}'s plan</button></div><p class="err" role="alert"></p></details>`}
     </div></details>`; }).join('');
@@ -1850,6 +1880,16 @@ async function renderClients() {
     for (const a of dash.querySelectorAll('[data-goto]')) a.onclick = (e) => {
       e.preventDefault(); const d = list.querySelector(`[data-cid="${a.dataset.goto}"]`); if (!d) return;
       d.open = true; cOpen.add(a.dataset.goto); d.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    for (const b of list.querySelectorAll('[data-paypause]')) b.onclick = async () => { // the terms: 7 days late, then the program waits
+      if (!confirm(`Pause ${b.dataset.name}'s program for a late payment? Their next workout waits until you end the pause, and they can't end it themselves.`)) return;
+      const t0 = today(), err = list.querySelector(`[data-payerr="${b.dataset.paypause}"]`);
+      try { await call('POST', `/api/coach/clients/${b.dataset.paypause}/pauses`, { from: t0, to: addDays(t0, 89), reason: 'payment', note: '' }); renderClients(); }
+      catch (e) { err.textContent = e.status === 409 ? 'They already have a pause now. End it first, then pause for the payment.' : e.message; }
+    };
+    for (const b of list.querySelectorAll('[data-payend]')) b.onclick = async () => {
+      const [cid, pid] = b.dataset.payend.split(':');
+      try { await call('PATCH', `/api/coach/clients/${cid}/pauses/${pid}`); renderClients(); } catch (e) { alert(e.message); }
     };
     for (const b of list.querySelectorAll('[data-cpause]')) b.onclick = async () => {
       const box = b.closest('details'), v = (q) => box.querySelector(q).value, err = box.querySelector('.err');

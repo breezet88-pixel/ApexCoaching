@@ -4,11 +4,11 @@
 // Passwords are stored as PBKDF2 hashes, sessions as SHA-256 hashes of random tokens: nothing readable.
 // Each client can only read and write their own plan and workouts; only the coach sees everyone.
 
-import { workout, planWorkouts } from '../public/plan.js';
-import { OFFERED, lenOf, normPhone, offerOpen } from '../public/packages.js';
+import { workout, planWorkouts, ageOn } from '../public/plan.js';
+import { OFFERED, lenOf, normPhone, offerOpen, MIN_AGE, ADULT } from '../public/packages.js';
 
 // the privacy notice version: raise it when the notice changes, and clients are asked again
-export const PRIVACY_VERSION = 3; // 2: the terms of use were added; 3: signing up, WhatsApp number and package
+export const PRIVACY_VERSION = 4; // 2: the terms of use were added; 3: signing up, WhatsApp number and package; 4: payment, pauses, support, assessments, the offer and under 18s
 const enc = new TextEncoder();
 const ITER = 100000; // PBKDF2 rounds (the most Workers allow)
 const SESSION_DAYS = 60;
@@ -205,9 +205,10 @@ function checkSites(b) {
   return out;
 }
 const tooSoon = (date) => date > new Date(Date.now() + 86400000).toISOString().slice(0, 10); // a day ahead allows for time zones
-// pauses: holiday, illness or injury. The plan waits, and the days don't count as missed
-const REASONS = ['holiday', 'illness', 'injury', 'other'];
-async function pauseRoute(env, userId, id, method, req) {
+// pauses: holiday, illness or injury. The plan waits, and the days don't count as missed.
+// payment: a monthly payment more than 7 days late (the terms); only the coach sets or ends it, and new workouts wait
+const REASONS = ['holiday', 'illness', 'injury', 'other', 'payment'];
+async function pauseRoute(env, userId, id, method, req, byCoach = false) {
   const list = async () => json({ pauses: (await bodyOf(env, userId)).pauses });
   const today = new Date(now() + 2 * 3600e3).toISOString().slice(0, 10), day = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
   const clash = async (from, to, skip = 0) => env.DB.prepare('SELECT id FROM pauses WHERE user_id = ? AND id != ? AND from_d <= ? AND to_d >= ?').bind(userId, skip, to, from).first();
@@ -217,15 +218,16 @@ async function pauseRoute(env, userId, id, method, req) {
     if (!ok(from) || !ok(to) || to < from) return fail(400, 'dates', { message: 'Check the dates: the last day can\'t be before the first.' });
     if (from < day(today, -60)) return fail(400, 'dates', { message: 'A pause can start at most 60 days back.' });
     if (to > day(today, 365) || (Date.parse(to) - Date.parse(from)) / 864e5 > 89) return fail(400, 'dates', { message: 'A pause can be up to 90 days. Add another one after it if you need more.' });
-    if (!REASONS.includes(reason)) return fail(400, 'reason', { message: 'Choose a reason.' });
+    if (!REASONS.includes(reason) || (reason === 'payment' && !byCoach)) return fail(400, 'reason', { message: 'Choose a reason.' });
     if (note.length > 120) return fail(400, 'note', { message: 'Keep the note under 120 characters.' });
     if (await clash(from, to)) return fail(409, 'overlap', { message: 'That overlaps a pause you already have.' });
     await env.DB.prepare('INSERT INTO pauses (user_id, from_d, to_d, reason, note) VALUES (?, ?, ?, ?, ?)').bind(userId, from, to, reason, note).run();
     return json({ pauses: (await bodyOf(env, userId)).pauses }, 201);
   }
   if (id == null) return fail(405, 'method');
-  const p = await env.DB.prepare('SELECT from_d, to_d FROM pauses WHERE id = ? AND user_id = ?').bind(id, userId).first();
+  const p = await env.DB.prepare('SELECT from_d, to_d, reason FROM pauses WHERE id = ? AND user_id = ?').bind(id, userId).first();
   if (!p) return fail(404, 'not_found');
+  if (p.reason === 'payment' && !byCoach) return fail(403, 'coach_only', { message: 'Coach Breeze ends this pause once your payment is in.' });
   if (method === 'DELETE') { await env.DB.prepare('DELETE FROM pauses WHERE id = ?').bind(id).run(); return list(); }
   if (method === 'PATCH') { // end it early: the last paused day becomes yesterday (or it goes, if it hasn't started)
     if (p.from_d >= today) await env.DB.prepare('DELETE FROM pauses WHERE id = ?').bind(id).run();
@@ -265,7 +267,7 @@ const INTAKE = {
   kit: { max: 400 }, injuries: { max: 600 }, medical: { max: 600 }, likes: { max: 400 }, start: { date: true },
   phone: { phone: true, req: true }, package: { one: OFFERED }, // the number: the coach's messages go straight to their chat
 };
-const intakeMsg = (k) => ({ ...{ length: 'Choose how long: how many 6-week programs, or how many months.', goal: 'Choose your goal.', dob: 'Check your date of birth.', sex: 'Choose male or female.', heightCm: 'Height in cm: 100 to 250.', weightKg: 'Weight in kg: 20 to 400.', years: 'Choose how long you have been training.', days: 'Days a week: 1 to 7.', mins: 'Minutes a session: 15 to 180.', where: 'Choose gym, home or both.', health: 'Answer every health question, yes or no.' }, phone: 'Check your WhatsApp number, for example 082 123 4567.', package: 'Choose a package.' })[k] || 'Keep the answers shorter.';
+const intakeMsg = (k) => ({ ...{ young: `You must be ${MIN_AGE} or older to sign up for Apex Coaching.`, guardian: "Under 18: type your parent or guardian's full name.", guardianPhone: "Check your parent or guardian's WhatsApp number, for example 082 123 4567.", guardianOk: 'Under 18: tick the box to show your parent or guardian agrees.', length: 'Choose how long: how many 6-week programs, or how many months.', goal: 'Choose your goal.', dob: 'Check your date of birth.', sex: 'Choose male or female.', heightCm: 'Height in cm: 100 to 250.', weightKg: 'Weight in kg: 20 to 400.', years: 'Choose how long you have been training.', days: 'Days a week: 1 to 7.', mins: 'Minutes a session: 15 to 180.', where: 'Choose gym, home or both.', health: 'Answer every health question, yes or no.' }, phone: 'Check your WhatsApp number, for example 082 123 4567.', package: 'Choose a package.' })[k] || 'Keep the answers shorter.';
 const HEALTH_QS = 8; // the health screening: yes/no each, all required (the questions are in public/app.js)
 function checkIntake(b) {
   const out = {};
@@ -283,6 +285,15 @@ function checkIntake(b) {
   const h = b?.health;
   if (!Array.isArray(h) || h.length !== HEALTH_QS || !h.every((x) => x === 'yes' || x === 'no')) return ['health', null];
   out.health = h;
+  const age = ageOn(out.dob, saDay()); // 13 or older; under 18: a parent or guardian agrees (the coach confirms with them on WhatsApp)
+  if (!(age >= MIN_AGE) || age > 110) return [age > 110 ? 'dob' : 'young', null];
+  if (age < ADULT) {
+    const g = String(b?.guardian || '').trim().replace(/\s+/g, ' '), gp = normPhone(b?.guardianPhone);
+    if (g.length < 2 || g.length > 80) return ['guardian', null];
+    if (!gp) return ['guardianPhone', null];
+    if (b?.guardianOk !== true) return ['guardianOk', null];
+    Object.assign(out, { guardian: g, guardianPhone: gp, guardianOk: true });
+  }
   return [null, out];
 }
 async function intakeOf(env, userId) {
@@ -321,7 +332,7 @@ const dayDiff = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(
 // how a client is doing, for the coach's dashboard
 async function summaryOf(env, userId) {
   const plan = await planOf(env, userId), w = await workoutsOf(env, userId), t = saDay();
-  const pz = (await env.DB.prepare('SELECT from_d, to_d, reason FROM pauses WHERE user_id = ?').bind(userId).all()).results;
+  const pz = (await env.DB.prepare('SELECT id, from_d, to_d, reason FROM pauses WHERE user_id = ?').bind(userId).all()).results;
   const paused = (d) => pz.some((p) => d >= p.from_d && d <= p.to_d);
   const pauseNow = pz.find((p) => t >= p.from_d && t <= p.to_d) || null;
   const done = Object.values(w).filter((x) => x?.finished && x.date && !x.skipped).sort((a, b) => a.n - b.n); // a skipped workout is not done
@@ -339,7 +350,7 @@ async function summaryOf(env, userId) {
   // and the last 14 days, one letter a day: d = workout done, p = paused, - = nothing
   const weeks = [...Array(8)].map((_, i) => { const a = dayAdd(monday, -7 * (7 - i)), b = dayAdd(a, 6); return done.filter((x) => x.date >= a && x.date <= b).length; });
   let strip = ''; for (let i = 13; i >= 0; i--) { const d = dayAdd(t, -i); strip += dates.has(d) ? 'd' : paused(d) ? 'p' : '-'; }
-  const out = { pause: pauseNow ? { to: pauseNow.to_d, reason: pauseNow.reason } : null, pausedWeek: [...Array(7)].filter((_, i) => dayAdd(monday, i) <= t && paused(dayAdd(monday, i))).length, last, quietDays: null, pct14: span ? Math.round((in14 / span) * 100) : null, days14: span, done14: in14, week, streak, activitiesWeek: acts?.n || 0, weeks, strip, start, next: null, nextTest: null };
+  const out = { pause: pauseNow ? { id: pauseNow.id, to: pauseNow.to_d, reason: pauseNow.reason } : null, pausedWeek: [...Array(7)].filter((_, i) => dayAdd(monday, i) <= t && paused(dayAdd(monday, i))).length, last, quietDays: null, pct14: span ? Math.round((in14 / span) * 100) : null, days14: span, done14: in14, week, streak, activitiesWeek: acts?.n || 0, weeks, strip, start, next: null, nextTest: null };
   if (!plan || !Array.isArray(plan.days) || !plan.days.length) return out;
   let cur = 0; while (w[cur]?.finished || w[cur]?.moved) cur++;
   // skipped in the last 14 days (newest first) and a test day moved to later: the coach sees the reasons
@@ -745,7 +756,7 @@ async function api(req, env, url) {
   const cp = path.match(/^\/api\/coach\/clients\/(\d+)\/pauses(?:\/(\d+))?$/);
   if (cp) {
     if (!(await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(+cp[1]).first())) return fail(404, 'not_found');
-    return pauseRoute(env, +cp[1], cp[2] ? +cp[2] : null, method, req);
+    return pauseRoute(env, +cp[1], cp[2] ? +cp[2] : null, method, req, true);
   }
   const cs = path.match(/^\/api\/coach\/clients\/(\d+)\/skinfolds\/(\d{4}-\d{2}-\d{2})$/);
   if (cs) {

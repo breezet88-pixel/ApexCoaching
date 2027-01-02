@@ -23,7 +23,7 @@ test('the packages: 6-week programs (R500 each, any number), coaching 2 months (
   assert.match(PACKAGES.full.what.join(' '), /Active support on WhatsApp, any time/); assert.ok(!PACKAGES.coach2.what.join(' ').includes('any time'));
 });
 
-const ctx = { first: 'Lindi', name: 'Lindi Dube', username: 'lindi', pw: 'Abcd23', url: 'https://apex.test', pkg: 'coach2', len: 2, bank: 'Bank: Test Bank\nAccount: 123', week: 3, nextTest: 'Monday 8 February', planEnds: '15 March', readyBy: 'Friday 8 January', code: 'K7M2QX', until: 'Saturday 16 January', from: 'Amy Alpha', offer: true, offerOpen: true };
+const ctx = { first: 'Lindi', name: 'Lindi Dube', username: 'lindi', pw: 'Abcd23', url: 'https://apex.test', pkg: 'coach2', len: 2, bank: 'Bank: Test Bank\nAccount: 123', week: 3, nextTest: 'Monday 8 February', planEnds: '15 March', readyBy: 'Friday 8 January', code: 'K7M2QX', until: 'Saturday 16 January', from: 'Amy Alpha', offer: true, offerOpen: true, guardian: 'Thandi Dube' };
 
 test('messages: log-in and payment details, with or without banking details', () => {
   const t = MSG.profileReady(ctx);
@@ -63,6 +63,11 @@ test('the friend link: share text, asking for a code, and the code message', () 
   assert.ok(!ASK.code({ name: 'Fran Friend', from: '' }).includes('shared'));
   const m = MSG.code({ first: 'Fran', code: 'K7M2QX', until: 'Saturday 16 January', url: 'https://apex.test' });
   assert.match(m, /\*K7M2QX\*/); assert.match(m, /works until Saturday 16 January/); assert.match(m, /https:\/\/apex\.test\/#join\?code=K7M2QX/);
+});
+
+test('under 18: the message asking the parent or guardian to confirm', () => {
+  const m = MSG.guardian({ guardian: 'Thandi Dube', name: 'Sipho Dube' });
+  assert.match(m, /^Hi Thandi! This is Coach Breeze/); assert.match(m, /Sipho Dube has signed up/); assert.match(m, /Please reply to confirm that you agree\. The program only starts once you have confirmed\./); assert.match(m, /at home during the assessments/);
 });
 
 test('messages: every template fills in, and none talks about eating or diet', () => {

@@ -77,6 +77,11 @@ ${SIGN}`,
 
 ${payBlock(c)}
 ${SIGN}`,
+  latePause: (c) => `Hi ${c.first}, your monthly payment is now more than 7 days late, so your program is paused for now, as the terms say. It carries on as soon as your payment is in.
+
+${bankBlock(c)}
+Please send me the proof of payment here. Thank you!
+${SIGN}`,
   paid: (c) => `Hi ${c.first}, thank you, your payment is in ✅
 
 I'm building your personal program now. It will be ready in the app in about 7 days${c.readyBy ? ` (by ${c.readyBy})` : ''}, and I'll let you know as soon as it's there.
@@ -113,6 +118,15 @@ ${SIGN}`,
 ${bankBlock(c)}
 Please send me the proof of payment here. Thank you!
 ${SIGN}`; },
+  // under 18: ask the parent or guardian to confirm (c: guardian, name)
+  guardian: (c) => `Hi ${c.guardian.split(' ')[0]}! This is Coach Breeze from Apex Coaching 💪
+
+${c.name} has signed up for a personal training program with me, and said that you, as their parent or guardian, agree.
+
+Please reply to confirm that you agree. The program only starts once you have confirmed. For the coaching packages, a parent or guardian needs to be at home during the assessments.
+
+Any questions, just reply here.
+${SIGN}`,
   // someone who registered interest through a friend's link: their sign-up code (c: first, code, until, url)
   code: (c) => `Hi ${c.first}! Thanks for your interest in Apex Coaching 💪
 
@@ -132,7 +146,7 @@ ${packagesList(c.offerOpen)}
 To sign up, answer the questions here (about 10 minutes): ${c.url}/#join`,
 };
 // the templates on a client's tile, in the order the coach needs them
-export const TILE_MSGS = [['payment', 'Payment details'], ['paid', 'Payment received'], ['ready', 'Program ready'], ['checkin', 'Weekly check-in'], ['followUp', 'Follow-up and tests'], ['renew', 'Program ending: carry on?'], ['monthly', 'Monthly payment reminder']];
+export const TILE_MSGS = [['payment', 'Payment details'], ['paid', 'Payment received'], ['ready', 'Program ready'], ['checkin', 'Weekly check-in'], ['followUp', 'Follow-up and tests'], ['renew', 'Program ending: carry on?'], ['monthly', 'Monthly payment reminder'], ['latePause', 'Payment late: program paused']];
 
 // ---- from a client to the coach (Message Breeze) ----
 const pick = (k, len) => pkgLine(k, len).replace(/^Option/, 'option');

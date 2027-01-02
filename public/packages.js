@@ -51,6 +51,9 @@ export function offerText(k, v) {
   return L ? `1 month free: pay for ${L} months, train for ${L + 1}` : '1 month free on coaching';
 }
 
+// age (the coach's decision): 13 or older; under 18 needs a parent or guardian's consent (their name and WhatsApp number)
+export const MIN_AGE = 13, ADULT = 18; // the age itself: ageOn in plan.js
+
 // WhatsApp numbers are kept as digits with the country code (27…): 082 123 4567, +27 82 123 4567 and 0027821234567 all become 27821234567
 export function normPhone(v) {
   let d = String(v ?? '').replace(/[\s().-]/g, '');

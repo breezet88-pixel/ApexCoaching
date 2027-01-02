@@ -5,7 +5,7 @@
 // Each client can only read and write their own plan and workouts; only the coach sees everyone.
 
 import { workout, planWorkouts } from '../public/plan.js';
-import { PACKAGES, normPhone } from '../public/packages.js';
+import { PACKAGES, normPhone, offerOpen } from '../public/packages.js';
 
 // the privacy notice version: raise it when the notice changes, and clients are asked again
 export const PRIVACY_VERSION = 3; // 2: the terms of use were added; 3: signing up, WhatsApp number and package
@@ -73,6 +73,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS reset_requests (user_id INTEGER PRIMARY KEY, at TEXT NOT NULL)`,
   // sign-ups from the public sign-up link, until the coach makes their profile (or removes them; gone after SIGNUP_DAYS)
   `CREATE TABLE IF NOT EXISTS signups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, phone TEXT NOT NULL, data TEXT NOT NULL, consent INTEGER NOT NULL, at TEXT NOT NULL)`,
+  // people who registered interest through a friend's link (#friend); the coach sends them a code that opens the sign-up
+  `CREATE TABLE IF NOT EXISTS interests (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, phone TEXT NOT NULL, source TEXT NOT NULL DEFAULT '', code_hash TEXT, code_at TEXT, code_until TEXT, at TEXT NOT NULL)`,
 ];
 const ready = new WeakMap(); // once per database, per Worker instance
 function setup(env) {
@@ -296,7 +298,21 @@ async function settingsOf(env) { const r = await env.DB.prepare("SELECT v FROM m
 // sign-ups wait for the coach; one not taken on is deleted after SIGNUP_DAYS (the privacy notice says within 60 days;
 // the weekly clean-up can be a week late)
 const SIGNUP_DAYS = 53, SIGNUP_MAX = 100;
-export async function cleanSignups(env) { await setup(env); await env.DB.prepare('DELETE FROM signups WHERE at < ?').bind(new Date(now() - SIGNUP_DAYS * 864e5).toISOString()).run(); }
+export async function cleanSignups(env) {
+  await setup(env); const old = new Date(now() - SIGNUP_DAYS * 864e5).toISOString();
+  await env.DB.batch([env.DB.prepare('DELETE FROM signups WHERE at < ?').bind(old), env.DB.prepare('DELETE FROM interests WHERE at < ?').bind(old)]);
+}
+// sign-up codes: 6 letters and numbers that can't be mixed up (no O/0, I/1/L), for 14 days, used once; only a hash is kept
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', CODE_DAYS = 14;
+const newCode = () => [...rand(6)].map((b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
+// the interest a code belongs to, or an error (wrong guesses are limited per place)
+async function byCode(env, ip, code) {
+  const k = [`ic:${ip}`];
+  if (await limited(env, k, [10])) return [fail(429, 'too_many', { message: 'Too many wrong codes. Wait 15 minutes, or ask Coach Breeze for a new code.' })];
+  const c = cleanCode(code), row = c.length === 6 ? await env.DB.prepare('SELECT * FROM interests WHERE code_hash = ? AND code_until > ?').bind(await sha256(c), isoNow()).first() : null;
+  if (!row) { await addFail(env, k); return [fail(400, 'code', { message: "That code isn't right or has run out. Ask Coach Breeze for a new one." })]; }
+  return [null, row];
+}
 // South African dates (UTC+2, no daylight saving)
 const saDay = (ms = now()) => new Date(ms + 2 * 3600e3).toISOString().slice(0, 10);
 const dayAdd = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
@@ -436,6 +452,30 @@ async function api(req, env, url) {
 
   // ---------- the public sign-up link (#join): no account yet. The coach makes the profile from it. ----------
   if (path === '/api/join' && method === 'GET') return json({ privacyVersion: PRIVACY_VERSION, coachPhone: (await settingsOf(env)).phone || null });
+  if (path === '/api/interest' && method === 'POST') { // the friend link: name, WhatsApp number, who shared it
+    const b = await body(req), ip = req.headers.get('cf-connecting-ip') || 'local', keys = [`in:${ip}`, 'in:all'];
+    if (await limited(env, keys, [3, 30])) return fail(429, 'too_many', { message: 'Too many right now. Wait 15 minutes and try again, or WhatsApp Coach Breeze.' });
+    const coachPhone = (await settingsOf(env)).phone || null;
+    if (b?.apx_hp) return json({ ok: true, coachPhone }, 201);
+    const name = String(b?.name || '').trim().replace(/\s+/g, ' '), phone = normPhone(b?.phone), from = String(b?.from || '').trim().replace(/\s+/g, ' ');
+    if (name.length < 2 || name.length > 80) return fail(400, 'name', { message: 'Type your full name.' });
+    if (!phone) return fail(400, 'phone', { message: intakeMsg('phone') });
+    if (from.length > 80) return fail(400, 'from', { message: 'Keep the name of who shared the link shorter.' });
+    if (b?.agree !== true) return fail(400, 'agree', { message: 'Tick the box so Coach Breeze may WhatsApp you.' });
+    await cleanSignups(env);
+    const same = await env.DB.prepare('SELECT id FROM interests WHERE phone = ?').bind(phone).first();
+    if (same) await env.DB.prepare('UPDATE interests SET name = ?, source = ?, at = ? WHERE id = ?').bind(name, from, isoNow(), same.id).run();
+    else {
+      if ((await env.DB.prepare('SELECT COUNT(*) AS n FROM interests').first()).n >= 200) return fail(503, 'full', { message: 'Please WhatsApp Coach Breeze instead.' });
+      await env.DB.prepare('INSERT INTO interests (name, phone, source, at) VALUES (?, ?, ?, ?)').bind(name, phone, from, isoNow()).run();
+    }
+    await addFail(env, keys);
+    return json({ ok: true, coachPhone }, 201);
+  }
+  if (path === '/api/invite' && method === 'POST') { // check a sign-up code: who it is for, to fill in the sign-up
+    const [err, row] = await byCode(env, req.headers.get('cf-connecting-ip') || 'local', (await body(req))?.code);
+    return err || json({ invite: { name: row.name, phone: row.phone, from: row.source } });
+  }
   if (path === '/api/signup' && method === 'POST') {
     const b = await body(req), ip = req.headers.get('cf-connecting-ip') || 'local', keys = [`su:${ip}`, 'su:all'];
     if (await limited(env, keys, [3, 30])) return fail(429, 'too_many', { message: 'Too many sign-ups right now. Wait 15 minutes and try again, or WhatsApp Coach Breeze.' });
@@ -447,6 +487,9 @@ async function api(req, env, url) {
     if (bad) return fail(400, bad, { message: intakeMsg(bad) });
     for (const k of ['package', 'phone']) if (!out[k]) return fail(400, k, { message: intakeMsg(k) });
     if (b?.version !== PRIVACY_VERSION || b?.agree !== true || b?.terms !== true || b?.healthOk !== true) return fail(400, 'consent', { message: 'Tick all three boxes to carry on.' });
+    if (offerOpen(saDay())) out.offer = true; // the January offer: kept with their answers
+    let inv = null; // a code from the coach (the friend link): who shared it comes along, and the interest becomes this sign-up
+    if (cleanCode(b?.code)) { const [err, row] = await byCode(env, ip, b.code); if (err) return err; inv = row; out.invited = true; if (row.source) out.from = row.source; }
     await cleanSignups(env);
     const same = await env.DB.prepare('SELECT id FROM signups WHERE phone = ?').bind(out.phone).first(); // signing up again replaces the first one
     if (same) await env.DB.prepare('UPDATE signups SET name = ?, data = ?, consent = ?, at = ? WHERE id = ?').bind(name, JSON.stringify(out), PRIVACY_VERSION, isoNow(), same.id).run();
@@ -454,6 +497,7 @@ async function api(req, env, url) {
       if ((await env.DB.prepare('SELECT COUNT(*) AS n FROM signups').first()).n >= SIGNUP_MAX) return fail(503, 'full', { message: 'Sign-ups are full right now. Please WhatsApp Coach Breeze.' });
       await env.DB.prepare('INSERT INTO signups (name, phone, data, consent, at) VALUES (?, ?, ?, ?, ?)').bind(name, out.phone, JSON.stringify(out), PRIVACY_VERSION, isoNow()).run();
     }
+    if (inv) await env.DB.prepare('DELETE FROM interests WHERE id = ?').bind(inv.id).run();
     await addFail(env, keys); // counts sign-ups for the limit above
     return json({ ok: true, coachPhone }, 201);
   }
@@ -529,7 +573,8 @@ async function api(req, env, url) {
   if (path === '/api/intake' && method === 'POST') {
     const [bad, out] = checkIntake(await body(req));
     if (bad) return fail(400, bad, { message: intakeMsg(bad) });
-    const prev = await intakeOf(env, me.id); if (prev?.via) out.via = prev.via;
+    const prev = await intakeOf(env, me.id); for (const k of ['via', 'invited', 'from', 'offer']) if (prev?.[k] != null) out[k] = prev[k];
+    if (!prev && offerOpen(saDay())) out.offer = true; // first answers during the offer (the January offer)
     await env.DB.prepare('INSERT INTO intakes (user_id, data, at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, at = excluded.at').bind(me.id, JSON.stringify(out), isoNow()).run();
     // the answers fill in the profile (what is not set yet) and today's weigh-in
     const p = await env.DB.prepare('SELECT data FROM profiles WHERE user_id = ?').bind(me.id).first(), cur = p ? JSON.parse(p.data) : {};
@@ -645,6 +690,27 @@ async function api(req, env, url) {
     const st = { phone: d, bank };
     await env.DB.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind('settings', JSON.stringify(st)).run();
     return json({ settings: st });
+  }
+  // what is waiting for the coach: new sign-ups, and interested people with no working code yet (the flags)
+  if (path === '/api/coach/pending' && method === 'GET') {
+    await cleanSignups(env);
+    const n = async (q, ...a) => (await env.DB.prepare(q).bind(...a).first()).n;
+    return json({ signups: await n('SELECT COUNT(*) AS n FROM signups'), interests: await n('SELECT COUNT(*) AS n FROM interests WHERE code_hash IS NULL OR code_until < ?', isoNow()) });
+  }
+  // interested people (the friend link): list, make a code (a new one replaces the old), remove
+  if (path === '/api/coach/interests' && method === 'GET') {
+    await cleanSignups(env);
+    const { results } = await env.DB.prepare('SELECT id, name, phone, source, code_at, code_until, at FROM interests ORDER BY at DESC').all();
+    return json({ interests: results.map((r) => ({ id: r.id, name: r.name, phone: r.phone, from: r.source, at: r.at, codeAt: r.code_at || null, codeUntil: r.code_until || null })) });
+  }
+  const im = path.match(/^\/api\/coach\/interests\/(\d+)(\/code)?$/);
+  if (im && method === 'DELETE' && !im[2]) { await env.DB.prepare('DELETE FROM interests WHERE id = ?').bind(+im[1]).run(); return json({ ok: true }); }
+  if (im && method === 'POST' && im[2]) {
+    const row = await env.DB.prepare('SELECT id FROM interests WHERE id = ?').bind(+im[1]).first();
+    if (!row) return fail(404, 'not_found', { message: 'That person is gone from the list. Refresh the page.' });
+    const code = newCode(), until = new Date(now() + CODE_DAYS * 864e5).toISOString();
+    await env.DB.prepare('UPDATE interests SET code_hash = ?, code_at = ?, code_until = ? WHERE id = ?').bind(await sha256(code), isoNow(), until, row.id).run();
+    return json({ code, until });
   }
   // sign-ups: list, remove, or make the profile (the answers, body details and privacy agreement move across)
   if (path === '/api/coach/signups' && method === 'GET') {
@@ -762,7 +828,7 @@ async function api(req, env, url) {
 // Every Monday night (the cron in wrangler.toml) a copy of every table goes into a second, private D1 database
 // (BACKUP); the last 52 (a year) are kept. The coach can also download a copy. Log-in sessions, failed log-ins and the
 // key for Claude are left out; a downloaded copy also leaves out password hashes.
-const BACKUP_SKIP = new Set(['sessions', 'attempts', 'api_keys', 'reset_requests', 'signups']); // sign-ups are short-lived: not kept in backups
+const BACKUP_SKIP = new Set(['sessions', 'attempts', 'api_keys', 'reset_requests', 'signups', 'interests']); // sign-ups and interests are short-lived: not kept in backups
 export const BACKUP_KEEP = 52; const BACKUP_PART = 500000;
 async function dumpAll(env, forDownload) {
   await setup(env);

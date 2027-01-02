@@ -1,8 +1,8 @@
 // Apex Coaching app: log in, follow your plan in order, log every set, see your progress.
 // The coach also gets a Clients tab: create accounts, reset passwords, look at each client's log.
 import { workout as planWorkout, planWorkouts, fieldsFor, blockLength, blockStart, cyclesPerBlock, testEvery, phaseOf, DEFAULT_NOTES, vo2max, e1rm, suggestKg, TEST_LIFTS, TEST_MOVES, TEST_GUIDE, SKINFOLD_SITES, bodyFat, ageOn, stampDone, asDone, planMoves, swapEverywhere } from './plan.js';
-import { PACKAGES, pkgLine, normPhone, phoneShow } from './packages.js';
-import { MSG, ASK, TILE_MSGS, waTo, packagesList } from './messages.js';
+import { PACKAGES, pkgLine, normPhone, phoneShow, OFFER, offerOpen, offerFor } from './packages.js';
+import { MSG, ASK, SHARE, TILE_MSGS, waTo, packagesList, friendLink } from './messages.js';
 
 // ---------- small helpers ----------
 const $ = (id) => document.getElementById(id);
@@ -210,24 +210,36 @@ document.addEventListener('click', (e) => {
   const end = e.target.closest('[data-pend]'); if (end) { if (confirm('End the pause now? Your plan carries on from today.')) pauseCall('PATCH', `/api/pauses/${end.dataset.pend}`); return; }
   const del = e.target.closest('[data-pdel]'); if (del && confirm('Delete this pause? Those days count as normal days again.')) pauseCall('DELETE', `/api/pauses/${del.dataset.pdel}`);
 });
-// ---------- the sign-up link (#join): choose a package, WhatsApp number, the questions, the privacy boxes ----------
+// ---------- the public pages: the sign-up link (#join, #join?code=…) and the friend link (#friend, #friend?from=…) ----------
 const LOGO = '<img src="icons/apex-logo.jpg" alt="Apex by Breeze logo" width="56" height="51">';
-async function showJoin() {
+const hashParts = () => { const [h, q] = location.hash.slice(1).split('?'); return [h, new URLSearchParams(q || '')]; };
+const publicPage = () => ['join', 'friend'].includes(hashParts()[0]);
+function showPublic() { const [h, q] = hashParts(); return h === 'friend' ? showFriend(q.get('from') || '') : showJoin(q.get('code') || ''); }
+const offerNow = () => offerOpen(today());
+// the package cards: to choose from (sign-up) or to read (friend page); the offer shows while it runs
+const pkgCards = (pick) => `<div class="pkgs">${Object.entries(PACKAGES).map(([k, p]) => `<${pick ? 'label' : 'div'} class="pkg${pick ? '' : ' ro'}">${pick ? `<input type="radio" name="package" value="${k}" required>` : ''}<span><b>Option ${p.n}: ${esc(p.name)}</b><span class="price">${esc(p.price)}</span><ul>${p.what.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>${offerNow() && OFFER.pkgs.includes(k) ? `<span class="bonus">🎁 ${esc(OFFER.label)}: ${esc(OFFER.text)}. Sign up by 31 January.</span>` : ''}</span></${pick ? 'label' : 'div'}>`).join('')}</div>`;
+const loadFail = (title, retry) => { $('joinBox').innerHTML = `<div class="logo">${LOGO}<h1>${title}</h1></div><p class="err">Could not reach the server. Check your connection.</p><button type="button" class="btn" id="jRetry">Try again</button>`; $('jRetry').onclick = retry; };
+async function showJoin(code = '') {
   show('join'); scrollTo({ top: 0 });
   const box = $('joinBox');
   box.innerHTML = `<div class="logo">${LOGO}<h1>Sign up for Apex Coaching</h1></div><p>Loading…</p>`;
-  let info;
-  try { info = await call('GET', '/api/join'); }
-  catch { box.innerHTML = `<div class="logo">${LOGO}<h1>Sign up for Apex Coaching</h1></div><p class="err">Could not reach the server. Check your connection.</p><button type="button" class="btn" id="jRetry">Try again</button>`; $('jRetry').onclick = showJoin; return; }
+  let info, invite = null, codeErr = '';
+  try {
+    info = await call('GET', '/api/join');
+    if (code) { try { invite = (await call('POST', '/api/invite', { code })).invite; } catch (e) { if (!e.status) throw e; codeErr = e.message; } }
+  } catch { loadFail('Sign up for Apex Coaching', () => showJoin(code)); return; }
   box.innerHTML = `<div class="logo">${LOGO}<h1>Sign up for Apex Coaching</h1></div>
+    ${invite ? `<div class="flag good"><b>Welcome, ${esc(firstName(invite.name))}! Your code works.</b> Choose your package and answer the questions.</div>` : ''}
+    ${codeErr ? `<div class="flag bad"><b>${esc(codeErr)}</b><br><a href="${esc(waTo(info.coachPhone, ASK.newCode()))}" target="_blank" rel="noopener">💬 Ask Coach Breeze for a new code</a></div>` : ''}
     <p>Coach Breeze builds your own training program from your answers, and you follow it in this app. It takes about 10 minutes.</p>
     <form id="joinForm" class="qform">
+      ${invite ? `<input type="hidden" name="code" value="${esc(code)}">` : ''}
       <h3 class="jh">1. Choose your package</h3>
-      <div class="pkgs">${Object.entries(PACKAGES).map(([k, p]) => `<label class="pkg"><input type="radio" name="package" value="${k}" required><span><b>Option ${p.n}: ${esc(p.name)}</b><span class="price">${esc(p.price)}</span><ul>${p.what.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></span></label>`).join('')}</div>
+      ${pkgCards(true)}
       <h3 class="jh">2. About you</h3>
       <div class="xadd">
-        <label class="field">Full name<input class="inp" name="name" required minlength="2" maxlength="80" autocomplete="name"></label>
-        <label class="field">WhatsApp number<input class="inp" name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="e.g. 082 123 4567"></label>
+        <label class="field">Full name<input class="inp" name="name" required minlength="2" maxlength="80" autocomplete="name" value="${esc(invite?.name || '')}"></label>
+        <label class="field">WhatsApp number<input class="inp" name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="e.g. 082 123 4567" value="${esc(invite ? phoneShow(invite.phone) : '')}"></label>
       </div>
       <h3 class="jh">3. Your goals, training and health</h3>
       ${intakeFields({})}
@@ -253,6 +265,54 @@ async function showJoin() {
     try { const r = await call('POST', '/api/signup', d); joinDone(d, r.coachPhone); }
     catch (err) { $('jErr').textContent = err.message || 'Could not send. Check your connection.'; }
     finally { if ($('jBtn')) $('jBtn').disabled = false; }
+  };
+}
+// the friend link: register interest (name, WhatsApp number, who shared it), then ask the coach for a code
+const codeBox = () => `<div class="set"><h3>Got your code from Coach Breeze?</h3><p class="note">Tap the link in his message, or type the code here.</p>
+  <div class="xadd"><label class="field">Your code<input class="inp" id="fcIn" maxlength="12" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="e.g. K7M2QX"></label><button type="button" class="btn ghost" id="fcGo">Sign up with my code</button></div></div>`;
+const bindCodeBox = () => { $('fcGo').onclick = () => { const v = $('fcIn').value.trim(); if (v) location.hash = `join?code=${encodeURIComponent(v)}`; }; };
+async function showFriend(from = '') {
+  show('join'); scrollTo({ top: 0 });
+  const box = $('joinBox'), title = 'Interested in Apex Coaching?';
+  box.innerHTML = `<div class="logo">${LOGO}<h1>${title}</h1></div><p>Loading…</p>`;
+  let info; try { info = await call('GET', '/api/join'); } catch { loadFail(title, () => showFriend(from)); return; }
+  box.innerHTML = `<div class="logo">${LOGO}<h1>${title}</h1></div>
+    <p>${from ? `<b>${esc(from)}</b> shared this with you. ` : ''}Coach Breeze builds you your own training program, and you follow it in this app: every workout, your weights and your progress.</p>
+    <details class="set"><summary><b>The packages</b> (tap to see)</summary>${pkgCards(false)}</details>
+    <form id="friendForm">
+      <h3 class="jh">Register your interest</h3>
+      <p class="note">Then ask Coach Breeze for your sign-up code: with it you choose your package and answer the questions.</p>
+      <div class="xadd">
+        <label class="field">Full name<input class="inp" name="name" required minlength="2" maxlength="80" autocomplete="name"></label>
+        <label class="field">WhatsApp number<input class="inp" name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="e.g. 082 123 4567"></label>
+        <label class="field">Who shared this link with you? (optional)<input class="inp" name="from" maxlength="80" value="${esc(from)}"></label>
+      </div>
+      <details class="set"><summary><b>Privacy notice</b> (tap to read)</summary>${$('privacyText').innerHTML}</details>
+      <label class="check"><input type="checkbox" name="agree"> I agree that Coach Breeze may WhatsApp me about Apex Coaching, and that my name and number are kept for this as the privacy notice says.</label>
+      <label class="hp" aria-hidden="true">Leave this empty<input name="apx_hp" tabindex="-1" autocomplete="off"></label>
+      <p class="err" id="frErr" role="alert"></p>
+      <button class="btn wide" id="frBtn">Register my interest</button>
+    </form>
+    ${codeBox()}
+    <p class="note">Already have a log-in? <a href="./">Log in here</a></p>`;
+  bindCodeBox();
+  $('friendForm').onsubmit = async (e) => {
+    e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f)); $('frErr').textContent = '';
+    d.agree = f.elements.agree.checked;
+    if (!normPhone(d.phone)) { $('frErr').textContent = 'Check your WhatsApp number, for example 082 123 4567.'; f.elements.phone.focus(); return; }
+    if (!d.agree) { $('frErr').textContent = 'Tick the box so Coach Breeze may WhatsApp you.'; return; }
+    $('frBtn').disabled = true;
+    try {
+      const r = await call('POST', '/api/interest', d), name = d.name.trim().replace(/\s+/g, ' '), who = (d.from || '').trim().replace(/\s+/g, ' ');
+      box.innerHTML = `<div class="logo">${LOGO}<h1>Thank you, ${esc(firstName(name))}!</h1></div>
+        <p>Coach Breeze knows you're interested.</p>
+        <div class="set"><h3>Next: ask for your sign-up code</h3>
+          <p>Tap the button: WhatsApp opens with the message ready, just tap send. Coach Breeze sends you your code.</p>
+          <a class="btn wide wa" href="${esc(waTo(r.coachPhone, ASK.code({ name, from: who })))}" target="_blank" rel="noopener">💬 Ask Breeze for my code</a>
+          <p class="note">${r.coachPhone ? '' : 'Pick Coach Breeze\'s chat when WhatsApp opens. '}He may also WhatsApp you on ${esc(phoneShow(normPhone(d.phone)))}.</p></div>
+        ${codeBox()}`;
+      bindCodeBox(); scrollTo({ top: 0 });
+    } catch (err) { $('frErr').textContent = err.message || 'Could not send. Check your connection.'; if ($('frBtn')) $('frBtn').disabled = false; }
   };
 }
 function joinDone(d, phone) {
@@ -329,7 +389,7 @@ function bindIntake(done) {
 }
 function answersList(a) {
   if (!a) return '';
-  const rows = [['Package', pkgLine(a.package)], ['WhatsApp', phoneShow(a.phone)], ['Goal', `${a.goal}${a.goalMore ? `: ${a.goalMore}` : ''}`], ['Date of birth', a.dob ? long(a.dob) : ''], ['Sex', a.sex === 'male' ? 'Male' : a.sex === 'female' ? 'Female' : ''], ['Height', a.heightCm ? `${a.heightCm} cm` : ''], ['Weight', a.weightKg ? `${a.weightKg} kg` : ''],
+  const rows = [['Package', pkgLine(a.package)], ['WhatsApp', phoneShow(a.phone)], ['Shared by', a.from || ''], ['Goal', `${a.goal}${a.goalMore ? `: ${a.goalMore}` : ''}`], ['Date of birth', a.dob ? long(a.dob) : ''], ['Sex', a.sex === 'male' ? 'Male' : a.sex === 'female' ? 'Female' : ''], ['Height', a.heightCm ? `${a.heightCm} cm` : ''], ['Weight', a.weightKg ? `${a.weightKg} kg` : ''],
     ['Training', YEARS[a.years] || ''], ['Days a week', a.days || ''], ['Session', a.mins ? `${a.mins} min` : ''], ['Where', WHERE[a.where] || ''], ['Home kit', a.kit], ['Injuries', a.injuries], ['Medical', a.medical], ['Likes / dislikes', a.likes], ['Start', a.start ? long(a.start) : '']];
   const yes = healthYes(a);
   const hx = a.health ? (yes.length ? `<div class="flag bad"><b>Health check: ${yes.length} yes</b><ul>${yes.map((q) => `<li>${esc(q)}</li>`).join('')}</ul>Ask for a doctor's go-ahead before they start.</div>` : '<p class="flag good">Health check: no to every question.</p>') : '';
@@ -367,6 +427,7 @@ function openApp() {
   show('app');
   showWho();
   $('t-clients').hidden = me?.role !== 'coach';
+  refreshPending();
   $('signedAs').textContent = `Logged in as ${me.username}.`;
   $('nName').value = me.name;
   fillBodyForm(); showMyData();
@@ -412,9 +473,21 @@ function renderHeader() {
 }
 
 // ---------- my dashboard: where the app opens. The next workout is in the header above it ----------
+// the flags: new sign-ups and interested people waiting for a code (a number on the Clients tab, a note on the coach's dashboard)
+let waiting = { signups: 0, interests: 0 }; // what is waiting for the coach
+function showPending() {
+  const n = waiting.signups + waiting.interests, b = $('cBadge'); if (b) { b.textContent = n; b.hidden = !n; }
+  const box = $('pendNote'); if (!box) return;
+  const bits = [waiting.signups && `<b>${waiting.signups} new sign-up${waiting.signups === 1 ? '' : 's'}</b>`, waiting.interests && `<b>${waiting.interests} interested</b> (waiting for a code)`].filter(Boolean);
+  box.innerHTML = bits.length ? `<a class="set newnote" href="#clients">🆕 ${bits.join(' and ')}: open Clients ›</a>` : '';
+}
+async function refreshPending() { if (me?.role !== 'coach' || !navigator.onLine) return; try { waiting = await call('GET', '/api/coach/pending'); showPending(); } catch { /* try again later */ } }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshPending(); });
+setInterval(refreshPending, 5 * 60e3);
 function renderHome() {
   const t = today(), mon = mondayOf(t), b = S.body || EMPTY_BODY, ws = b.weights || [], R = report(0);
   $('homeTitle').textContent = S.readOnly ? `${firstName(S.who.name)}'s dashboard` : 'My dashboard';
+  const coachNote = !S.readOnly && me?.role === 'coach' ? '<div id="pendNote"></div>' : '';
   const all = doneList(), weekDays = new Set(all.filter((x) => x.date >= mon && x.date <= t).map((x) => x.date)).size;
   const total = planWorkouts(S.plan), left = Math.max(0, total - T.cur);
   const end = T.dateOf[total - 1] || (left ? addDays(T.dateOf[T.cur], left - 1) : all.at(-1)?.date);
@@ -429,7 +502,7 @@ function renderHome() {
     const what = st === 'pause' ? `Paused: ${REASON[pz.reason]}` : w ? `${w.type.name}${{ done: ' (done)', skipped: ' (skipped)', moved: ' (moved here)', current: ' (up next)' }[e.status] || ''}` : d < t ? 'No workout done' : 'Nothing planned';
     return `<button type="button" class="hday ${st}${d === t ? ' today' : ''}" data-hday="${d}" style="--c:${esc(w?.type.c || 'var(--line)')}" title="${esc(`${fmt(d, { weekday: 'long', day: 'numeric', month: 'short' })}: ${what}`)}" aria-label="${esc(`${fmt(d, { weekday: 'long', day: 'numeric', month: 'short' })}: ${what}`)}"><small>${esc(fmt(d, { weekday: 'short' }).slice(0, 2))}</small><i>${mark}</i></button>`;
   };
-  $('homeBox').innerHTML = `
+  $('homeBox').innerHTML = `${coachNote}
     <div class="set hweek"><h3>This week</h3><div class="hdays">${[...Array(7)].map((_, i) => dayDot(addDays(mon, i))).join('')}</div>
       <p class="meta">✓ done · ● up next · ⏭ skipped · – missed · ⏸ paused. Tap a day to see it.</p></div>
     <div class="stats">
@@ -444,8 +517,9 @@ function renderHome() {
       <li><span>Workouts left</span><span>${left ? `${left} of ${total}` : 'Plan finished'}</span></li>
     </ul><p class="note">The end date assumes one workout a day from today. It moves if you miss a day or pause.</p></div>
     <div class="qlinks">
-      <a class="btn ghost" href="#week">This week</a><a class="btn ghost" href="#progress">Progress</a><a class="btn ghost" href="#activity">${S.readOnly ? 'Activity' : 'My activity'}</a><a class="btn ghost" href="#library">Exercises</a>${S.readOnly || me?.role === 'coach' ? '' : `<a class="btn ghost wa" href="${esc(waTo(coachPhone, ASK.hello({ name: me.name })))}" target="_blank" rel="noopener">💬 Message Breeze</a>`}
+      <a class="btn ghost" href="#week">This week</a><a class="btn ghost" href="#progress">Progress</a><a class="btn ghost" href="#activity">${S.readOnly ? 'Activity' : 'My activity'}</a><a class="btn ghost" href="#library">Exercises</a>${S.readOnly || me?.role === 'coach' ? '' : `<a class="btn ghost wa" href="${esc(waTo(coachPhone, ASK.hello({ name: me.name })))}" target="_blank" rel="noopener">💬 Message Breeze</a><a class="btn ghost wa" href="${esc(waTo(null, SHARE.friend({ url: location.origin, name: me.name })))}" target="_blank" rel="noopener">💬 Share with a friend</a>`}
     </div>`;
+  showPending();
   for (const x of $('homeBox').querySelectorAll('[data-hday]')) x.onclick = () => {
     const e = entryOn(x.dataset.hday)[0];
     if (e) return selectN(e.n, true);
@@ -982,7 +1056,7 @@ $('wNext').onclick = () => { weekRef = addDays(weekRef, 7); renderWeek(); };
 const moveMonth = (k) => { const [y, m] = monthRef.split('-').map(Number); monthRef = iso(new Date(y, m - 1 + k, 1)).slice(0, 7); renderMonth(); };
 $('mPrev').onclick = () => moveMonth(-1);
 $('mNext').onclick = () => moveMonth(1);
-addEventListener('hashchange', () => { if (me && !$('s-app').hidden) refresh(false); else if (location.hash === '#join') showJoin(); else if (!$('s-join').hidden) show('login'); });
+addEventListener('hashchange', () => { if (me && !$('s-app').hidden) refresh(false); else if (publicPage()) showPublic(); else if (!$('s-join').hidden) show('login'); });
 document.addEventListener('keydown', (e) => {
   if (e.target.closest('input,textarea,select') || !S.plan) return;
   if (view() === 'week' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { weekRef = addDays(weekRef, e.key === 'ArrowLeft' ? -7 : 7); renderWeek(); }
@@ -1452,7 +1526,7 @@ let coachSet = { phone: null, bank: '' }; // the coach's settings (Clients tab)
 const lastClients = new Map();            // the client list on screen, by id
 const dLong = (d) => fmt(d, { weekday: 'long', day: 'numeric', month: 'long' });
 const msgCtx = (c, x = {}) => { const s = c.summary || {}, a = x.intake || c.intake || {};
-  return { first: firstName(c.name), name: c.name, username: c.username, pw: x.pw, url: location.origin, pkg: a.package, bank: coachSet.bank || '',
+  return { first: firstName(c.name), name: c.name, username: c.username, pw: x.pw, url: location.origin, pkg: a.package, offer: !!a.offer, offerOpen: offerNow(), bank: coachSet.bank || '',
     week: c.planAt ? (s.week ?? 0) : null, nextTest: s.nextTest ? dLong(s.nextTest) : '', planEnds: s.planEnds ? dLong(s.planEnds) : '', readyBy: dLong(addDays(today(), 7)) }; };
 const phoneOf = (c) => c.intake?.phone || null;
 function showCred(c, pw, what, intake) {
@@ -1584,7 +1658,7 @@ function animateDash(chartsOnly) {
 }
 // which messages suit a client's package (no package chosen: all of them)
 const msgFits = (k, pkg) => !pkg || (k === 'checkin' ? pkg !== 'once6' : k === 'monthly' ? pkg === 'months3' : true);
-const contactRows = (c) => `${c.intake?.phone ? `<li><span>WhatsApp</span><span><a href="${esc(waTo(c.intake.phone, `Hi ${firstName(c.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(c.intake.phone))}</a></span></li>` : ''}${c.intake?.package ? `<li><span>Package</span><span>${esc(pkgLine(c.intake.package))}</span></li>` : ''}`;
+const contactRows = (c) => `${c.intake?.phone ? `<li><span>WhatsApp</span><span><a href="${esc(waTo(c.intake.phone, `Hi ${firstName(c.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(c.intake.phone))}</a></span></li>` : ''}${c.intake?.package ? `<li><span>Package</span><span>${esc(pkgLine(c.intake.package))}${offerFor(c.intake.package, c.intake.offer) ? `<br>🎁 ${esc(OFFER.text)} (${esc(OFFER.label)})` : ''}</span></li>` : ''}${c.intake?.from ? `<li><span>Shared by</span><span>${esc(c.intake.from)}</span></li>` : ''}`;
 function waMenu(c) {
   const ctx = msgCtx(c), phone = phoneOf(c);
   return `<details class="cpause wam"><summary>💬 WhatsApp messages</summary>
@@ -1594,17 +1668,48 @@ function waMenu(c) {
 }
 function renderSettings() {
   const url = `${location.origin}/#join`, f = $('setForm');
-  $('joinUrl').textContent = url; $('openJoin').href = url; $('shareJoin').href = waTo(null, MSG.packages({ url: location.origin }));
-  $('pkgList').innerHTML = `<pre class="pkgtxt">${esc(packagesList().replace(/\*/g, ''))}</pre>`;
+  $('joinUrl').textContent = url; $('openJoin').href = url; $('shareJoin').href = waTo(null, MSG.packages({ url: location.origin, offerOpen: offerNow() }));
+  $('friendUrl').textContent = friendLink(location.origin); $('openFriend').href = friendLink(location.origin);
+  $('pkgList').innerHTML = `<pre class="pkgtxt">${esc(packagesList(offerNow()).replace(/\*/g, ''))}</pre>`;
   if (!f.dataset.filled) { f.dataset.filled = 1; $('stPhone').value = phoneShow(coachSet.phone); $('stBank').value = coachSet.bank || ''; }
   $('stState').textContent = coachSet.phone ? '' : 'Add your WhatsApp number so the Message Breeze button reaches you.';
 }
+$('copyFriend').onclick = async () => { try { await navigator.clipboard.writeText(friendLink(location.origin)); $('copyFriend').textContent = 'Copied'; } catch { $('copyFriend').textContent = 'Copy did not work: select the link instead'; } };
 $('copyJoin').onclick = async () => { try { await navigator.clipboard.writeText(`${location.origin}/#join`); $('copyJoin').textContent = 'Copied'; } catch { $('copyJoin').textContent = 'Copy did not work: select the link instead'; } };
 $('setForm').onsubmit = async (e) => {
   e.preventDefault(); $('stErr').textContent = ''; $('stState').textContent = '';
   try { const { settings } = await call('PUT', '/api/coach/settings', { phone: $('stPhone').value, bank: $('stBank').value }); coachSet = settings; $('setForm').dataset.filled = ''; renderSettings(); $('stState').textContent = 'Saved.'; renderClients(); }
   catch (err) { $('stErr').textContent = err.message; }
 };
+function renderInterests(list) {
+  const box = $('interests'), now = new Date().toISOString();
+  if (!list.length) { box.innerHTML = ''; return; }
+  const state = (x) => (!x.codeAt ? ['warn', 'No code yet'] : x.codeUntil < now ? ['warn', 'Code ran out'] : ['ok', `Code sent ${fmt(x.codeAt.slice(0, 10), { day: 'numeric', month: 'short' })}`]);
+  box.innerHTML = `<div class="set signups interests"><h3>Interested (${list.length})</h3><p class="meta">From a friend's link. Make them a code and send it on WhatsApp: with it they can sign up. A code works for 14 days, once.</p>
+    ${list.map((x) => { const [k, st] = state(x);
+      return `<details class="su" data-iid="${x.id}"><summary><b>${esc(x.name)}</b>${x.from ? ` · via ${esc(x.from)}` : ''} · ${esc(fmt(x.at.slice(0, 10), { day: 'numeric', month: 'short' }))} <span class="pill ${k}">${esc(st)}</span></summary>
+        <ul class="info dsum"><li><span>WhatsApp</span><span><a href="${esc(waTo(x.phone, `Hi ${firstName(x.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(x.phone))}</a></span></li>${x.from ? `<li><span>Shared by</span><span>${esc(x.from)}</span></li>` : ''}<li><span>Registered</span><span>${esc(long(x.at.slice(0, 10)))}</span></li>${x.codeAt ? `<li><span>Code</span><span>Made ${esc(long(x.codeAt.slice(0, 10)))}, works until ${esc(long(x.codeUntil.slice(0, 10)))}</span></li>` : ''}</ul>
+        <div class="acts"><button type="button" class="btn" data-icode="${x.id}">🔑 ${x.codeAt ? 'Make a new code' : 'Make a code'}</button><button type="button" class="btn ghost" data-idel="${x.id}" data-name="${esc(x.name)}">Remove</button></div>
+        <div class="icode"></div><p class="err" role="alert"></p></details>`; }).join('')}</div>`;
+  for (const b of box.querySelectorAll('[data-icode]')) b.onclick = async () => {
+    const d = b.closest('details'), x = list.find((i) => String(i.id) === b.dataset.icode), err = d.querySelector('.err');
+    if (x.codeAt && x.codeUntil > now && !confirm(`Make a new code for ${x.name}? The code you sent before stops working.`)) return;
+    err.textContent = ''; b.disabled = true;
+    try {
+      const { code, until } = await call('POST', `/api/coach/interests/${x.id}/code`), untilTxt = dLong(until.slice(0, 10)), text = MSG.code({ first: firstName(x.name), code, until: untilTxt, url: location.origin });
+      d.querySelector('.icode').innerHTML = `<div class="newcred"><b>Code for ${esc(firstName(x.name))}: <code>${esc(code)}</code></b><span class="note">Works until ${esc(untilTxt)}, once. Shown only now: send it to them.</span>
+        <details class="msg"><summary>See the message</summary><pre>${esc(text)}</pre></details>
+        <div class="acts"><a class="btn wa" href="${esc(waTo(x.phone, text))}" target="_blank" rel="noopener">💬 Send to ${esc(phoneShow(x.phone))} on WhatsApp</a></div></div>`;
+      const pill = d.querySelector('summary .pill'); pill.className = 'pill ok'; pill.textContent = 'Code made just now';
+      b.textContent = '🔑 Make a new code'; x.codeAt = new Date().toISOString(); x.codeUntil = until; refreshPending();
+    } catch (e) { err.textContent = e.message; }
+    b.disabled = false;
+  };
+  for (const b of box.querySelectorAll('[data-idel]')) b.onclick = async () => {
+    if (!confirm(`Remove ${b.dataset.name} from the Interested list? Any code you sent them stops working.`)) return;
+    try { await call('DELETE', `/api/coach/interests/${b.dataset.idel}`); renderClients(); } catch (e) { alert(e.message); }
+  };
+}
 function renderSignups(list) {
   const box = $('signups');
   if (!list.length) { box.innerHTML = ''; return; }
@@ -1612,7 +1717,7 @@ function renderSignups(list) {
   box.innerHTML = `<div class="set signups"><h3>New sign-ups (${list.length})</h3><p class="meta">From your sign-up link. Create their profile, then send them their log-in with the payment details on WhatsApp.</p>
     ${list.map((x) => { const a = x.intake, hy = healthYes(a).length;
       return `<details class="su"><summary><b>${esc(x.name)}</b> · ${esc(PACKAGES[a.package] ? `Option ${PACKAGES[a.package].n}` : 'No package')} · ${esc(day(x.at))}${hy ? ' <span class="pill bad">Health check</span>' : ''}</summary>
-        <ul class="info dsum"><li><span>WhatsApp</span><span><a href="${esc(waTo(x.phone, `Hi ${firstName(x.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(x.phone))}</a></span></li><li><span>Package</span><span>${esc(pkgLine(a.package))}</span></li><li><span>Signed up</span><span>${esc(long(x.at.slice(0, 10)))}</span></li></ul>
+        <ul class="info dsum"><li><span>WhatsApp</span><span><a href="${esc(waTo(x.phone, `Hi ${firstName(x.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(x.phone))}</a></span></li><li><span>Package</span><span>${esc(pkgLine(a.package))}${offerFor(a.package, a.offer) ? `<br>🎁 ${esc(OFFER.text)} (${esc(OFFER.label)})` : ''}</span></li>${a.from ? `<li><span>Shared by</span><span>${esc(a.from)}</span></li>` : a.invited ? '<li><span>Came through</span><span>A friend\'s link, with your code</span></li>' : ''}<li><span>Signed up</span><span>${esc(long(x.at.slice(0, 10)))}</span></li></ul>
         <details class="cpause"><summary>Their answers</summary>${answersList(a)}</details>
         <div class="xadd"><label class="field">Username (optional: made from the name)<input class="inp" data-suu maxlength="30" autocapitalize="none" spellcheck="false" autocomplete="off"></label>
           <button type="button" class="btn" data-sucreate="${x.id}">Create profile</button><button type="button" class="btn ghost" data-sudel="${x.id}" data-name="${esc(x.name)}">Remove</button></div>
@@ -1631,9 +1736,10 @@ async function renderClients() {
   const list = $('clientList');
   if (!list.dataset.t) { list.dataset.t = 1; list.addEventListener('toggle', (e) => { const d = e.target; if (!d.dataset?.cid) return; d.open ? cOpen.add(d.dataset.cid) : cOpen.delete(d.dataset.cid); }, true); }
   try {
-    const [{ clients, privacyVersion }, { signups }, { settings }] = await Promise.all([call('GET', '/api/coach/clients'), call('GET', '/api/coach/signups'), call('GET', '/api/coach/settings')]);
+    const [{ clients, privacyVersion }, { signups }, { settings }, { interests }] = await Promise.all([call('GET', '/api/coach/clients'), call('GET', '/api/coach/signups'), call('GET', '/api/coach/settings'), call('GET', '/api/coach/interests')]);
     coachSet = settings; lastClients.clear(); for (const c of clients) lastClients.set(c.id, c);
-    renderSettings(); renderSignups(signups);
+    renderSettings(); renderSignups(signups); renderInterests(interests);
+    const now = new Date().toISOString(); waiting = { signups: signups.length, interests: interests.filter((x) => !x.codeAt || x.codeUntil < now).length }; showPending();
     const t = today(), ago = (d) => { const n = Math.round((parse(t) - parse(d)) / 864e5); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; };
     // what needs the coach: most urgent first
     const rawFlags = (c) => {
@@ -1986,7 +2092,7 @@ function refresh(detail) {
 (async () => {
   $('offline').hidden = navigator.onLine;
   try {
-    if (location.hash === '#join') return showJoin(); // the sign-up link, logged in or not
+    if (publicPage()) return showPublic(); // the sign-up and friend links, logged in or not
     const data = await call('GET', '/api/me');
     if (data.user.mustChange) return start(data.user);
     coachPhone = data.coachPhone || null;

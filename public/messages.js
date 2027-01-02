@@ -1,16 +1,18 @@
 // The WhatsApp messages. The app never sends anything itself: the coach taps a button and WhatsApp opens with the
 // message ready (wa.me), and clients message the coach the same way (Message Breeze). Plain English, no diet talk.
-import { PACKAGES, pkgLine } from './packages.js';
+import { PACKAGES, pkgLine, OFFER, offerFor } from './packages.js';
 
 export const waTo = (phone, text) => `https://wa.me/${phone || ''}?text=${encodeURIComponent(text)}`;
 const SIGN = 'Coach Breeze';
 const s = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
-export const packagesList = () => Object.values(PACKAGES).map((p) => `*Option ${p.n}: ${p.name}*: ${p.price}\n${p.what.map((w) => `• ${w}`).join('\n')}`).join('\n\n');
+// offerOpen: the offer can still be had (it shows on the packages); a client's own package shows it if they got it (c.offer)
+const bonusLine = (on) => (on ? `\n🎁 ${OFFER.label}: ${OFFER.text} (sign up by 31 January)` : '');
+export const packagesList = (offerOpen = false) => Object.entries(PACKAGES).map(([k, p]) => `*Option ${p.n}: ${p.name}*: ${p.price}\n${p.what.map((w) => `• ${w}`).join('\n')}${bonusLine(offerOpen && OFFER.pkgs.includes(k))}`).join('\n\n');
 const bankBlock = ({ bank, name }) => (bank ? `${bank.trim()}\nReference: ${name}` : 'Reply to this message and I will send you the banking details.');
 const payBlock = (c) => {
   const p = PACKAGES[c.pkg];
-  return `${p ? `*Your package*\n${pkgLine(c.pkg)}\n${p.what.map((w) => `• ${w}`).join('\n')}` : `*Packages*\n${packagesList()}\n\nReply with the option you'd like.`}
+  return `${p ? `*Your package*\n${pkgLine(c.pkg)}\n${p.what.map((w) => `• ${w}`).join('\n')}${offerFor(c.pkg, c.offer) ? `\n🎁 ${OFFER.text} (${OFFER.label})` : ''}` : `*Packages*\n${packagesList(c.offerOpen)}\n\nReply with the option you'd like.`}
 
 *Payment*
 ${bankBlock(c)}
@@ -20,7 +22,7 @@ const homeScreen = `iPhone: open the link in Safari, tap Share (the square with 
 Android: open the link in Chrome, tap ⋮ (top right), then "Install app" or "Add to Home screen".`;
 const pwRule = 'Exactly 4 letters and 2 numbers, with at least 1 capital letter (for example Gymx24). Capitals matter.';
 
-// ---- from the coach to a client (c: first, name, username, pw, url, pkg, bank, week, nextTest, planEnds, readyBy) ----
+// ---- from the coach to a client (c: first, name, username, pw, url, pkg, offer, offerOpen, bank, week, nextTest, planEnds, readyBy) ----
 export const MSG = {
   // a new account the coach made himself: log-in, then the questions
   welcome: (c) => `Hi ${c.first}! Welcome to Apex Coaching 💪 This is where your personal training plan lives.
@@ -100,19 +102,30 @@ ${SIGN}`,
 
 Would you like to carry on? Here are the options:
 
-${packagesList()}
+${packagesList(c.offerOpen)}
 
 Reply with the option you'd like and I'll build your next program.
 ${SIGN}`,
-  monthly: (c) => `Hi ${c.first}! A friendly reminder that this month's payment for your 3-month program (${PACKAGES.months3.price.replace(' a month', '')}) is due.
+  monthly: (c) => `Hi ${c.first}! A friendly reminder that this month's payment for your 3-month program (${PACKAGES.months3.price.replace(' a month', '')}) is due.${offerFor('months3', c.offer) ? ' You pay for 3 months and train for 4 🎁' : ''}
 
 ${bankBlock(c)}
 Please send me the proof of payment here. Thank you!
 ${SIGN}`,
+  // someone who registered interest through a friend's link: their sign-up code (c: first, code, until, url)
+  code: (c) => `Hi ${c.first}! Thanks for your interest in Apex Coaching 💪
+
+Here is your sign-up code: *${c.code}*
+It works until ${c.until}.
+
+Tap this link to sign up (your code is filled in for you):
+${c.url}/#join?code=${c.code}
+
+Choose your package and answer the questions: about 10 minutes.
+${SIGN}`,
   // to anyone: the packages and the sign-up link
   packages: (c) => `Apex Coaching by Coach Breeze 💪 Your own training program in an app, built for you.
 
-${packagesList()}
+${packagesList(c.offerOpen)}
 
 To sign up, answer the questions here (about 10 minutes): ${c.url}/#join`,
 };
@@ -125,4 +138,14 @@ export const ASK = {
   bank: (c) => `Hi Breeze! It's ${c.name}. I've answered the Apex Coaching questions and I'd like ${pick(c.pkg) || 'to hear about the packages'}. Please send me the banking details.`,
   paid: (c) => `Hi Breeze! It's ${c.name}. I've made the payment${pick(c.pkg) ? ` for ${pick(c.pkg)}` : ''}. Here is my proof of payment:`,
   hello: (c) => `Hi Breeze! It's ${c.name}. `,
+  newCode: () => "Hi Breeze! My Apex Coaching sign-up code doesn't work. Please send me a new one.",
+  code: (c) => `Hi Breeze! It's ${c.name}. ${c.from ? `${c.from} shared the Apex Coaching link with me. ` : ''}I've registered my interest: please send me my sign-up code.`,
+};
+// ---- from a client to a friend: the friend link (they register interest, then ask the coach for a code) ----
+export const friendLink = (url, name) => `${url}/#friend${name ? `?from=${encodeURIComponent(name)}` : ''}`;
+export const SHARE = {
+  friend: (c) => `Hi! I'm training with Apex Coaching: Coach Breeze builds you your own training program, and you follow it in an app 💪
+
+If you're interested, register here and ask Breeze for your sign-up code:
+${friendLink(c.url, c.name)}`,
 };

@@ -5,6 +5,11 @@ export const PACKAGES = {
   support6: { n: 2, name: '6-week program with support', price: 'R700', what: ['Your own 6-week program in the app', 'Weekly check-ins', 'Active support on WhatsApp'] },
   months3: { n: 3, name: '3-month program', price: 'R600 a month', what: ['Your own 3-month program in the app', 'Weekly check-ins', 'All tests, including body fat'] },
 };
+// the offer (the coach's decision): sign up by 31 January 2027 and the 3-month program gets 1 month free.
+// A client who signs up or answers the questions in time has intake.offer = true and keeps it after the offer ends.
+export const OFFER = { until: '2027-01-31', label: 'January offer', text: '1 month free: pay for 3 months, train for 4', pkgs: ['months3'] };
+export const offerOpen = (day) => day <= OFFER.until; // day: YYYY-MM-DD
+export const offerFor = (pkg, has) => !!has && OFFER.pkgs.includes(pkg); // has: the client got the offer
 export const pkgLine = (k) => { const p = PACKAGES[k]; return p ? `Option ${p.n}: ${p.name} (${p.price})` : ''; };
 
 // WhatsApp numbers are kept as digits with the country code (27…): 082 123 4567, +27 82 123 4567 and 0027821234567 all become 27821234567

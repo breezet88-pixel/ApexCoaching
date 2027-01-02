@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import worker, { goodPassword, tempPassword, BACKUP_KEEP, PRIVACY_VERSION, cleanSignups } from '../worker/index.js';
+import { offerOpen } from '../public/packages.js';
 import { d1 } from '../tools/d1.mjs';
 
 const plan = JSON.parse(readFileSync(new URL('./fixtures/plan.json', import.meta.url)));
@@ -512,4 +513,75 @@ test('sign-ups: old ones are deleted, and they are never in a backup', async () 
   await env.DB.prepare("UPDATE signups SET at = '2020-01-01T00:00:00.000Z'").run();
   await cleanSignups(env);
   assert.equal((await c('GET', '/api/coach/signups')).body.signups.length, 0);
+});
+
+// ---------- the friend link: register interest, a code from the coach opens the sign-up ----------
+const saToday = () => new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
+test('friend link: register interest; the coach makes a code; the code opens the sign-up, once, and carries who shared it', async () => {
+  const env = fresh(), c = await coach(env), pub = client(env, '9.9.8.1');
+  const I = { name: 'Fran Friend', phone: '083 222 0001', from: 'Amy Alpha', agree: true };
+  for (const [k, v, err] of [['phone', '1', 'phone'], ['name', 'F', 'name'], ['agree', false, 'agree'], ['from', 'x'.repeat(81), 'from']]) {
+    const r = await pub('POST', '/api/interest', { ...I, [k]: v }); assert.equal(r.status, 400, k); assert.equal(r.body.error, err, k);
+  }
+  assert.equal((await pub('POST', '/api/interest', { ...I, apx_hp: 'x' })).status, 201); // a robot: nothing kept
+  assert.equal((await pub('POST', '/api/interest', I)).status, 201);
+  assert.equal((await pub('POST', '/api/interest', { ...I, name: 'Fran F' })).status, 201); // the same number again replaces
+  let list = (await c('GET', '/api/coach/interests')).body.interests;
+  assert.equal(list.length, 1); assert.equal(list[0].name, 'Fran F'); assert.equal(list[0].from, 'Amy Alpha'); assert.equal(list[0].phone, '27832220001'); assert.equal(list[0].codeAt, null);
+  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { signups: 0, interests: 1 });
+  assert.equal((await pub('POST', '/api/invite', { code: 'AAAAAA' })).body.error, 'code');
+  const mk = await c('POST', `/api/coach/interests/${list[0].id}/code`);
+  assert.equal(mk.status, 200); assert.match(mk.body.code, /^[A-HJKMNP-Z2-9]{6}$/);
+  assert.ok(Date.parse(mk.body.until) - Date.now() > 13 * 864e5);
+  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { signups: 0, interests: 0 }); // a code is out: nothing to do for now
+  const inv = await pub('POST', '/api/invite', { code: `${mk.body.code.slice(0, 3).toLowerCase()} ${mk.body.code.slice(3)}` }); // small letters and a space are fine
+  assert.equal(inv.status, 200); assert.deepEqual(inv.body.invite, { name: 'Fran F', phone: '27832220001', from: 'Amy Alpha' });
+  const mk2 = await c('POST', `/api/coach/interests/${list[0].id}/code`); // a new code replaces the old one
+  assert.equal((await pub('POST', '/api/invite', { code: mk.body.code })).status, 400);
+  const base = { ...SIGNUP, name: 'Fran Friend', phone: '083 222 0001', version: PRIVACY_VERSION };
+  const bad = await pub('POST', '/api/signup', { ...base, code: 'ZZZZZZ' }); assert.equal(bad.status, 400); assert.equal(bad.body.error, 'code');
+  assert.equal((await c('GET', '/api/coach/signups')).body.signups.length, 0);
+  assert.equal((await pub('POST', '/api/signup', { ...base, code: mk2.body.code })).status, 201);
+  const su = (await c('GET', '/api/coach/signups')).body.signups;
+  assert.equal(su[0].intake.from, 'Amy Alpha'); assert.equal(su[0].intake.invited, true);
+  assert.equal(su[0].intake.offer, offerOpen(saToday()) || undefined); // the January offer, while it runs
+  assert.equal((await c('GET', '/api/coach/interests')).body.interests.length, 0); // the interest became the sign-up
+  assert.equal((await pub('POST', '/api/invite', { code: mk2.body.code })).status, 400); // used once
+  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { signups: 1, interests: 0 });
+  const cr = await c('POST', `/api/coach/signups/${su[0].id}/create`, {});
+  assert.equal(cr.body.intake.from, 'Amy Alpha');
+  const l = await loginAndSet(env, cr.body.client.username, cr.body.tempPassword, 'Fran12', '9.9.8.2');
+  const again = await l('POST', '/api/intake', { ...ANSWERS, package: 'months3', from: 'Someone else', offer: true, invited: false }); // they can't change these themselves
+  assert.equal(again.body.intake.from, 'Amy Alpha'); assert.equal(again.body.intake.invited, true); assert.equal(again.body.intake.offer, su[0].intake.offer);
+  assert.equal((await l('GET', '/api/coach/interests')).status, 403);
+  // a code for someone removed from the list stops working
+  await pub('POST', '/api/interest', { ...I, phone: '083 222 0002' });
+  const id2 = (await c('GET', '/api/coach/interests')).body.interests[0].id, code3 = (await c('POST', `/api/coach/interests/${id2}/code`)).body.code;
+  assert.equal((await c('DELETE', `/api/coach/interests/${id2}`)).status, 200);
+  assert.equal((await pub('POST', '/api/invite', { code: code3 })).status, 400);
+  assert.equal((await c('POST', `/api/coach/interests/${id2}/code`)).status, 404);
+});
+
+test('codes: wrong guesses are limited, codes run out, interests are cleaned up and never in a backup', async () => {
+  const env = fresh(), c = await coach(env), pub = client(env, '9.9.7.1'), guess = client(env, '9.9.7.2');
+  await pub('POST', '/api/interest', { name: 'Gus Guess', phone: '083 333 0001', agree: true });
+  const id = (await c('GET', '/api/coach/interests')).body.interests[0].id, { code } = (await c('POST', `/api/coach/interests/${id}/code`)).body;
+  for (let i = 0; i < 10; i++) assert.equal((await guess('POST', '/api/invite', { code: `WRONG${i}` })).status, 400);
+  assert.equal((await guess('POST', '/api/invite', { code })).status, 429); // even the right code, after 10 wrong ones from one place
+  assert.equal((await pub('POST', '/api/invite', { code })).status, 200);
+  await env.DB.prepare("UPDATE interests SET code_until = '2020-01-01T00:00:00.000Z'").run(); // the 14 days are up
+  assert.equal((await pub('POST', '/api/invite', { code })).status, 400);
+  assert.deepEqual((await c('GET', '/api/coach/pending')).body, { signups: 0, interests: 1 }); // back on the coach's list
+  assert.equal((await c('GET', '/api/coach/backup')).body.tables.interests, undefined);
+  await env.DB.prepare("UPDATE interests SET at = '2020-01-01T00:00:00.000Z'").run();
+  await cleanSignups(env);
+  assert.equal((await c('GET', '/api/coach/interests')).body.interests.length, 0);
+});
+
+test('the January offer is kept with the answers of anyone who signs up or answers the questions while it runs', async () => {
+  const env = fresh(), c = await coach(env);
+  const made = await newClient(env, c, 'Owen Offer'), o = await loginAndSet(env, made.client.username, made.tempPassword, 'Owen12', '9.9.6.1');
+  await o('POST', '/api/consent', { version: PRIVACY_VERSION, agree: true, terms: true, health: true });
+  const first = await o('POST', '/api/intake', { ...ANSWERS, package: 'months3' });
+  assert.equal(first.body.intake.offer, offerOpen(saToday()) || undefined);
 });

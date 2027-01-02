@@ -439,3 +439,10 @@ ol.next{margin:6px 0 0 20px;padding:0;line-height:1.5}
 .linkrow code{word-break:break-all}
 pre.pkgtxt{white-space:pre-wrap;font:inherit;font-size:14px;margin:6px 0}
 .dsum a{color:var(--redink);font-weight:700}
+/* the friend link, the offer, the flags */
+.pkg .bonus{display:block;margin-top:8px;padding:6px 8px;border-radius:10px;background:var(--soft);font-weight:700;font-size:13.5px;color:var(--redink)}
+.pkg.ro{cursor:default}
+.tbadge{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;border-radius:9px;background:var(--redink);color:#f2f2f2;font-size:11.5px;font-weight:800;line-height:18px;text-align:center;vertical-align:1px}
+a.newnote{display:block;text-decoration:none;color:var(--ink);border-left:4px solid var(--red);margin-bottom:12px;font-size:15px}
+.interests .acts{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.icode .newcred code{font-size:18px;letter-spacing:2px}

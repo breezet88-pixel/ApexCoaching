@@ -133,7 +133,7 @@
   <a href="#activity" id="t-activity">My activity</a>
   <a href="#progress" id="t-progress">Progress</a>
   <a href="#library" id="t-library">Exercises</a>
-  <a href="#clients" id="t-clients" hidden>Clients</a>
+  <a href="#clients" id="t-clients" hidden>Clients <span class="tbadge" id="cBadge" hidden></span></a>
 </div></nav>
 <main class="wrap">
   <section id="v-noplan" hidden>
@@ -178,6 +178,7 @@
   <section id="v-clients" hidden>
     <div class="bar"><h2>Dashboard</h2></div>
     <div id="signups"></div>
+    <div id="interests"></div>
     <div id="dash"></div>
     <div class="clients" id="clientList"></div>
     <div class="bar"><h2>Add a client</h2></div>
@@ -198,6 +199,9 @@
       <p>Share your sign-up link. New clients choose a package, give their WhatsApp number and answer the questions. They show under <b>New sign-ups</b> at the top of this page. The app never sends messages: you send them yourself with one tap, and clients message you with the <b>Message Breeze</b> button.</p>
       <p class="linkrow"><code id="joinUrl"></code></p>
       <div class="acts"><button type="button" class="btn ghost" id="copyJoin">Copy link</button><a class="btn ghost" id="shareJoin" target="_blank" rel="noopener">💬 Share packages and link</a><a class="btn ghost" id="openJoin" target="_blank" rel="noopener">Open the sign-up page</a></div>
+      <p><b>Friend link</b>: clients share it from their dashboard (Share with a friend). Their friends register their interest and show under <b>Interested</b>; they ask you for a code, and the code opens the sign-up.</p>
+      <p class="linkrow"><code id="friendUrl"></code></p>
+      <div class="acts"><button type="button" class="btn ghost" id="copyFriend">Copy friend link</button><a class="btn ghost" id="openFriend" target="_blank" rel="noopener">Open the friend page</a></div>
       <form id="setForm">
         <label class="field">Your WhatsApp number (the Message Breeze button goes here)<input class="inp" id="stPhone" type="tel" inputmode="tel" maxlength="20" placeholder="e.g. 082 123 4567" autocomplete="off"></label>
         <label class="field">Your banking details (only in the payment messages you send; clients never see them in the app)<textarea class="inp" id="stBank" maxlength="400" rows="5" placeholder="Bank: …&#10;Account name: …&#10;Account number: …&#10;Branch code: …&#10;Account type: …"></textarea></label>
@@ -359,7 +363,7 @@
         <h3>Who can see it</h3>
         <p>Only you and your coach.</p>
         <h3>Signing up and WhatsApp</h3>
-        <p>If you sign up with the sign-up link, your answers wait for Coach Breeze to create your profile. If you don't become a client, they are deleted within 60 days, or sooner if you ask. The app never sends messages: Coach Breeze sends WhatsApp messages himself, and the Message Breeze button opens WhatsApp on your own phone.</p>
+        <p>If you sign up with the sign-up link, your answers wait for Coach Breeze to create your profile. If you don't become a client, they are deleted within 60 days, or sooner if you ask. If a friend shares the link with you and you register your interest, only your name, WhatsApp number and who shared it are kept, so Coach Breeze can send you a sign-up code; they are deleted within 60 days if you don't sign up. The app never sends messages: Coach Breeze sends WhatsApp messages himself, and the Message Breeze button opens WhatsApp on your own phone.</p>
         <h3>Health information</h3>
         <p>Injuries, medical notes and body fat are health information, which the law (POPIA) protects specially. It is kept only with your permission, and only for your training.</p>
         <h3>Where and how long</h3>

@@ -202,8 +202,7 @@
       <div class="acts"><button type="button" class="btn ghost" id="copyFriend">Copy friend link</button><a class="btn ghost" id="openFriend" target="_blank" rel="noopener">Open the friend page</a></div>
       <form id="setForm">
         <label class="field">Your WhatsApp number (the Message Breeze button goes here)<input class="inp" id="stPhone" type="tel" inputmode="tel" maxlength="20" placeholder="e.g. 082 123 4567" autocomplete="off"></label>
-        <label class="field">Your banking details (only in the payment messages you send; clients never see them in the app)<textarea class="inp" id="stBank" maxlength="400" rows="5" placeholder="Bank name: …&#10;Account holder: …&#10;Account number: …"></textarea></label>
-        <p class="note">Leave out the reference: each message adds "Reference: Apex - " and the client's name and surname by itself.</p>
+        <p class="note" id="stBankState"></p>
         <p class="err" id="stErr" role="alert"></p>
         <button class="btn">Save</button> <span class="note" id="stState"></span>
       </form>

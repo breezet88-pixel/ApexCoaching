@@ -697,7 +697,8 @@ async function api(req, env, url) {
   // settings: the coach's WhatsApp number and banking details
   if (path === '/api/coach/settings' && method === 'GET') { const st = await settingsOf(env); return json({ settings: { phone: st.phone || null, bank: st.bank || '' } }); }
   if (path === '/api/coach/settings' && method === 'PUT') {
-    const b = await body(req), phone = String(b?.phone ?? '').trim(), bank = String(b?.bank ?? '').replace(/\r/g, '').trim(), d = phone ? normPhone(phone) : null;
+    const b = await body(req), old = await settingsOf(env), has = (k) => b != null && typeof b === 'object' && k in b; // a field left out stays as it is (the page only sends the number)
+    const phone = has('phone') ? String(b.phone ?? '').trim() : null, bank = has('bank') ? String(b.bank ?? '').replace(/\r/g, '').trim() : old.bank || '', d = phone == null ? old.phone || null : phone ? normPhone(phone) : null;
     if (phone && !d) return fail(400, 'phone', { message: 'Check the WhatsApp number, for example 082 123 4567.' });
     if (bank.length > 400) return fail(400, 'bank', { message: 'Keep the banking details under 400 characters.' });
     const st = { phone: d, bank };

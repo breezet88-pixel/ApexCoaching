@@ -11,10 +11,14 @@ const bonusLine = (k) => `\n🎁 ${OFFER.label}: ${offerText(k, k === 'coach2' ?
 export const packagesList = (offerOpen = false) => OFFERED.map((k) => { const p = PACKAGES[k]; return `*Option ${p.n}: ${p.name}*: ${p.price}\n${p.what.map((w) => `• ${w}`).join('\n')}${offerOpen && OFFER.pkgs.includes(k) ? bonusLine(k) : ''}`; }).join('\n\n');
 // the reference is the coach's format: Apex - Name Surname
 const bankBlock = ({ bank, name }) => (bank ? `${bank.trim()}\nReference: Apex - ${name}` : 'Reply to this message and I will send you the banking details.');
-const payBlock = (c) => {
+// their package (with what's included, or short: the package, the total and the offer)
+const pkgBlock = (c, short) => {
   const p = PACKAGES[c.pkg];
-  const what = p?.what.filter((w) => !/^(Take one|Choose \d)/.test(w)) || [];
-  return `${p ? `*Your package*\n${pkgLine(c.pkg, c.len)}\n${what.map((w) => `• ${w}`).join('\n')}${lenOf(c.pkg, c.len) && p.monthly ? `\nTotal: ${costText(c.pkg, c.len)}` : ''}${offerFor(c.pkg, c.offer) ? `\n🎁 ${offerText(c.pkg, c.len)} (${OFFER.label})` : ''}` : `*Packages*\n${packagesList(c.offerOpen)}\n\nReply with the option you'd like.`}
+  const what = short ? [] : p?.what.filter((w) => !/^(Take one|Choose \d)/.test(w)) || [];
+  return p ? `*Your package*\n${pkgLine(c.pkg, c.len)}${what.map((w) => `\n• ${w}`).join('')}${lenOf(c.pkg, c.len) && p.monthly ? `\nTotal: ${costText(c.pkg, c.len)}` : ''}${offerFor(c.pkg, c.offer) ? `\n🎁 ${offerText(c.pkg, c.len)} (${OFFER.label})` : ''}` : `*Packages*\n${packagesList(c.offerOpen)}\n\nReply with the option you'd like.`;
+};
+const payBlock = (c) => {
+  return `${pkgBlock(c)}
 
 *Payment*
 ${bankBlock(c)}
@@ -69,16 +73,16 @@ Log in and choose your own password: exactly 4 letters and 2 numbers, with at le
 
 ${SIGN}`,
   // a new client from the sign-up link (their account is already made): welcome, their package, the total and the banking details
+  // short (the coach's decision): no log-in (they got it on the sign-up screen), just their package and total, the banking details and the 7 days
   joined: (c) => `Hi ${c.first}! Welcome to Apex Coaching 💪 Thanks for signing up.
 
-*Your log-in*
-App: ${c.url}
-Username: ${c.username}
-Forgot your password? Tap "Forgot your password?" on the log-in screen.
+${pkgBlock(c, true)}
 
-${payBlock(c)}
+*Payment*
+${bankBlock(c)}
+Please send me the proof of payment here.
 
-Questions? Just WhatsApp me.
+Your program will be ready in the app within 7 days of your payment.
 
 ${SIGN}`,
   payment: (c) => `Hi ${c.first}! Thanks for answering your questions 💪

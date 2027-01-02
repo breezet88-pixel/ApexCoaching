@@ -1709,14 +1709,17 @@ function renderSettings() {
   $('joinUrl').textContent = url; $('openJoin').href = url; $('shareJoin').href = waTo(null, MSG.packages({ url: location.origin, offerOpen: offerNow() }));
   $('friendUrl').textContent = friendLink(location.origin); $('openFriend').href = friendLink(location.origin);
   $('pkgList').innerHTML = `<pre class="pkgtxt">${esc(packagesList(offerNow()).replace(/\*/g, ''))}</pre>`;
-  if (!f.dataset.filled) { f.dataset.filled = 1; $('stPhone').value = phoneShow(coachSet.phone); $('stBank').value = coachSet.bank || ''; }
-  $('stState').textContent = coachSet.phone ? '' : 'Add your WhatsApp number so the Message Breeze button reaches you.';
+  if (!f.dataset.filled) { f.dataset.filled = 1; $('stPhone').value = phoneShow(coachSet.phone); }
+  // the banking details are never shown on this page (the coach's decision): they go into the payment messages by themselves, and Claude changes them
+  $('stBankState').innerHTML = coachSet.bank ? '<b>Banking details: saved ✓</b> (hidden here). They go into your payment messages by themselves, with "Reference: Apex - " and the client\'s name. To change them, ask Claude.'
+    : '<b>Banking details: not added yet.</b> Until they are, the payment messages say you will send them. To add them, ask Claude.';
+  if (!coachSet.phone) $('stState').textContent = 'Add your WhatsApp number so the Message Breeze button reaches you.'; // otherwise leave "Saved." showing
 }
 $('copyFriend').onclick = async () => { try { await navigator.clipboard.writeText(friendLink(location.origin)); $('copyFriend').textContent = 'Copied'; } catch { $('copyFriend').textContent = 'Copy did not work: select the link instead'; } };
 $('copyJoin').onclick = async () => { try { await navigator.clipboard.writeText(`${location.origin}/#join`); $('copyJoin').textContent = 'Copied'; } catch { $('copyJoin').textContent = 'Copy did not work: select the link instead'; } };
 $('setForm').onsubmit = async (e) => {
   e.preventDefault(); $('stErr').textContent = ''; $('stState').textContent = '';
-  try { const { settings } = await call('PUT', '/api/coach/settings', { phone: $('stPhone').value, bank: $('stBank').value }); coachSet = settings; $('setForm').dataset.filled = ''; renderSettings(); $('stState').textContent = 'Saved.'; renderClients(); }
+  try { const { settings } = await call('PUT', '/api/coach/settings', { phone: $('stPhone').value }); /* only the number: the banking details stay as they are */ coachSet = settings; $('setForm').dataset.filled = ''; renderSettings(); $('stState').textContent = 'Saved.'; renderClients(); }
   catch (err) { $('stErr').textContent = err.message; }
 };
 async function renderClients() {

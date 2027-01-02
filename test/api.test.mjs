@@ -482,6 +482,10 @@ test('sign-up link: the account is made on the spot (a temporary password, then 
   const st = await c('PUT', '/api/coach/settings', { phone: '071 234 5678', bank: 'Bank: Test Bank\nAccount: 123' });
   assert.equal(st.status, 200); assert.equal(st.body.settings.phone, '27712345678');
   assert.equal((await c('GET', '/api/coach/settings')).body.settings.bank, 'Bank: Test Bank\nAccount: 123');
+  // the Clients tab only sends the number (the banking details aren't shown there); Claude changes the banking details alone: a field left out stays
+  assert.deepEqual((await c('PUT', '/api/coach/settings', { phone: '072 000 1111' })).body.settings, { phone: '27720001111', bank: 'Bank: Test Bank\nAccount: 123' });
+  assert.deepEqual((await c('PUT', '/api/coach/settings', { bank: 'Bank: New Bank\nAccount: 456' })).body.settings, { phone: '27720001111', bank: 'Bank: New Bank\nAccount: 456' });
+  assert.deepEqual((await c('PUT', '/api/coach/settings', { phone: '071 234 5678', bank: 'Bank: Test Bank\nAccount: 123' })).body.settings, { phone: '27712345678', bank: 'Bank: Test Bank\nAccount: 123' });
   const join = await pub('GET', '/api/join');
   assert.equal(join.status, 200); assert.equal(join.body.coachPhone, '27712345678'); assert.equal(join.body.privacyVersion, PRIVACY_VERSION);
   assert.ok(!JSON.stringify(join.body).includes('Test Bank'));

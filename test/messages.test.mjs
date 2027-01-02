@@ -27,9 +27,10 @@ const ctx = { first: 'Lindi', name: 'Lindi Dube', username: 'lindi', pw: 'Abcd23
 
 test('messages: the new-client welcome (package, total, banking details) and the payment details, with or without banking details', () => {
   const t = MSG.joined(ctx);
-  assert.match(t, /^Hi Lindi! Welcome to Apex Coaching 💪 Thanks for signing up\./); assert.ok(!t.includes('Abcd23')); // they already have their log-in: only a reminder of the username
-  assert.match(t, /\*Your log-in\*\nApp: https:\/\/apex\.test\nUsername: lindi\n/);
-  for (const want of ['Option 2: Coaching, 2 months (R700 a month)', 'Total: R700 a month for 2 months (R1,400)', 'Bank: Test Bank', 'Reference: Apex - Lindi Dube', 'about 7 days']) assert.ok(t.includes(want), want);
+  // short (the coach's decision): the intro, their package and total, the banking details, ready within 7 days; no log-in
+  assert.equal(t, 'Hi Lindi! Welcome to Apex Coaching 💪 Thanks for signing up.\n\n*Your package*\nOption 2: Coaching, 2 months (R700 a month)\nTotal: R700 a month for 2 months (R1,400)\n🎁 1 month free: pay for 2 months, train for 3 (January offer)\n\n*Payment*\nBank: Test Bank\nAccount: 123\nReference: Apex - Lindi Dube\nPlease send me the proof of payment here.\n\nYour program will be ready in the app within 7 days of your payment.\n\nCoach Breeze');
+  assert.ok(!/Abcd23|Username|apex\.test|log-in|password/i.test(t) && !/\blindi\b/.test(t)); // no log-in, no username
+  for (const want of ['Option 2: Coaching, 2 months (R700 a month)', 'Total: R700 a month for 2 months (R1,400)', 'Bank: Test Bank', 'Reference: Apex - Lindi Dube', 'about 7 days']) assert.ok(MSG.payment(ctx).includes(want), want); // the payment details message (clients you made) keeps what's included
   const noBank = MSG.payment({ ...ctx, bank: '' });
   assert.match(noBank, /send you the banking details/); assert.ok(!noBank.includes('Reference'));
   assert.match(MSG.payment({ ...ctx, pkg: undefined }), /Option 1.*\n[\s\S]*Option 3/); // no package chosen yet: all the options

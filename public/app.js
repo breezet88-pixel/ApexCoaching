@@ -343,13 +343,13 @@ const HEALTH = ['Has a doctor ever said you have a heart problem or high blood p
 const healthYes = (a) => (a?.health || []).map((x, i) => (x === 'yes' ? HEALTH[i] : null)).filter(Boolean);
 const GOALS = ['Lose fat', 'Build muscle', 'Get stronger', 'Get fitter', 'Tone up', 'Better health', 'Sport performance'];
 const pkgPhoneFields = (a) => `<div class="xadd">
-      <label class="field">Your WhatsApp number<input class="inp" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="e.g. 082 123 4567" value="${esc(a.phone ? phoneShow(a.phone) : '')}"></label>
+      <label class="field">Your WhatsApp number (Coach Breeze replies to you on it)<input class="inp" name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="e.g. 082 123 4567" value="${esc(a.phone ? phoneShow(a.phone) : '')}"></label>
       <label class="field">Package<select class="inp" name="package"><option value="">Not chosen yet</option>${Object.keys(PACKAGES).map((k) => `<option value="${k}" ${a.package === k ? 'selected' : ''}>${esc(pkgLine(k))}</option>`).join('')}</select></label>
     </div>`;
 function intakeForm(a = {}) {
-  return `<form class="set qform" id="qForm">${pkgPhoneFields(a)}${intakeFields(a)}
+  return `<form class="set qform">${pkgPhoneFields(a)}${intakeFields(a)}
     <p class="note">Only you and your coach see these answers.</p>
-    <p class="err" id="qErr" role="alert"></p>
+    <p class="err qerr" role="alert"></p>
     <button class="btn wide">${a.at ? 'Save my answers' : 'Send my answers to my coach'}</button>
   </form>`;
 }
@@ -379,12 +379,12 @@ function intakeFields(a = {}) {
     <label class="field">When would you like to start? (optional)<input class="inp" type="date" name="start" value="${val('start')}" min="${today()}"></label>`;
 }
 const formAnswers = (f) => { const d = Object.fromEntries(new FormData(f)); d.health = HEALTH.map((_, i) => d['h' + i] || ''); for (let i = 0; i < HEALTH.length; i++) delete d['h' + i]; return d; };
-function bindIntake(done) {
-  const f = $('qForm'); if (!f) return;
+function bindIntake(box, done) { // box: where the form is (the waiting screen and My profile can both have one)
+  const f = box.querySelector('form.qform'); if (!f) return; const qErr = f.querySelector('.qerr');
   f.onsubmit = async (e) => {
-    e.preventDefault(); $('qErr').textContent = '';
+    e.preventDefault(); qErr.textContent = '';
     try { const r = await call('POST', '/api/intake', formAnswers(f)); S.intake = r.intake; S.body = { ...S.body, ...r.body }; saveCache(); fillBodyForm(); done(); }
-    catch (err) { $('qErr').textContent = err.message || 'Could not save. Check your connection.'; }
+    catch (err) { qErr.textContent = err.message || 'Could not save. Check your connection.'; }
   };
 }
 function answersList(a) {
@@ -398,18 +398,19 @@ function answersList(a) {
 function renderNoPlan() {
   const box = $('noplanBox'), a = S.intake;
   if (S.readOnly) { box.innerHTML = `<div class="nop"><h2>${esc(firstName(S.who.name))} has no plan yet</h2>${a ? `<p class="note">Their answers are in: send them to Claude to build the plan.</p>${answersList(a)}` : '<p class="note">They have not answered the questions yet.</p>'}</div>`; return; }
-  if (!a) { box.innerHTML = `<div class="nop"><h2>A few questions first</h2><p class="note">Your coach builds your personal plan from these answers. It takes about 5 minutes.</p></div>${intakeForm()}`; bindIntake(renderNoPlan); return; }
+  if (!a) { box.innerHTML = `<div class="nop"><h2>A few questions first</h2><p class="note">Your coach builds your personal plan from these answers. It takes about 5 minutes.</p></div>${intakeForm()}`; bindIntake(box, renderNoPlan); return; }
   const breeze = (k) => esc(waTo(coachPhone, ASK[k]({ name: me?.name || S.who?.name || '', pkg: a.package })));
   box.innerHTML = `<div class="nop"><h2>Your plan is on its way</h2><p class="note">${a.via === 'signup' ? 'Thanks for signing up! The banking details are in Coach Breeze\'s WhatsApp message with your log-in.' : 'Thanks for answering your questions! Tap <b>Ask for the banking details</b> to tell Coach Breeze which package you would like.'} Once payment is made, your program takes about 7 days to be ready, and it appears here as soon as it's ready.</p>
     <div class="acts breeze">${a.via === 'signup' ? `<a class="btn wa" href="${breeze('paid')}" target="_blank" rel="noopener">💬 I've paid</a><a class="btn ghost wa" href="${breeze('hello')}" target="_blank" rel="noopener">💬 Message Breeze</a>` : `<a class="btn wa" href="${breeze('bank')}" target="_blank" rel="noopener">💬 Ask for the banking details</a><a class="btn ghost wa" href="${breeze('paid')}" target="_blank" rel="noopener">💬 I've paid</a>`}</div>
     <p class="note">WhatsApp opens with a message to Coach Breeze, ready to send.</p></div>
     ${healthYes(a).length ? '<div class="flag bad"><b>Please see your doctor before you start.</b> You answered yes to a health question. Tell your coach what your doctor says.</div>' : ''}
-    <details class="set"><summary><b>My answers</b> (change them if something changes)</summary>${answersList(a)}${intakeForm(a)}</details>`;
-  bindIntake(renderNoPlan);
+    ${a.phone ? '' : '<div class="flag bad"><b>Add your WhatsApp number</b> so Coach Breeze can reply to you: it\'s the first box in My answers below.</div>'}
+    <details class="set"${a.phone ? '' : ' open'}><summary><b>My answers</b> (change them if something changes)</summary>${answersList(a)}${intakeForm(a)}</details>`;
+  bindIntake(box, renderNoPlan);
 }
 function showMyData() {
   renderPauses();
-  const ia = $('myAnswers'); if (ia) { ia.hidden = !S.intake || me?.role === 'coach'; if (S.intake) { ia.innerHTML = `<h3>My answers</h3><p class="note">What you told your coach when you started.</p>${answersList(S.intake)}<details><summary class="linkish">Change my answers</summary>${intakeForm(S.intake)}</details>`; bindIntake(showMyData); } }
+  const ia = $('myAnswers'); if (ia) { ia.hidden = !S.intake || me?.role === 'coach'; if (S.intake) { ia.innerHTML = `<h3>My answers</h3><p class="note">What you told your coach when you started.</p>${S.intake.phone ? '' : '<div class="flag bad"><b>Add your WhatsApp number</b> so Coach Breeze can reply to you: tap Change my answers.</div>'}${answersList(S.intake)}<details${S.intake.phone ? '' : ' open'}><summary class="linkish">Change my answers</summary>${intakeForm(S.intake)}</details>`; bindIntake(ia, () => { showMyData(); if (!S.plan) renderNoPlan(); }); } }
   const c = S.consent, coachMe = me?.role === 'coach';
   $('termsState').textContent = coachMe ? 'Clients agree to these terms when they sign up or first log in.' : c?.at && c.version >= 2 ? `You agreed to these terms on ${long(c.at.slice(0, 10))}.` : '';
   $('consentState').textContent = coachMe ? 'Clients agree to this notice when they sign up or first log in.' : c?.at ? `You agreed to this on ${long(c.at.slice(0, 10))}.` : '';
@@ -487,7 +488,7 @@ setInterval(refreshPending, 5 * 60e3);
 function renderHome() {
   const t = today(), mon = mondayOf(t), b = S.body || EMPTY_BODY, ws = b.weights || [], R = report(0);
   $('homeTitle').textContent = S.readOnly ? `${firstName(S.who.name)}'s dashboard` : 'My dashboard';
-  const coachNote = !S.readOnly && me?.role === 'coach' ? '<div id="pendNote"></div>' : '';
+  const coachNote = S.readOnly ? '' : me?.role === 'coach' ? '<div id="pendNote"></div>' : S.intake && !S.intake.phone ? '<a class="set newnote" href="#profile">📱 <b>Add your WhatsApp number</b> so Coach Breeze can reply to you: My profile, My answers ›</a>' : '';
   const all = doneList(), weekDays = new Set(all.filter((x) => x.date >= mon && x.date <= t).map((x) => x.date)).size;
   const total = planWorkouts(S.plan), left = Math.max(0, total - T.cur);
   const end = T.dateOf[total - 1] || (left ? addDays(T.dateOf[T.cur], left - 1) : all.at(-1)?.date);
@@ -1662,7 +1663,7 @@ const contactRows = (c) => `${c.intake?.phone ? `<li><span>WhatsApp</span><span>
 function waMenu(c) {
   const ctx = msgCtx(c), phone = phoneOf(c);
   return `<details class="cpause wam"><summary>💬 WhatsApp messages</summary>
-    <p class="note">Tap one: WhatsApp opens with the message ready${phone ? ` for ${esc(phoneShow(phone))}` : ' (pick their chat)'}. Check it, then send.${coachSet.bank ? '' : ' Add your banking details below (Sign-ups, packages and payments) so the payment messages include them.'}</p>
+    <p class="note">Tap one: WhatsApp opens with the message ready${phone ? ` in ${esc(phoneShow(phone))}'s chat` : ''}. Check it, then send.${phone ? '' : ' <b>No WhatsApp number yet</b>: pick their chat when WhatsApp opens, and ask them to add their number in the app (My profile, My answers).'}${coachSet.bank ? '' : ' Add your banking details below (Sign-ups, packages and payments) so the payment messages include them.'}</p>
     <div class="acts">${TILE_MSGS.filter(([k]) => msgFits(k, c.intake?.package)).map(([k, label]) => `<a class="wa" href="${esc(waTo(phone, MSG[k](ctx)))}" target="_blank" rel="noopener">${esc(label)}</a>`).join('')}</div>
   </details>`;
 }

@@ -337,8 +337,9 @@ test('new-client questions: required answers checked; they fill the profile and 
   const env = fresh(), c = await coach(env);
   const made = await newClient(env, c, 'Ivy Client');
   const s = await loginAndSet(env, made.client.username, made.tempPassword, 'Ivyc12', '5.6.7.17');
-  const good = { goal: 'Build muscle', dob: '1995-06-01', sex: 'female', heightCm: 165, weightKg: 62.5, years: 'under1', days: 4, mins: 60, where: 'both', kit: 'Dumbbells 2–10 kg, mat', injuries: 'Sore lower back sometimes', medical: 'None', start: '2027-01-11', health: ['no', 'no', 'no', 'no', 'no', 'yes', 'no', 'no'] };
+  const good = { phone: '083 555 0017', goal: 'Build muscle', dob: '1995-06-01', sex: 'female', heightCm: 165, weightKg: 62.5, years: 'under1', days: 4, mins: 60, where: 'both', kit: 'Dumbbells 2–10 kg, mat', injuries: 'Sore lower back sometimes', medical: 'None', start: '2027-01-11', health: ['no', 'no', 'no', 'no', 'no', 'yes', 'no', 'no'] };
   assert.equal((await s('POST', '/api/intake', { ...good, goal: '' })).status, 400);
+  assert.equal((await s('POST', '/api/intake', { ...good, phone: '' })).body.error, 'phone'); // the WhatsApp number is needed
   assert.equal((await s('POST', '/api/intake', { ...good, days: 9 })).status, 400);
   assert.equal((await s('POST', '/api/intake', { ...good, where: 'beach' })).status, 400);
   assert.equal((await s('POST', '/api/intake', { ...good, health: ['no', 'no'] })).status, 400);
@@ -453,8 +454,8 @@ test('skip a workout and move a test day: with a reason; the coach sees it; skip
 });
 
 // ---------- the sign-up link ----------
-const ANSWERS = { goal: 'Build muscle', dob: '1990-05-01', sex: 'female', heightCm: 165, weightKg: 62.5, years: '1to3', days: 4, where: 'gym', health: Array(8).fill('no') };
-const SIGNUP = { name: 'Lindi  Dube', phone: '+27 82 555 1234', package: 'support6', ...ANSWERS, agree: true, terms: true, healthOk: true };
+const ANSWERS = { phone: '083 555 0000', goal: 'Build muscle', dob: '1990-05-01', sex: 'female', heightCm: 165, weightKg: 62.5, years: '1to3', days: 4, where: 'gym', health: Array(8).fill('no') };
+const SIGNUP = { ...ANSWERS, name: 'Lindi  Dube', phone: '+27 82 555 1234', package: 'support6', agree: true, terms: true, healthOk: true };
 
 test('sign-up link: no account needed; WhatsApp number, package and the privacy boxes are required; the coach makes the profile from it', async () => {
   const env = fresh(), c = await coach(env), pub = client(env, '9.9.9.1'), base = { ...SIGNUP, version: PRIVACY_VERSION };

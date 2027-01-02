@@ -263,7 +263,7 @@ const INTAKE = {
   goal: { req: true, max: 60 }, goalMore: { max: 300 }, dob: { req: true, date: true }, sex: { req: true, one: ['male', 'female'] }, heightCm: { req: true, num: [100, 250] }, weightKg: { req: true, num: [20, 400] },
   years: { req: true, one: ['new', 'under1', '1to3', 'over3'] }, days: { req: true, num: [1, 7] }, mins: { num: [15, 180] }, where: { req: true, one: ['gym', 'home', 'both'] },
   kit: { max: 400 }, injuries: { max: 600 }, medical: { max: 600 }, likes: { max: 400 }, start: { date: true },
-  phone: { phone: true }, package: { one: Object.keys(PACKAGES) },
+  phone: { phone: true, req: true }, package: { one: Object.keys(PACKAGES) }, // the number: the coach's messages go straight to their chat
 };
 const intakeMsg = (k) => ({ ...{ goal: 'Choose your goal.', dob: 'Check your date of birth.', sex: 'Choose male or female.', heightCm: 'Height in cm: 100 to 250.', weightKg: 'Weight in kg: 20 to 400.', years: 'Choose how long you have been training.', days: 'Days a week: 1 to 7.', mins: 'Minutes a session: 15 to 180.', where: 'Choose gym, home or both.', health: 'Answer every health question, yes or no.' }, phone: 'Check your WhatsApp number, for example 082 123 4567.', package: 'Choose a package.' })[k] || 'Keep the answers shorter.';
 const HEALTH_QS = 8; // the health screening: yes/no each, all required (the questions are in public/app.js)

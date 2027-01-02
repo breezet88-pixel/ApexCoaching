@@ -582,12 +582,16 @@ test('codes: wrong guesses are limited, codes run out, interests are cleaned up 
   assert.equal((await c('GET', '/api/coach/interests')).body.interests.length, 0);
 });
 
-test('the January offer is kept with the answers of anyone who signs up or answers the questions while it runs', async () => {
+test('the January offer is kept with the answers of anyone who chooses a coaching package while it runs (not 6-week programs)', async () => {
   const env = fresh(), c = await coach(env);
   const made = await newClient(env, c, 'Owen Offer'), o = await loginAndSet(env, made.client.username, made.tempPassword, 'Owen12', '9.9.6.1');
   await o('POST', '/api/consent', { version: PRIVACY_VERSION, agree: true, terms: true, health: true });
   const first = await o('POST', '/api/intake', { ...ANSWERS, package: 'coach2' });
   assert.equal(first.body.intake.length, 2); // coaching: always 2 months
+  const six = await newClient(env, c, 'Sam Six'), x = await loginAndSet(env, six.client.username, six.tempPassword, 'Samx12', '9.9.6.2');
+  await x('POST', '/api/consent', { version: PRIVACY_VERSION, agree: true, terms: true, health: true });
+  assert.equal((await x('POST', '/api/intake', { ...ANSWERS, package: 'once6', length: 1 })).body.intake.offer, undefined); // not for 6-week programs
+  assert.equal((await x('POST', '/api/intake', { ...ANSWERS, package: 'full', length: 6 })).body.intake.offer, offerOpen(saToday()) || undefined); // a coaching package chosen during the offer
   assert.equal(first.body.intake.offer, offerOpen(saToday()) || undefined);
 });
 

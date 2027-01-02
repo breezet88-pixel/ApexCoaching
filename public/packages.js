@@ -41,7 +41,7 @@ export function pkgLine(k, v) {
   return `${head}${p.short}, ${L} months (${p.price})`;
 }
 // the offer (the coach's decision): sign up by 31 January 2027 and the coaching packages get 1 month free (pay 2, train 3; pay 4, train 5…).
-// A client who signs up or answers the questions in time has intake.offer = true and keeps it after the offer ends.
+// A client who chooses a coaching package in time (sign-up or in-app answers) has intake.offer = true and keeps it after the offer ends.
 export const OFFER = { until: '2027-01-31', label: 'January offer', pkgs: ['coach2', 'full'] };
 export const offerOpen = (day) => day <= OFFER.until; // day: YYYY-MM-DD
 export const offerFor = (pkg, has) => !!has && OFFER.pkgs.includes(pkg); // has: the client got the offer

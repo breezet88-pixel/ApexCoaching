@@ -5,7 +5,9 @@
 // Each client can only read and write their own plan and workouts; only the coach sees everyone.
 
 import { workout, planWorkouts, ageOn } from '../public/plan.js';
-import { OFFERED, lenOf, normPhone, offerOpen, MIN_AGE, ADULT } from '../public/packages.js';
+import { OFFERED, OFFER, lenOf, normPhone, offerOpen, MIN_AGE, ADULT } from '../public/packages.js';
+// the January offer is kept with the answers of anyone who chooses a coaching package while it runs
+const getsOffer = (pkg) => offerOpen(saDay()) && OFFER.pkgs.includes(pkg);
 
 // the privacy notice version: raise it when the notice changes, and clients are asked again
 export const PRIVACY_VERSION = 4; // 2: the terms of use were added; 3: signing up, WhatsApp number and package; 4: payment, pauses, support, assessments, the offer and under 18s
@@ -499,7 +501,7 @@ async function api(req, env, url) {
     if (bad) return fail(400, bad, { message: intakeMsg(bad) });
     for (const k of ['package', 'phone']) if (!out[k]) return fail(400, k, { message: intakeMsg(k) });
     if (b?.version !== PRIVACY_VERSION || b?.agree !== true || b?.terms !== true || b?.healthOk !== true) return fail(400, 'consent', { message: 'Tick all three boxes to carry on.' });
-    if (offerOpen(saDay())) out.offer = true; // the January offer: kept with their answers
+    if (getsOffer(out.package)) out.offer = true; // the January offer: kept with their answers
     let inv = null; // a code from the coach (the friend link): who shared it comes along, and the interest becomes this sign-up
     if (cleanCode(b?.code)) { const [err, row] = await byCode(env, ip, b.code); if (err) return err; inv = row; out.invited = true; if (row.source) out.from = row.source; }
     await cleanSignups(env);
@@ -586,7 +588,7 @@ async function api(req, env, url) {
     const [bad, out] = checkIntake(await body(req));
     if (bad) return fail(400, bad, { message: intakeMsg(bad) });
     const prev = await intakeOf(env, me.id); for (const k of ['via', 'invited', 'from', 'offer']) if (prev?.[k] != null) out[k] = prev[k];
-    if (!prev && offerOpen(saDay())) out.offer = true; // first answers during the offer (the January offer)
+    if (getsOffer(out.package)) out.offer = true; // a coaching package chosen during the offer (the January offer)
     await env.DB.prepare('INSERT INTO intakes (user_id, data, at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, at = excluded.at').bind(me.id, JSON.stringify(out), isoNow()).run();
     // the answers fill in the profile (what is not set yet) and today's weigh-in
     const p = await env.DB.prepare('SELECT data FROM profiles WHERE user_id = ?').bind(me.id).first(), cur = p ? JSON.parse(p.data) : {};

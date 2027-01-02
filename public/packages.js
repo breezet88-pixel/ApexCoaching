@@ -32,7 +32,9 @@ export function payState(k, len, paid, today) {
   return { paid: n, months, due, late, status: late > PAY_GRACE ? 'late' : late >= -PAY_SOON ? 'due' : 'ok' };
 }
 // the plan is ready within 7 days of the first payment (the welcome and the terms say so): the coach's countdown. left: days to go (0: today; below 0: late)
-export const PLAN_DAYS = 7;
+export const PLAN_DAYS = 7, PLAN_REMIND = [7, 5, 3, 1]; // reminders at 7, 5, 3 and 1 day left (the coach's decision)
+// the latest reminder reached (7, 5, 3 or 1), or null on the day it's due and after
+export const planReminder = (left) => left >= 1 ? Math.min(...PLAN_REMIND.filter((m) => m >= left)) : null;
 export function planDue(paid, today) {
   if (!paid?.length) return null;
   const due = new Date(Date.parse([...paid].sort()[0] + 'T00:00:00Z') + PLAN_DAYS * 864e5).toISOString().slice(0, 10);

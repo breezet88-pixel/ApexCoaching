@@ -1,7 +1,7 @@
 // The packages and the WhatsApp message templates: numbers, banking details, and the coach's rules (no diet talk).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PACKAGES, OFFERED, pkgLine, lenOf, costText, normPhone, phoneShow, OFFER, offerOpen, offerFor, offerText, payState, addMonths, planDue } from '../public/packages.js';
+import { PACKAGES, OFFERED, pkgLine, lenOf, costText, normPhone, phoneShow, OFFER, offerOpen, offerFor, offerText, payState, addMonths, planDue, planReminder } from '../public/packages.js';
 import { MSG, ASK, SHARE, TILE_MSGS, waTo, packagesList, friendLink } from '../public/messages.js';
 
 test('WhatsApp numbers: South African and international forms become digits with the country code', () => {
@@ -127,5 +127,9 @@ test("the coach's 7-day countdown to finish a plan: from the first payment", () 
   assert.deepEqual(planDue(['2027-02-05', '2027-01-05'], '2027-01-12'), { due: '2027-01-12', left: 0 }); // the first payment counts
   assert.deepEqual(planDue(['2027-01-05'], '2027-01-14'), { due: '2027-01-12', left: -2 });
   assert.deepEqual(planDue(['2027-02-25'], '2027-02-27'), { due: '2027-03-04', left: 5 }); // over the month end
+});
+
+test('plan reminders at 7, 5, 3 and 1 day left: each stays until the next', () => {
+  assert.deepEqual([7, 6, 5, 4, 3, 2, 1, 0, -1].map(planReminder), [7, 7, 5, 5, 3, 3, 1, null, null]);
 });
 

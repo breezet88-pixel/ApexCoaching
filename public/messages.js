@@ -1,19 +1,20 @@
 // The WhatsApp messages. The app never sends anything itself: the coach taps a button and WhatsApp opens with the
 // message ready (wa.me), and clients message the coach the same way (Message Breeze). Plain English, no diet talk.
-import { PACKAGES, pkgLine, OFFER, offerFor } from './packages.js';
+import { PACKAGES, OFFERED, pkgLine, costText, lenOf, rands, OFFER, offerFor, offerText } from './packages.js';
 
 export const waTo = (phone, text) => `https://wa.me/${phone || ''}?text=${encodeURIComponent(text)}`;
 const SIGN = 'Coach Breeze';
 const s = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 // offerOpen: the offer can still be had (it shows on the packages); a client's own package shows it if they got it (c.offer)
-const bonusLine = (on) => (on ? `\n🎁 ${OFFER.label}: ${OFFER.text} (sign up by 31 January)` : '');
-export const packagesList = (offerOpen = false) => Object.entries(PACKAGES).map(([k, p]) => `*Option ${p.n}: ${p.name}*: ${p.price}\n${p.what.map((w) => `• ${w}`).join('\n')}${bonusLine(offerOpen && OFFER.pkgs.includes(k))}`).join('\n\n');
+const bonusLine = (k) => `\n🎁 ${OFFER.label}: ${offerText(k, k === 'coach2' ? 2 : null)} (sign up by 31 January)`;
+export const packagesList = (offerOpen = false) => OFFERED.map((k) => { const p = PACKAGES[k]; return `*Option ${p.n}: ${p.name}*: ${p.price}\n${p.what.map((w) => `• ${w}`).join('\n')}${offerOpen && OFFER.pkgs.includes(k) ? bonusLine(k) : ''}`; }).join('\n\n');
 // the reference is the coach's format: Apex - Name Surname
 const bankBlock = ({ bank, name }) => (bank ? `${bank.trim()}\nReference: Apex - ${name}` : 'Reply to this message and I will send you the banking details.');
 const payBlock = (c) => {
   const p = PACKAGES[c.pkg];
-  return `${p ? `*Your package*\n${pkgLine(c.pkg)}\n${p.what.map((w) => `• ${w}`).join('\n')}${offerFor(c.pkg, c.offer) ? `\n🎁 ${OFFER.text} (${OFFER.label})` : ''}` : `*Packages*\n${packagesList(c.offerOpen)}\n\nReply with the option you'd like.`}
+  const what = p?.what.filter((w) => !/^(Take one|Choose \d)/.test(w)) || [];
+  return `${p ? `*Your package*\n${pkgLine(c.pkg, c.len)}\n${what.map((w) => `• ${w}`).join('\n')}${lenOf(c.pkg, c.len) && p.monthly ? `\nTotal: ${costText(c.pkg, c.len)}` : ''}${offerFor(c.pkg, c.offer) ? `\n🎁 ${offerText(c.pkg, c.len)} (${OFFER.label})` : ''}` : `*Packages*\n${packagesList(c.offerOpen)}\n\nReply with the option you'd like.`}
 
 *Payment*
 ${bankBlock(c)}
@@ -23,7 +24,7 @@ const homeScreen = `iPhone: open the link in Safari, tap Share (the square with 
 Android: open the link in Chrome, tap ⋮ (top right), then "Install app" or "Add to Home screen".`;
 const pwRule = 'Exactly 4 letters and 2 numbers, with at least 1 capital letter (for example Gymx24). Capitals matter.';
 
-// ---- from the coach to a client (c: first, name, username, pw, url, pkg, offer, offerOpen, bank, week, nextTest, planEnds, readyBy) ----
+// ---- from the coach to a client (c: first, name, username, pw, url, pkg, len, offer, offerOpen, bank, week, nextTest, planEnds, readyBy) ----
 export const MSG = {
   // a new account the coach made himself: log-in, then the questions
   welcome: (c) => `Hi ${c.first}! Welcome to Apex Coaching 💪 This is where your personal training plan lives.
@@ -95,9 +96,9 @@ Please reply with:
 3. How are your energy and sleep?
 4. Anything that got in the way, or anything you'd like to change?
 ${SIGN}`,
-  followUp: (c) => `Hi ${c.first}! Well done on reaching the end of your 6 weeks 🎉
+  followUp: (c) => `Hi ${c.first}! Well done on reaching the end of ${PACKAGES[c.pkg]?.monthly ? 'this block of your program' : 'your 6 weeks'} 🎉
 
-Time for your follow-up. Please do your test day in the app${c.nextTest ? ` (it's set for ${c.nextTest})` : ''}, so we can see how far you've come.${c.pkg === 'months3' ? ' We will also do your body fat test.' : ''} Then I'll send you your results and we'll chat about what's next.
+Time for your follow-up. Please do your test day in the app${c.nextTest ? ` (it's set for ${c.nextTest})` : ''}, so we can see how far you've come.${PACKAGES[c.pkg]?.monthly ? ' We will also do your body fat and full body assessment.' : ''} Then I'll send you your results and we'll chat about what's next.
 ${SIGN}`,
   renew: (c) => `Hi ${c.first}! Your Apex Coaching program ends ${c.planEnds ? `on ${c.planEnds}` : 'soon'}. You've put in great work 💪
 
@@ -107,11 +108,11 @@ ${packagesList(c.offerOpen)}
 
 Reply with the option you'd like and I'll build your next program.
 ${SIGN}`,
-  monthly: (c) => `Hi ${c.first}! A friendly reminder that this month's payment for your 3-month program (${PACKAGES.months3.price.replace(' a month', '')}) is due.${offerFor('months3', c.offer) ? ' You pay for 3 months and train for 4 🎁' : ''}
+  monthly: (c) => { const p = PACKAGES[c.pkg] || PACKAGES.full, L = lenOf(c.pkg, c.len); return `Hi ${c.first}! A friendly reminder that this month's payment for your ${p.short} package (${rands(p.rand)}) is due.${offerFor(c.pkg, c.offer) && L ? ` You pay for ${L} months and train for ${L + 1} 🎁` : ''}
 
 ${bankBlock(c)}
 Please send me the proof of payment here. Thank you!
-${SIGN}`,
+${SIGN}`; },
   // someone who registered interest through a friend's link: their sign-up code (c: first, code, until, url)
   code: (c) => `Hi ${c.first}! Thanks for your interest in Apex Coaching 💪
 
@@ -131,13 +132,13 @@ ${packagesList(c.offerOpen)}
 To sign up, answer the questions here (about 10 minutes): ${c.url}/#join`,
 };
 // the templates on a client's tile, in the order the coach needs them
-export const TILE_MSGS = [['payment', 'Payment details'], ['paid', 'Payment received'], ['ready', 'Program ready'], ['checkin', 'Weekly check-in'], ['followUp', '6-week follow-up and tests'], ['renew', 'Program ending: carry on?'], ['monthly', 'Monthly payment reminder']];
+export const TILE_MSGS = [['payment', 'Payment details'], ['paid', 'Payment received'], ['ready', 'Program ready'], ['checkin', 'Weekly check-in'], ['followUp', 'Follow-up and tests'], ['renew', 'Program ending: carry on?'], ['monthly', 'Monthly payment reminder']];
 
 // ---- from a client to the coach (Message Breeze) ----
-const pick = (k) => { const p = PACKAGES[k]; return p ? `option ${p.n}: ${p.name} (${p.price})` : ''; };
+const pick = (k, len) => pkgLine(k, len).replace(/^Option/, 'option');
 export const ASK = {
-  bank: (c) => `Hi Breeze! It's ${c.name}. I've answered the Apex Coaching questions and I'd like ${pick(c.pkg) || 'to hear about the packages'}. Please send me the banking details.`,
-  paid: (c) => `Hi Breeze! It's ${c.name}. I've made the payment${pick(c.pkg) ? ` for ${pick(c.pkg)}` : ''}. Here is my proof of payment:`,
+  bank: (c) => `Hi Breeze! It's ${c.name}. I've answered the Apex Coaching questions and I'd like ${pick(c.pkg, c.len) || 'to hear about the packages'}. Please send me the banking details.`,
+  paid: (c) => `Hi Breeze! It's ${c.name}. I've made the payment${pick(c.pkg, c.len) ? ` for ${pick(c.pkg, c.len)}` : ''}. Here is my proof of payment:`,
   hello: (c) => `Hi Breeze! It's ${c.name}. `,
   newCode: () => "Hi Breeze! My Apex Coaching sign-up code doesn't work. Please send me a new one.",
   code: (c) => `Hi Breeze! It's ${c.name}. ${c.from ? `${c.from} shared the Apex Coaching link with me. ` : ''}I've registered my interest: please send me my sign-up code.`,

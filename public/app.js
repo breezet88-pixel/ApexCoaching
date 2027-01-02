@@ -1,7 +1,7 @@
 // Apex Coaching app: log in, follow your plan in order, log every set, see your progress.
 // The coach also gets a Clients tab: create accounts, reset passwords, look at each client's log.
 import { workout as planWorkout, planWorkouts, fieldsFor, blockLength, blockStart, cyclesPerBlock, testEvery, phaseOf, DEFAULT_NOTES, vo2max, e1rm, suggestKg, TEST_LIFTS, TEST_MOVES, TEST_GUIDE, SKINFOLD_SITES, bodyFat, ageOn, stampDone, asDone, planMoves, swapEverywhere } from './plan.js';
-import { PACKAGES, pkgLine, normPhone, phoneShow, OFFER, offerOpen, offerFor } from './packages.js';
+import { PACKAGES, OFFERED, MAX_6WEEK, pkgLine, lenOf, rands, normPhone, phoneShow, OFFER, offerOpen, offerFor, offerText } from './packages.js';
 import { MSG, ASK, SHARE, TILE_MSGS, waTo, packagesList, friendLink } from './messages.js';
 
 // ---------- small helpers ----------
@@ -217,7 +217,24 @@ const publicPage = () => ['join', 'friend'].includes(hashParts()[0]);
 function showPublic() { const [h, q] = hashParts(); return h === 'friend' ? showFriend(q.get('from') || '') : showJoin(q.get('code') || ''); }
 const offerNow = () => offerOpen(today());
 // the package cards: to choose from (sign-up) or to read (friend page); the offer shows while it runs
-const pkgCards = (pick) => `<div class="pkgs">${Object.entries(PACKAGES).map(([k, p]) => `<${pick ? 'label' : 'div'} class="pkg${pick ? '' : ' ro'}">${pick ? `<input type="radio" name="package" value="${k}" required>` : ''}<span><b>Option ${p.n}: ${esc(p.name)}</b><span class="price">${esc(p.price)}</span><ul>${p.what.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>${offerNow() && OFFER.pkgs.includes(k) ? `<span class="bonus">🎁 ${esc(OFFER.label)}: ${esc(OFFER.text)}. Sign up by 31 January.</span>` : ''}</span></${pick ? 'label' : 'div'}>`).join('')}</div>`;
+// how long: the number of 6-week programs, or the months (shown for the package picked); a: answers to fill in
+const lenFields = (a = {}) => `<span class="plen" data-for="once6" hidden><label class="field">How many 6-week programs, back to back?<input class="inp" type="number" name="len_once6" min="1" max="${MAX_6WEEK}" step="1" inputmode="numeric" value="${a.package === 'once6' ? a.length : 1}"></label></span>
+  <span class="plen" data-for="full" hidden><label class="field">How many months?<select class="inp" name="len_full">${PACKAGES.full.months.map((m) => `<option value="${m}" ${a.package === 'full' && a.length === m ? 'selected' : ''}>${m} months</option>`).join('')}</select></label></span>
+  <p class="ptotal" aria-live="polite"></p>`;
+const pkgBonus = (k) => (offerNow() && OFFER.pkgs.includes(k) ? `<span class="bonus">🎁 ${esc(OFFER.label)}: ${esc(offerText(k, k === 'coach2' ? 2 : null))}. Sign up by 31 January.</span>` : '');
+// the package cards: to choose from (sign-up) or to read (friend page); the offer shows while it runs
+const pkgCards = (pick) => `<div class="pkgs">${OFFERED.map((k) => { const p = PACKAGES[k]; return `<${pick ? 'label' : 'div'} class="pkg${pick ? '' : ' ro'}">${pick ? `<input type="radio" name="package" value="${k}" required>` : ''}<span><b>Option ${p.n}: ${esc(p.name)}</b><span class="price">${esc(p.price)}</span><ul>${p.what.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>${pkgBonus(k)}</span></${pick ? 'label' : 'div'}>`; }).join('')}</div>${pick ? lenFields() : ''}`;
+// show the length choice for the package picked, and what it costs
+function bindPkg(f) {
+  const sync = () => {
+    const k = f.querySelector('input[name=package]:checked')?.value ?? f.elements.package?.value ?? '';
+    for (const x of f.querySelectorAll('.plen')) x.hidden = x.dataset.for !== k;
+    const L = lenOf(k, k === 'once6' ? f.elements.len_once6.value : f.elements.len_full.value), t = f.querySelector('.ptotal');
+    const p = PACKAGES[k]; // "Total: R4,800 (R600 a month for 8 months)" or "Total: R1,000 once-off (12 weeks)"
+    t.textContent = !k ? '' : !L ? (k === 'once6' ? `Type a number from 1 to ${MAX_6WEEK}.` : '') : p.monthly ? `Total: ${rands(p.rand * L)} (${p.price} for ${L} months).${offerNow() && OFFER.pkgs.includes(k) ? ` 🎁 January offer: you train for ${L + 1} months.` : ''}` : `Total: ${rands(p.rand * L)} once-off (${L * 6} weeks).`;
+  };
+  f.addEventListener('change', sync); f.addEventListener('input', sync); sync();
+}
 const loadFail = (title, retry) => { $('joinBox').innerHTML = `<div class="logo">${LOGO}<h1>${title}</h1></div><p class="err">Could not reach the server. Check your connection.</p><button type="button" class="btn" id="jRetry">Try again</button>`; $('jRetry').onclick = retry; };
 async function showJoin(code = '') {
   show('join'); scrollTo({ top: 0 });
@@ -255,6 +272,7 @@ async function showJoin(code = '') {
       <button class="btn wide" id="jBtn">Send my answers to Coach Breeze</button>
       <p class="note">Already have a log-in? <a href="./">Log in here</a></p>
     </form>`;
+  bindPkg($('joinForm'));
   $('joinForm').onsubmit = async (e) => {
     e.preventDefault(); const f = e.target; $('jErr').textContent = '';
     const d = formAnswers(f);
@@ -322,7 +340,7 @@ function joinDone(d, phone) {
     ${healthYes(d).length ? '<div class="flag bad"><b>Please see your doctor before you start.</b> You answered yes to a health question. Tell your coach what your doctor says.</div>' : ''}
     <div class="set"><h3>Last step: message Coach Breeze</h3>
       <p>Tap the button to tell him the package you chose and ask for the banking details. WhatsApp opens with the message ready: just tap send.</p>
-      <a class="btn wide wa" href="${esc(waTo(phone, ASK.bank({ name, pkg: d.package })))}" target="_blank" rel="noopener">💬 Message Breeze</a>
+      <a class="btn wide wa" href="${esc(waTo(phone, ASK.bank({ name, pkg: d.package, len: d.length })))}" target="_blank" rel="noopener">💬 Message Breeze</a>
       <p class="note">${phone ? '' : 'Pick Coach Breeze\'s chat when WhatsApp opens. '}He will also WhatsApp you on ${esc(phoneShow(normPhone(d.phone)))}.</p></div>
     <h3 class="jh">What happens next</h3>
     <ol class="next"><li>Coach Breeze sends you the banking details and your log-in for this app.</li><li>Once payment is made, your program takes about 7 days to be ready.</li><li>Log in, and your program is there, ready to start.</li></ol>`;
@@ -344,10 +362,10 @@ const healthYes = (a) => (a?.health || []).map((x, i) => (x === 'yes' ? HEALTH[i
 const GOALS = ['Lose fat', 'Build muscle', 'Get stronger', 'Get fitter', 'Tone up', 'Better health', 'Sport performance'];
 const pkgPhoneFields = (a) => `<div class="xadd">
       <label class="field">Your WhatsApp number (Coach Breeze replies to you on it)<input class="inp" name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="e.g. 082 123 4567" value="${esc(a.phone ? phoneShow(a.phone) : '')}"></label>
-      <label class="field">Package<select class="inp" name="package"><option value="">Not chosen yet</option>${Object.keys(PACKAGES).map((k) => `<option value="${k}" ${a.package === k ? 'selected' : ''}>${esc(pkgLine(k))}</option>`).join('')}</select></label>
+      <label class="field">Package<select class="inp" name="package"><option value="">Not chosen yet</option>${OFFERED.map((k) => `<option value="${k}" ${a.package === k ? 'selected' : ''}>${esc(pkgLine(k))}</option>`).join('')}</select></label>
     </div>`;
 function intakeForm(a = {}) {
-  return `<form class="set qform">${pkgPhoneFields(a)}${intakeFields(a)}
+  return `<form class="set qform">${pkgPhoneFields(a)}${lenFields(a)}${intakeFields(a)}
     <p class="note">Only you and your coach see these answers.</p>
     <p class="err qerr" role="alert"></p>
     <button class="btn wide">${a.at ? 'Save my answers' : 'Send my answers to my coach'}</button>
@@ -378,9 +396,9 @@ function intakeFields(a = {}) {
     <label class="field">Moves or training you like or don't like (optional)<textarea class="inp" name="likes" maxlength="400">${val('likes')}</textarea></label>
     <label class="field">When would you like to start? (optional)<input class="inp" type="date" name="start" value="${val('start')}" min="${today()}"></label>`;
 }
-const formAnswers = (f) => { const d = Object.fromEntries(new FormData(f)); d.health = HEALTH.map((_, i) => d['h' + i] || ''); for (let i = 0; i < HEALTH.length; i++) delete d['h' + i]; return d; };
+const formAnswers = (f) => { const d = Object.fromEntries(new FormData(f)); d.length = d.package === 'once6' ? d.len_once6 : d.package === 'full' ? d.len_full : d.package ? 2 : ''; delete d.len_once6; delete d.len_full; d.health = HEALTH.map((_, i) => d['h' + i] || ''); for (let i = 0; i < HEALTH.length; i++) delete d['h' + i]; return d; };
 function bindIntake(box, done) { // box: where the form is (the waiting screen and My profile can both have one)
-  const f = box.querySelector('form.qform'); if (!f) return; const qErr = f.querySelector('.qerr');
+  const f = box.querySelector('form.qform'); if (!f) return; const qErr = f.querySelector('.qerr'); bindPkg(f);
   f.onsubmit = async (e) => {
     e.preventDefault(); qErr.textContent = '';
     try { const r = await call('POST', '/api/intake', formAnswers(f)); S.intake = r.intake; S.body = { ...S.body, ...r.body }; saveCache(); fillBodyForm(); done(); }
@@ -389,7 +407,7 @@ function bindIntake(box, done) { // box: where the form is (the waiting screen a
 }
 function answersList(a) {
   if (!a) return '';
-  const rows = [['Package', pkgLine(a.package)], ['WhatsApp', phoneShow(a.phone)], ['Shared by', a.from || ''], ['Goal', `${a.goal}${a.goalMore ? `: ${a.goalMore}` : ''}`], ['Date of birth', a.dob ? long(a.dob) : ''], ['Sex', a.sex === 'male' ? 'Male' : a.sex === 'female' ? 'Female' : ''], ['Height', a.heightCm ? `${a.heightCm} cm` : ''], ['Weight', a.weightKg ? `${a.weightKg} kg` : ''],
+  const rows = [['Package', pkgLine(a.package, a.length)], ['WhatsApp', phoneShow(a.phone)], ['Shared by', a.from || ''], ['Goal', `${a.goal}${a.goalMore ? `: ${a.goalMore}` : ''}`], ['Date of birth', a.dob ? long(a.dob) : ''], ['Sex', a.sex === 'male' ? 'Male' : a.sex === 'female' ? 'Female' : ''], ['Height', a.heightCm ? `${a.heightCm} cm` : ''], ['Weight', a.weightKg ? `${a.weightKg} kg` : ''],
     ['Training', YEARS[a.years] || ''], ['Days a week', a.days || ''], ['Session', a.mins ? `${a.mins} min` : ''], ['Where', WHERE[a.where] || ''], ['Home kit', a.kit], ['Injuries', a.injuries], ['Medical', a.medical], ['Likes / dislikes', a.likes], ['Start', a.start ? long(a.start) : '']];
   const yes = healthYes(a);
   const hx = a.health ? (yes.length ? `<div class="flag bad"><b>Health check: ${yes.length} yes</b><ul>${yes.map((q) => `<li>${esc(q)}</li>`).join('')}</ul>Ask for a doctor's go-ahead before they start.</div>` : '<p class="flag good">Health check: no to every question.</p>') : '';
@@ -399,7 +417,7 @@ function renderNoPlan() {
   const box = $('noplanBox'), a = S.intake;
   if (S.readOnly) { box.innerHTML = `<div class="nop"><h2>${esc(firstName(S.who.name))} has no plan yet</h2>${a ? `<p class="note">Their answers are in: send them to Claude to build the plan.</p>${answersList(a)}` : '<p class="note">They have not answered the questions yet.</p>'}</div>`; return; }
   if (!a) { box.innerHTML = `<div class="nop"><h2>A few questions first</h2><p class="note">Your coach builds your personal plan from these answers. It takes about 5 minutes.</p></div>${intakeForm()}`; bindIntake(box, renderNoPlan); return; }
-  const breeze = (k) => esc(waTo(coachPhone, ASK[k]({ name: me?.name || S.who?.name || '', pkg: a.package })));
+  const breeze = (k) => esc(waTo(coachPhone, ASK[k]({ name: me?.name || S.who?.name || '', pkg: a.package, len: a.length })));
   box.innerHTML = `<div class="nop"><h2>Your plan is on its way</h2><p class="note">${a.via === 'signup' ? 'Thanks for signing up! The banking details are in Coach Breeze\'s WhatsApp message with your log-in.' : 'Thanks for answering your questions! Tap <b>Ask for the banking details</b> to tell Coach Breeze which package you would like.'} Once payment is made, your program takes about 7 days to be ready, and it appears here as soon as it's ready.</p>
     <div class="acts breeze">${a.via === 'signup' ? `<a class="btn wa" href="${breeze('paid')}" target="_blank" rel="noopener">💬 I've paid</a><a class="btn ghost wa" href="${breeze('hello')}" target="_blank" rel="noopener">💬 Message Breeze</a>` : `<a class="btn wa" href="${breeze('bank')}" target="_blank" rel="noopener">💬 Ask for the banking details</a><a class="btn ghost wa" href="${breeze('paid')}" target="_blank" rel="noopener">💬 I've paid</a>`}</div>
     <p class="note">WhatsApp opens with a message to Coach Breeze, ready to send.</p></div>
@@ -1527,7 +1545,7 @@ let coachSet = { phone: null, bank: '' }; // the coach's settings (Clients tab)
 const lastClients = new Map();            // the client list on screen, by id
 const dLong = (d) => fmt(d, { weekday: 'long', day: 'numeric', month: 'long' });
 const msgCtx = (c, x = {}) => { const s = c.summary || {}, a = x.intake || c.intake || {};
-  return { first: firstName(c.name), name: c.name, username: c.username, pw: x.pw, url: location.origin, pkg: a.package, offer: !!a.offer, offerOpen: offerNow(), bank: coachSet.bank || '',
+  return { first: firstName(c.name), name: c.name, username: c.username, pw: x.pw, url: location.origin, pkg: a.package, len: a.length, offer: !!a.offer, offerOpen: offerNow(), bank: coachSet.bank || '',
     week: c.planAt ? (s.week ?? 0) : null, nextTest: s.nextTest ? dLong(s.nextTest) : '', planEnds: s.planEnds ? dLong(s.planEnds) : '', readyBy: dLong(addDays(today(), 7)) }; };
 const phoneOf = (c) => c.intake?.phone || null;
 function showCred(c, pw, what, intake) {
@@ -1658,8 +1676,8 @@ function animateDash(chartsOnly) {
   $('dash').onpointermove = show; $('dash').onpointerdown = show; $('dash').onpointerleave = () => { tip.hidden = true; };
 }
 // which messages suit a client's package (no package chosen: all of them)
-const msgFits = (k, pkg) => !pkg || (k === 'checkin' ? pkg !== 'once6' : k === 'monthly' ? pkg === 'months3' : true);
-const contactRows = (c) => `${c.intake?.phone ? `<li><span>WhatsApp</span><span><a href="${esc(waTo(c.intake.phone, `Hi ${firstName(c.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(c.intake.phone))}</a></span></li>` : ''}${c.intake?.package ? `<li><span>Package</span><span>${esc(pkgLine(c.intake.package))}${offerFor(c.intake.package, c.intake.offer) ? `<br>🎁 ${esc(OFFER.text)} (${esc(OFFER.label)})` : ''}</span></li>` : ''}${c.intake?.from ? `<li><span>Shared by</span><span>${esc(c.intake.from)}</span></li>` : ''}`;
+const msgFits = (k, pkg) => !pkg || (k === 'checkin' ? pkg !== 'once6' : k === 'monthly' ? !!PACKAGES[pkg]?.monthly : true);
+const contactRows = (c) => `${c.intake?.phone ? `<li><span>WhatsApp</span><span><a href="${esc(waTo(c.intake.phone, `Hi ${firstName(c.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(c.intake.phone))}</a></span></li>` : ''}${c.intake?.package ? `<li><span>Package</span><span>${esc(pkgLine(c.intake.package, c.intake.length))}${offerFor(c.intake.package, c.intake.offer) ? `<br>🎁 ${esc(offerText(c.intake.package, c.intake.length))} (${esc(OFFER.label)})` : ''}</span></li>` : ''}${c.intake?.from ? `<li><span>Shared by</span><span>${esc(c.intake.from)}</span></li>` : ''}`;
 function waMenu(c) {
   const ctx = msgCtx(c), phone = phoneOf(c);
   return `<details class="cpause wam"><summary>💬 WhatsApp messages</summary>
@@ -1718,8 +1736,8 @@ function renderSignups(list) {
   box.innerHTML = `<div class="set signups"><h3>New sign-ups (${list.length})</h3><p class="meta">From your sign-up link. When they ask for the banking details, tap <b>Send the banking details</b>. Create their profile, then send them their log-in (it has the payment details too).</p>
     ${list.map((x) => { const a = x.intake, hy = healthYes(a).length;
       return `<details class="su"><summary><b>${esc(x.name)}</b> · ${esc(PACKAGES[a.package] ? `Option ${PACKAGES[a.package].n}` : 'No package')} · ${esc(day(x.at))}${hy ? ' <span class="pill bad">Health check</span>' : ''}</summary>
-        <ul class="info dsum"><li><span>WhatsApp</span><span><a href="${esc(waTo(x.phone, `Hi ${firstName(x.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(x.phone))}</a></span></li><li><span>Package</span><span>${esc(pkgLine(a.package))}${offerFor(a.package, a.offer) ? `<br>🎁 ${esc(OFFER.text)} (${esc(OFFER.label)})` : ''}</span></li>${a.from ? `<li><span>Shared by</span><span>${esc(a.from)}</span></li>` : a.invited ? '<li><span>Came through</span><span>A friend\'s link, with your code</span></li>' : ''}<li><span>Signed up</span><span>${esc(long(x.at.slice(0, 10)))}</span></li></ul>
-        <div class="acts"><a class="btn wa" href="${esc(waTo(x.phone, MSG.payment({ first: firstName(x.name), name: x.name, pkg: a.package, offer: !!a.offer, offerOpen: offerNow(), bank: coachSet.bank || '' })))}" target="_blank" rel="noopener">💬 Send the banking details</a></div>
+        <ul class="info dsum"><li><span>WhatsApp</span><span><a href="${esc(waTo(x.phone, `Hi ${firstName(x.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(x.phone))}</a></span></li><li><span>Package</span><span>${esc(pkgLine(a.package, a.length))}${offerFor(a.package, a.offer) ? `<br>🎁 ${esc(offerText(a.package, a.length))} (${esc(OFFER.label)})` : ''}</span></li>${a.from ? `<li><span>Shared by</span><span>${esc(a.from)}</span></li>` : a.invited ? '<li><span>Came through</span><span>A friend\'s link, with your code</span></li>' : ''}<li><span>Signed up</span><span>${esc(long(x.at.slice(0, 10)))}</span></li></ul>
+        <div class="acts"><a class="btn wa" href="${esc(waTo(x.phone, MSG.payment({ first: firstName(x.name), name: x.name, pkg: a.package, len: a.length, offer: !!a.offer, offerOpen: offerNow(), bank: coachSet.bank || '' })))}" target="_blank" rel="noopener">💬 Send the banking details</a></div>
         <details class="cpause"><summary>Their answers</summary>${answersList(a)}</details>
         <div class="xadd"><label class="field">Username (optional: made from the name)<input class="inp" data-suu maxlength="30" autocapitalize="none" spellcheck="false" autocomplete="off"></label>
           <button type="button" class="btn" data-sucreate="${x.id}">Create profile</button><button type="button" class="btn ghost" data-sudel="${x.id}" data-name="${esc(x.name)}">Remove</button></div>

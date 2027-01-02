@@ -446,3 +446,6 @@ pre.pkgtxt{white-space:pre-wrap;font:inherit;font-size:14px;margin:6px 0}
 a.newnote{display:block;text-decoration:none;color:var(--ink);border-left:4px solid var(--red);margin-bottom:12px;font-size:15px}
 .interests .acts{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 .icode .newcred code{font-size:18px;letter-spacing:2px}
+/* the package length and total */
+.plen{display:block;margin-top:10px}.plen .field{max-width:320px}
+.ptotal{margin:8px 0 0;font-weight:700;color:var(--redink)}.ptotal:empty{display:none}

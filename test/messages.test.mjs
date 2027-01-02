@@ -79,6 +79,15 @@ test("quick links on the coach's To do: check-ins and reminders say what they sh
   assert.match(MSG.testMoved(ctx), /moved your test day to Saturday 9 January\. Does that date work for you\?/);
   assert.match(MSG.pauseLong(ctx), /pauses on this package now add up to 17 days\.\n\nThe terms allow up to 2 weeks of pauses in total per package, and a longer pause needs my OK/);
   assert.match(MSG.doctor(ctx), /go-ahead from your doctor before you start training/);
+  // the doctor message: their yes answers, and details asked only where their notes don't explain
+  const h = ['yes', 'no', 'no', 'yes', 'no', 'yes', 'no', 'no'], dm = MSG.doctor({ ...ctx, health: h, medical: 'None', injuries: '' });
+  assert.match(dm, /In the health questions, you said yes to:\n• a heart problem or high blood pressure\n• another long-term medical condition\n• a bone, joint or muscle problem in the last 12 months\n/);
+  assert.match(dm, /Please tell me a bit more, so I can plan your training safely:\n• what the heart problem or blood pressure condition is, and whether it's under control\n• which condition it is\n• which bone, joint or muscle it is, and what happened\n/);
+  assert.match(dm, /Because of these answers, please also get a go-ahead from your doctor/);
+  const dn = MSG.doctor({ ...ctx, health: h, medical: 'High blood pressure, on pills since 2024', injuries: 'none.' }); // medical explained: only the joint is asked
+  assert.ok(!/which condition it is/.test(dn) && !/blood pressure condition is/.test(dn)); assert.match(dn, /safely:\n• which bone, joint or muscle it is, and what happened\n\n/);
+  const d1 = MSG.doctor({ ...ctx, health: ['no', 'no', 'no', 'no', 'no', 'no', 'no', 'yes'], medical: '20 weeks', injuries: 'None' });
+  assert.match(d1, /you said yes to:\n• being pregnant, or having had a baby in the last 6 months\n\nBecause of this answer, please get a go-ahead/); assert.ok(!/tell me a bit more/.test(d1));
   assert.match(MSG.deleteAsk(ctx), /reply YES to confirm/);
   assert.match(MSG.goingAhead(ctx), /Are you still keen to go ahead\?/); assert.match(MSG.goingAhead(ctx), /delete your account and answers, as the privacy notice says/);
   assert.match(MSG.loginNudge(ctx), /App: https:\/\/apex\.test\nUsername: lindi\n/); assert.ok(!MSG.loginNudge(ctx).includes('Abcd23')); // never a password

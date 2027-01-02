@@ -25,6 +25,17 @@ Android: open the link in Chrome, tap ⋮ (top right), then "Install app" or "Ad
 const pwRule = 'Exactly 4 letters and 2 numbers, with at least 1 capital letter (for example Gymx24). Capitals matter.';
 
 // ---- from the coach to a client (c: first, name, username, pw, url, pkg, len, offer, offerOpen, bank, week, nextTest, planEnds, readyBy) ----
+// the health questions (in the same order as HEALTH in app.js), as the doctor message says them back: [what they said yes to, the details to ask for]
+const SAID = [['a heart problem or high blood pressure', "what the heart problem or blood pressure condition is, and whether it's under control"],
+  ['chest pain (resting, in daily life or when you exercise)', 'when you get the chest pain'],
+  ['losing your balance from dizziness, or fainting, in the last 12 months', 'what happened when you were dizzy or fainted'],
+  ['another long-term medical condition', 'which condition it is'],
+  ['prescribed medicine for a long-term condition', 'which medicine you take, and what for'],
+  ['a bone, joint or muscle problem in the last 12 months', 'which bone, joint or muscle it is, and what happened'],
+  ['a doctor saying you should only exercise with medical supervision', 'what your doctor said'],
+  ['being pregnant, or having had a baby in the last 6 months', "how far along you are, or when your baby was born"]];
+const JOINT = 5; // explained in their injuries note; the rest in their medical note
+const blank = (t) => /^\s*(none|no|nothing|nil|n\/?a|-)?\s*\.?\s*$/i.test(String(t || ''));
 export const MSG = {
   // a new account the coach made himself: log-in, then the questions
   welcome: (c) => `Hi ${c.first}! Welcome to Apex Coaching 💪 This is where your personal training plan lives.
@@ -142,10 +153,18 @@ ${SIGN}`,
 
 The terms allow up to 2 weeks of pauses in total per package, and a longer pause needs my OK. Reply and let me know how things are going, and we'll work out what's best: a new end date, or changes to your plan so you can keep going.
 ${SIGN}`,
-  doctor: (c) => `Hi ${c.first}, thanks for answering your questions 💪
-
-Because of what you said in the health questions, please get a go-ahead from your doctor before you start training. Once you have it, send me a photo of the note here, and I'll get you started.
-${SIGN}`,
+  doctor: (c) => { const yes = (c.health || []).map((x, i) => (x === 'yes' ? i : null)).filter((i) => i != null && SAID[i]);
+    const ask = yes.filter((i) => blank(i === JOINT ? c.injuries : c.medical)); // only what their notes don't already explain
+    return `Hi ${c.first}, thanks for answering your questions 💪
+${yes.length ? `
+In the health questions, you said yes to:
+${yes.map((i) => `• ${SAID[i][0]}`).join('\n')}
+` : ''}${ask.length ? `
+Please tell me a bit more, so I can plan your training safely:
+${ask.map((i) => `• ${SAID[i][1]}`).join('\n')}
+` : ''}
+Because of ${yes.length === 1 ? 'this answer' : yes.length ? 'these answers' : 'what you said in the health questions'}, please ${ask.length ? 'also ' : ''}get a go-ahead from your doctor before you start training. Once you have it, send me a photo of the note here, and I'll get you started.
+${SIGN}`; },
   deleteAsk: (c) => `Hi ${c.first}, I got your request to delete your Apex Coaching account.
 
 Please reply YES to confirm, and I'll delete your account and everything you logged. This can't be undone.

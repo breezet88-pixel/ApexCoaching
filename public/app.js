@@ -1528,7 +1528,7 @@ const dLong = (d) => fmt(d, { weekday: 'long', day: 'numeric', month: 'long' });
 const msgCtx = (c, x = {}) => { const s = c.summary || {}, a = x.intake || c.intake || {};
   return { first: firstName(c.name), name: c.name, username: c.username, pw: x.pw, url: location.origin, pkg: a.package, len: a.length, offer: !!a.offer, offerOpen: offerNow(), bank: coachSet.bank || '',
     week: c.planAt ? (s.week ?? 0) : null, nextTest: s.nextTest ? dLong(s.nextTest) : '', planEnds: s.planEnds ? dLong(s.planEnds) : '', readyBy: dLong(addDays(today(), 7)),
-    last: s.last ? dLong(s.last) : '', done14: s.done14 ?? 0, days14: s.days14 ?? 0, pauseDays: s.pauseDays ?? 0, movedTo: s.moved?.to ? dLong(s.moved.to) : '', ...skipInfo(s) }; };
+    health: a.health || [], medical: a.medical || '', injuries: a.injuries || '', last: s.last ? dLong(s.last) : '', done14: s.done14 ?? 0, days14: s.days14 ?? 0, pauseDays: s.pauseDays ?? 0, movedTo: s.moved?.to ? dLong(s.moved.to) : '', ...skipInfo(s) }; };
 const skipInfo = (s) => { const sk = (s.skips || []).filter((x) => x.date >= addDays(today(), -6)); return { skipCount: sk.length, skipWhy: [...new Set(sk.map((x) => SKIP[x.reason]?.toLowerCase()).filter(Boolean))].join(', ') }; };
 // the WhatsApp quick link on each To do item: [flag, template, button]; done: tapping it also moves the item to Resolved (Undo brings it back)
 const QUICK = [[/^Quiet/, 'quiet', 'Send check-in', 'done'], [/^Low consistency/, 'consistency', 'Send check-in', 'done'], [/^Skipped/, 'skipped', 'Send check-in', 'done'],

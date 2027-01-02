@@ -540,6 +540,25 @@ test('sign-up link: the account is made on the spot (a temporary password, then 
   assert.equal((await c('GET', '/api/coach/pending')).body.newClients, 2);
 });
 
+test('the days they want to train: as many as they like, at least 1 (1 Mon … 7 Sun), and days a week is how many', async () => {
+  const env = fresh(), c = await coach(env), pub = client(env, '9.9.9.7'), base = { ...SIGNUP, version: PRIVACY_VERSION };
+  for (const bad of [[], [0, 2], [1, 8], [1.5, 2], ['x', 'y']]) {
+    const r = await pub('POST', '/api/signup', { ...base, trainDays: bad });
+    assert.equal(r.status, 400, JSON.stringify(bad)); assert.equal(r.body.error, 'trainDays'); assert.equal(r.body.message, 'Tick the days you want to train.');
+  }
+  const r = await pub('POST', '/api/signup', { ...base, days: 6, trainDays: [5, 1, 3, 3] });
+  assert.equal(r.status, 201);
+  const me = (await c('GET', '/api/coach/clients')).body.clients.find((x) => x.username === r.body.username);
+  assert.deepEqual(me.intake.trainDays, [1, 3, 5]); assert.equal(me.intake.days, 3); // days a week comes from the days ticked
+  const one = await client(env, '9.9.9.9')('POST', '/api/signup', { ...base, name: 'One Day', phone: '083 111 3333', trainDays: [6] }); // 1 day is fine
+  assert.equal(one.status, 201);
+  assert.equal((await c('GET', '/api/coach/clients')).body.clients.find((x) => x.username === one.body.username).intake.days, 1);
+  // answers from before the question (days a week only) still work
+  const old = await client(env, '9.9.9.8')('POST', '/api/signup', { ...base, name: 'Old Form', phone: '083 111 2222', days: 4 });
+  assert.equal(old.status, 201);
+  assert.equal((await c('GET', '/api/coach/clients')).body.clients.find((x) => x.username === old.body.username).intake.trainDays, undefined);
+});
+
 test('sign-ups: at most 100 new clients can wait for their welcome; then the page asks people to WhatsApp the coach', async () => {
   const env = fresh(), c = await coach(env), pub = client(env, '9.9.8.9');
   for (let i = 0; i < 100; i++) await env.DB.prepare("INSERT INTO intakes (user_id, data, at) VALUES (?, ?, ?)").bind(1000 + i, JSON.stringify({ via: 'signup', phone: `2783000${String(i).padStart(4, '0')}` }), '2027-01-01T00:00:00.000Z').run();

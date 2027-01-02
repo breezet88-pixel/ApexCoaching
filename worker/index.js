@@ -271,10 +271,16 @@ const INTAKE = {
   kit: { max: 400 }, injuries: { max: 600 }, medical: { max: 600 }, likes: { max: 400 }, start: { date: true },
   phone: { phone: true, req: true }, package: { one: OFFERED }, // the number: the coach's messages go straight to their chat
 };
-const intakeMsg = (k) => ({ ...{ young: `You must be ${MIN_AGE} or older to sign up for Apex Coaching.`, guardian: "Under 18: type your parent or guardian's full name.", guardianPhone: "Check your parent or guardian's WhatsApp number, for example 082 123 4567.", guardianOk: 'Under 18: tick the box to show your parent or guardian agrees.', length: 'Choose how long: how many 6-week programs, or how many months.', goal: 'Choose your goal.', dob: 'Check your date of birth.', sex: 'Choose male or female.', heightCm: 'Height in cm: 100 to 250.', weightKg: 'Weight in kg: 20 to 400.', years: 'Choose how long you have been training.', days: 'Days a week: 1 to 7.', mins: 'Minutes a session: 15 to 180.', where: 'Choose gym, home or both.', health: 'Answer every health question, yes or no.' }, phone: 'Check your WhatsApp number, for example 082 123 4567.', package: 'Choose a package.' })[k] || 'Keep the answers shorter.';
+const intakeMsg = (k) => ({ ...{ young: `You must be ${MIN_AGE} or older to sign up for Apex Coaching.`, guardian: "Under 18: type your parent or guardian's full name.", guardianPhone: "Check your parent or guardian's WhatsApp number, for example 082 123 4567.", guardianOk: 'Under 18: tick the box to show your parent or guardian agrees.', length: 'Choose how long: how many 6-week programs, or how many months.', goal: 'Choose your goal.', dob: 'Check your date of birth.', sex: 'Choose male or female.', heightCm: 'Height in cm: 100 to 250.', weightKg: 'Weight in kg: 20 to 400.', years: 'Choose how long you have been training.', days: 'Days a week: 1 to 7.', trainDays: 'Tick the days you want to train.', mins: 'Minutes a session: 15 to 180.', where: 'Choose gym, home or both.', health: 'Answer every health question, yes or no.' }, phone: 'Check your WhatsApp number, for example 082 123 4567.', package: 'Choose a package.' })[k] || 'Keep the answers shorter.';
 const HEALTH_QS = 8; // the health screening: yes/no each, all required (the questions are in public/app.js)
 function checkIntake(b) {
   const out = {};
+  // the days they want to train (1 Mon … 7 Sun; the coach decides how the plan uses them): as many as they like, at least 1; days a week is how many
+  if (b?.trainDays != null) {
+    const td = [...new Set((Array.isArray(b.trainDays) ? b.trainDays : [b.trainDays]).map(Number))].sort((x, y) => x - y);
+    if (td.length < 1 || td.length > 7 || !td.every((x) => Number.isInteger(x) && x >= 1 && x <= 7)) return ['trainDays', null];
+    out.trainDays = td; b = { ...b, days: td.length };
+  }
   for (const [k, r] of Object.entries(INTAKE)) {
     let v = b?.[k]; v = v == null ? '' : String(v).trim();
     if (!v) { if (r.req) return [k, null]; continue; }

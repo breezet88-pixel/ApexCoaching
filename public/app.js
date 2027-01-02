@@ -333,6 +333,7 @@ const pkgPhoneFields = (a) => `<div class="xadd">
       <label class="field">Your WhatsApp number (Coach Breeze replies to you on it)<input class="inp" name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="e.g. 082 123 4567" value="${esc(a.phone ? phoneShow(a.phone) : '')}"></label>
       <label class="field">Package<select class="inp" name="package"><option value="">Not chosen yet</option>${OFFERED.map((k) => `<option value="${k}" ${a.package === k ? 'selected' : ''}>${esc(pkgLine(k))}</option>`).join('')}</select></label>
     </div>`;
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']; // the training days question (1 Mon … 7 Sun)
 function intakeForm(a = {}) {
   return `<form class="set qform">${pkgPhoneFields(a)}${lenFields(a)}${intakeFields(a)}
     <p class="note">Only you and your coach see these answers.</p>
@@ -351,7 +352,7 @@ function intakeFields(a = {}) {
       <label class="field">Height (cm)<input class="inp" type="number" inputmode="numeric" name="heightCm" min="100" max="250" required value="${val('heightCm', p.heightCm || '')}"></label>
       <label class="field">Weight (kg)<input class="inp" type="number" inputmode="decimal" name="weightKg" min="20" max="400" step="0.1" required value="${val('weightKg')}"></label>
       <label class="field">How long have you trained?<select class="inp" name="years" required><option value="">Choose</option>${opt(YEARS, a.years)}</select></label>
-      <label class="field">Days a week you can train<select class="inp" name="days" required><option value="">Choose</option>${[2, 3, 4, 5, 6, 7].map((d) => `<option ${+a.days === d ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
+      <fieldset class="field tdays"><legend>Which days do you want to train?</legend><div class="tdrow">${WEEKDAYS.map((w, i) => `<label class="tdc"><input type="checkbox" name="td" value="${i + 1}" ${(a.trainDays || []).includes(i + 1) ? 'checked' : ''}><span>${w}</span></label>`).join('')}</div><small class="note">Tick as many as you like. Coach Breeze builds your plan around them.</small></fieldset>
       <label class="field">Time for a session<select class="inp" name="mins"><option value="">Choose</option>${[30, 45, 60, 75, 90].map((m) => `<option value="${m}" ${+a.mins === m ? 'selected' : ''}>${m} min</option>`).join('')}</select></label>
       <label class="field">Where will you train?<select class="inp" name="where" required><option value="">Choose</option>${opt(WHERE, a.where)}</select></label>
     </div>
@@ -374,7 +375,7 @@ function intakeFields(a = {}) {
     <label class="field">Moves or training you like or don't like (optional)<textarea class="inp" name="likes" maxlength="400">${val('likes')}</textarea></label>
     <label class="field">When would you like to start? (optional)<input class="inp" type="date" name="start" value="${val('start')}" min="${today()}"></label>`;
 }
-const formAnswers = (f) => { const d = Object.fromEntries(new FormData(f)); d.length = d.package === 'once6' ? d.len_once6 : d.package === 'full' ? d.len_full : d.package ? 2 : ''; delete d.len_once6; delete d.len_full; d.guardianOk = !!f.elements.guardianOk?.checked; d.health = HEALTH.map((_, i) => d['h' + i] || ''); for (let i = 0; i < HEALTH.length; i++) delete d['h' + i]; return d; };
+const formAnswers = (f) => { const fd = new FormData(f), d = Object.fromEntries(fd); d.trainDays = fd.getAll('td').map(Number); d.days = d.trainDays.length; delete d.td; d.length = d.package === 'once6' ? d.len_once6 : d.package === 'full' ? d.len_full : d.package ? 2 : ''; delete d.len_once6; delete d.len_full; d.guardianOk = !!f.elements.guardianOk?.checked; d.health = HEALTH.map((_, i) => d['h' + i] || ''); for (let i = 0; i < HEALTH.length; i++) delete d['h' + i]; return d; };
 function bindIntake(box, done) { // box: where the form is (the waiting screen and My profile can both have one)
   const f = box.querySelector('form.qform'); if (!f) return; const qErr = f.querySelector('.qerr'); bindPkg(f);
   f.onsubmit = async (e) => {
@@ -386,7 +387,7 @@ function bindIntake(box, done) { // box: where the form is (the waiting screen a
 function answersList(a) {
   if (!a) return '';
   const rows = [['Package', pkgLine(a.package, a.length)], ['WhatsApp', phoneShow(a.phone)], ['Parent or guardian', a.guardian ? `${a.guardian} (${phoneShow(a.guardianPhone)})` : ''], ['Shared by', a.from || ''], ['Goal', `${a.goal}${a.goalMore ? `: ${a.goalMore}` : ''}`], ['Date of birth', a.dob ? long(a.dob) : ''], ['Sex', a.sex === 'male' ? 'Male' : a.sex === 'female' ? 'Female' : ''], ['Height', a.heightCm ? `${a.heightCm} cm` : ''], ['Weight', a.weightKg ? `${a.weightKg} kg` : ''],
-    ['Training', YEARS[a.years] || ''], ['Days a week', a.days || ''], ['Session', a.mins ? `${a.mins} min` : ''], ['Where', WHERE[a.where] || ''], ['Home kit', a.kit], ['Injuries', a.injuries], ['Medical', a.medical], ['Likes / dislikes', a.likes], ['Start', a.start ? long(a.start) : '']];
+    ['Training', YEARS[a.years] || ''], a.trainDays?.length ? ['Training days', `${a.trainDays.map((x) => WEEKDAYS[x - 1]).join(', ')} (${a.trainDays.length} a week)`] : ['Days a week', a.days || ''], ['Session', a.mins ? `${a.mins} min` : ''], ['Where', WHERE[a.where] || ''], ['Home kit', a.kit], ['Injuries', a.injuries], ['Medical', a.medical], ['Likes / dislikes', a.likes], ['Start', a.start ? long(a.start) : '']];
   const yes = healthYes(a);
   const hx = a.health ? (yes.length ? `<div class="flag bad"><b>Health check: ${yes.length} yes</b><ul>${yes.map((q) => `<li>${esc(q)}</li>`).join('')}</ul>Ask for a doctor's go-ahead before they start.</div>` : '<p class="flag good">Health check: no to every question.</p>') : '';
   return hx + `<ul class="info answers">${rows.filter(([, v]) => v).map(([k, v]) => `<li><span>${esc(k)}</span><span>${esc(String(v))}</span></li>`).join('')}</ul><p class="note">Answered on ${esc(long(a.at.slice(0, 10)))}.</p>`;

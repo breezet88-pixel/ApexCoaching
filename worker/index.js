@@ -520,7 +520,7 @@ async function api(req, env, url) {
   if (path === '/api/me' && method === 'GET') {
     const renew = cookieOf(req) ? { 'set-cookie': sessionCookie(cookieOf(req), SESSION_DAYS * 86400) } : {}; // the phone keeps the cookie as long as the server does
     if (me.must_change) return json({ user: publicUser(me) }, 200, renew);
-    return json({ user: publicUser(me), consent: await consentOf(env, me.id), privacyVersion: PRIVACY_VERSION, coachPhone: (await settingsOf(env)).phone || null, intake: await intakeOf(env, me.id), plan: await planOf(env, me.id), workouts: await workoutsOf(env, me.id), body: await bodyOf(env, me.id) }, 200, renew);
+    return json({ user: publicUser(me), consent: await consentOf(env, me.id), privacyVersion: PRIVACY_VERSION, coachPhone: (await settingsOf(env)).phone || null, intake: await intakeOf(env, me.id), plan: await planOf(env, me.id), workouts: await workoutsOf(env, me.id), body: await bodyOf(env, me.id), payments: (await paymentsOf(env, me.id)).map((p) => p.on) }, 200, renew);
   }
 
   if (path === '/api/password' && method === 'POST') {

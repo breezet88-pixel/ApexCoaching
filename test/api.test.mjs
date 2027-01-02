@@ -666,6 +666,7 @@ test('payments: the coach ticks them; the Clients tab counts payments due and la
   assert.ok((await c('GET', '/api/coach/backup')).body.tables.payments.length === 2);
   const me = await loginAndSet(env, a.body.username, a.body.tempPassword, 'Lind12', '9.9.7.2');
   assert.deepEqual((await me('GET', '/api/export')).body.payments, [monthAgo(-10), t]);
+  assert.deepEqual((await me('GET', '/api/me')).body.payments, [monthAgo(-10), t]); // their dashboard shows the next payment when it's due
   assert.equal((await me('POST', url, {})).status, 403); // clients can't tick their own
   await env.DB.prepare("DELETE FROM payments WHERE paid_on = ?").bind(t).run(); // late again
   assert.equal((await c('GET', '/api/coach/pending')).body.payLate, 1);

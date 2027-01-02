@@ -59,6 +59,10 @@ const where = (t) => (t.where && S.plan.where?.[t.where]) || '';
 const REASON = { holiday: 'Holiday', illness: 'Illness', injury: 'Injury', other: 'Other', payment: 'Payment late' };
 const reasonOpts = () => Object.entries(REASON).filter(([k]) => k !== 'payment').map(([k, v]) => `<option value="${k}">${v}</option>`).join(''); // payment: only the coach's button
 const payPaused = () => !S.readOnly && pauseOn(today())?.reason === 'payment';
+// your monthly payment, only when it's due (from 3 days before) or late, until Coach Breeze ticks it paid (the coach's decision)
+const myPay = () => { if (S.readOnly || me?.role === 'coach') return null; const p = payState(S.intake?.package, S.intake?.length, S.payments || [], today()); return p && (p.status === 'due' || p.status === 'late') ? p : null; };
+const payHead = (p) => { const amt = rands(PACKAGES[S.intake?.package]?.rand || 0); return p.late < 0 ? `Your next payment: ${amt}, due ${dLong(p.due)}.` : p.late === 0 ? `Your payment of ${amt} is due today.` : `Your payment of ${amt} was due on ${dLong(p.due)}.`; };
+const paidLink = (cls = '') => `<a class="${cls ? `${cls} ` : ''}wa" href="${esc(waTo(coachPhone, ASK.paid({ name: me?.name || '', pkg: S.intake?.package, len: S.intake?.length })))}" target="_blank" rel="noopener">💬 I've paid</a>`;
 const pausesOf = () => (S.body || EMPTY_BODY).pauses || [];
 const pauseOn = (d) => pausesOf().find((p) => d >= p.from && d <= p.to) || null;
 function timeline() {
@@ -170,7 +174,7 @@ $('consentForm').onsubmit = async (e) => {
   if (!$('cAgree').checked || !$('cTerms').checked || !$('cHealth').checked) { $('consErr').textContent = 'Tick all three boxes to carry on.'; return; }
   try {
     const { consent } = await call('POST', '/api/consent', { version: consentData.privacyVersion || 1, agree: true, terms: true, health: true });
-    const d = consentData; me = d.user; S = { plan: d.plan, w: d.workouts || {}, readOnly: false, who: me, body: d.body || EMPTY_BODY, consent, intake: d.intake };
+    const d = consentData; me = d.user; S = { plan: d.plan, w: d.workouts || {}, readOnly: false, who: me, body: d.body || EMPTY_BODY, consent, intake: d.intake, payments: d.payments || [] };
     await flushPending(); openApp();
   } catch (err) { $('consErr').textContent = err.message || 'Could not save. Check your connection.'; }
 };
@@ -184,7 +188,7 @@ async function start(user) {
   const data = await call('GET', '/api/me');
   me = data.user; coachPhone = data.coachPhone || null;
   if (needsConsent(data)) return askConsent(data);
-  S = { plan: data.plan, w: data.workouts || {}, readOnly: false, who: me, body: data.body || EMPTY_BODY, consent: data.consent, intake: data.intake };
+  S = { plan: data.plan, w: data.workouts || {}, readOnly: false, who: me, body: data.body || EMPTY_BODY, consent: data.consent, intake: data.intake, payments: data.payments || [] };
   await flushPending();
   openApp();
 }
@@ -455,7 +459,7 @@ function renderHeader() {
   const ticked = w.list.filter((_, i) => rec?.items?.[i]?.done).length;
   const t = today(), when = T.dateOf[cur] === t ? 'Today' : T.dateOf[cur] > t ? short(T.dateOf[cur]) : 'Waiting for you';
   $('today').innerHTML = `<p class="when">Up next · ${esc(when)}${where(w.type) ? ` · ${esc(where(w.type))}` : ''}</p>
-    ${payPaused() ? `<p class="pausebar">⏸️ <b>Your program is paused: your monthly payment is more than 7 days late.</b> It carries on as soon as Coach Breeze has your payment. <a href="${esc(waTo(coachPhone, ASK.paid({ name: me?.name || '', pkg: S.intake?.package, len: S.intake?.length })))}" target="_blank" rel="noopener">💬 I've paid</a></p>` : pauseOn(t) ? `<p class="pausebar">⏸️ Paused until ${esc(long(pauseOn(t).to))} (${esc(REASON[pauseOn(t).reason].toLowerCase())}). Your plan waits. You can still train if you feel up to it.${S.readOnly ? '' : ` <button type="button" class="linkish" data-pend="${pauseOn(t).id}">End the pause now</button>`}</p>` : ''}
+    ${payPaused() ? `<p class="pausebar">⏸️ <b>Your program is paused: your monthly payment is more than 7 days late.</b> It carries on as soon as Coach Breeze has your payment. <a href="${esc(waTo(coachPhone, ASK.paid({ name: me?.name || '', pkg: S.intake?.package, len: S.intake?.length })))}" target="_blank" rel="noopener">💬 I've paid</a></p>` : pauseOn(t) ? `<p class="pausebar">⏸️ Paused until ${esc(long(pauseOn(t).to))} (${esc(REASON[pauseOn(t).reason].toLowerCase())}). Your plan waits. You can still train if you feel up to it.${S.readOnly ? '' : ` <button type="button" class="linkish" data-pend="${pauseOn(t).id}">End the pause now</button>`}</p>` : myPay() ? `<p class="duebar">💳 <b>${esc(payHead(myPay()))}</b> ${paidLink()}</p>` : ''}
     <h2>${esc(w.type.name)}${w.extra ? `: ${esc(w.extra.title)}` : ''}</h2>
     <span class="chip" style="background:${esc(w.type.c)};color:${esc(w.type.t)}">${esc(w.deload ? 'Deload: lighter' : String(w.type.focus || '').split('.')[0])}</span>
     <p class="sum">${esc(summaryLine(w))}</p>
@@ -482,7 +486,12 @@ function renderHome() {
   const t = today(), mon = mondayOf(t), b = S.body || EMPTY_BODY, ws = b.weights || [], R = report(0);
   $('homeTitle').textContent = S.readOnly ? `${firstName(S.who.name)}'s dashboard` : 'My dashboard';
   const payNote = payPaused() ? `<p class="pausebar">⏸️ <b>Your program is paused: your monthly payment is more than 7 days late.</b> It carries on as soon as Coach Breeze has your payment. <a href="${esc(waTo(coachPhone, ASK.paid({ name: me?.name || '', pkg: S.intake?.package, len: S.intake?.length })))}" target="_blank" rel="noopener">💬 I've paid</a></p>` : '';
-  const coachNote = S.readOnly ? '' : me?.role === 'coach' ? '<div id="pendNote"></div>' : payNote ? payNote : S.intake && !S.intake.phone ? '<a class="set newnote" href="#profile">📱 <b>Add your WhatsApp number</b> so Coach Breeze can reply to you: My profile, My answers ›</a>' : '';
+  // a monthly payment that is due (from 3 days before) or late: shown until Coach Breeze ticks it paid (the coach's decision: only when it's due)
+  const pay = myPay();
+  const dueNote = pay ? `<div class="set paynote"><p>💳 <b>${esc(payHead(pay))}</b>${pay.late > 0 ? pay.status === 'late' ? ' Please pay as soon as you can: the terms allow 7 days, then your program pauses.' : ` Please pay by ${esc(dLong(addDays(pay.due, 7)))}, so your program doesn't pause.` : ''}</p>
+    <p class="note">Use the banking details Coach Breeze sent you, with the reference "Apex - ${esc(me?.name || '')}". Then send him your proof of payment.</p>
+    ${paidLink('btn')}</div>` : '';
+  const coachNote = S.readOnly ? '' : me?.role === 'coach' ? '<div id="pendNote"></div>' : payNote ? payNote : dueNote ? dueNote : S.intake && !S.intake.phone ? '<a class="set newnote" href="#profile">📱 <b>Add your WhatsApp number</b> so Coach Breeze can reply to you: My profile, My answers ›</a>' : '';
   const all = doneList(), weekDays = new Set(all.filter((x) => x.date >= mon && x.date <= t).map((x) => x.date)).size;
   const total = planWorkouts(S.plan), left = Math.max(0, total - T.cur);
   const end = T.dateOf[total - 1] || (left ? addDays(T.dateOf[T.cur], left - 1) : all.at(-1)?.date);
@@ -2125,7 +2134,7 @@ function refresh(detail) {
     if (data.user.mustChange) return start(data.user);
     coachPhone = data.coachPhone || null;
     if (needsConsent(data)) { me = data.user; return askConsent(data); }
-    me = data.user; S = { plan: data.plan, w: data.workouts || {}, readOnly: false, who: me, body: data.body || EMPTY_BODY, consent: data.consent, intake: data.intake };
+    me = data.user; S = { plan: data.plan, w: data.workouts || {}, readOnly: false, who: me, body: data.body || EMPTY_BODY, consent: data.consent, intake: data.intake, payments: data.payments || [] };
     await flushPending(); openApp();
   } catch (err) {
     if (err.status === 401 || err.status === 403) { show('login'); return; }

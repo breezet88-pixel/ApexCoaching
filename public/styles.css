@@ -452,3 +452,5 @@ a.newnote{display:block;text-decoration:none;color:var(--ink);border-left:4px so
 /* under 18: the parent or guardian */
 .minor{margin:10px 0;border-left:4px solid var(--red)}
 .paybox h3{margin:0 0 4px}.paybox .meta{margin:2px 0 6px}.payrow{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}.payrow .field{margin:0;flex:1 1 150px}.payrow .btn{margin:0}
+.paynote{border-left:4px solid var(--red);margin-bottom:12px}.paynote p{margin:0 0 6px}.paynote .btn{margin-top:4px}
+.duebar{background:#5a4340;border-left:4px solid var(--red);border-radius:10px;padding:8px 12px;margin:8px 0;color:#f0f0f0}.duebar a{color:#ffd7d3;font-weight:700;white-space:nowrap}

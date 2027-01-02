@@ -669,5 +669,10 @@ test('payments: the coach ticks them; the Clients tab counts payments due and la
   assert.equal((await c('GET', '/api/coach/pending')).body.payLate, 0);
   assert.equal((await c('DELETE', `/api/coach/clients/${id}`)).status, 200);
   assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM payments').first()).n, 0);
+  // a 6-week program is paid once-off: the tick is a record, never due or late
+  const six = await client(env, '9.9.7.3')('POST', '/api/signup', { ...SIGNUP, phone: '082 555 9999', package: 'once6', length: 2, version: PRIVACY_VERSION });
+  const sixId = (await c('GET', '/api/coach/clients')).body.clients.find((x) => x.username === six.body.username).id;
+  assert.equal((await c('POST', `/api/coach/clients/${sixId}/payments`, { date: at(-200) })).status, 201);
+  const pend = (await c('GET', '/api/coach/pending')).body; assert.equal(pend.payDue, 0); assert.equal(pend.payLate, 0);
 });
 

@@ -1678,10 +1678,11 @@ const msgFits = (k, pkg, via) => (k === 'joined' ? via === 'signup' : k === 'pay
 // under 18: the parent or guardian, with a button to ask them to confirm
 // monthly payments: the first one the coach ticks sets the date each month (see payState in packages.js)
 const payStateOf = (c) => payState(c.intake?.package, c.intake?.length, (c.payments || []).map((p) => p.on), today());
-function payBox(c) { // on a client's tile: tick each payment as it comes in
-  const a = c.intake || {}; if (c.role === 'coach' || !PACKAGES[a.package]?.monthly) return '';
-  const pays = c.payments || [], st = payStateOf(c), last = pays[pays.length - 1], dm = { day: 'numeric', month: 'short' };
-  const line = !st ? 'No payments ticked yet. Tick the first one when it comes in: its date sets their payment date each month.'
+function payBox(c) { // on a client's tile: tick each payment as it comes in (6-week programs: paid once-off, a record only, no flags)
+  const a = c.intake || {}, pk = PACKAGES[a.package]; if (c.role === 'coach' || !pk) return '';
+  const pays = c.payments || [], st = payStateOf(c), last = pays[pays.length - 1], dm = { day: 'numeric', month: 'short' }, L = lenOf(a.package, a.length);
+  const line = !pk.monthly ? `Once-off payment: ${esc(a.package === 'once6' && L ? `${rands(pk.rand * L)} (${L === 1 ? '6 weeks' : `${L} × 6 weeks, back to back`})` : pk.price)}. ${pays.length ? '<b>Paid ✓</b>' : 'Tick it when it comes in.'}`
+    : !st ? 'No payments ticked yet. Tick the first one when it comes in: its date sets their payment date each month.'
     : st.status === 'done' ? `All ${st.months} months paid ✓${a.offer ? ' (plus the free month)' : ''}`
     : `Paid ${st.paid}${st.months ? ` of ${st.months}` : ''} month${(st.months || st.paid) === 1 ? '' : 's'}. Next payment due <b>${esc(fmt(st.due, { weekday: 'short', ...dm }))}</b>${st.status === 'late' ? ' (late)' : st.status === 'due' ? (st.late > 0 ? ' (in the 7 days\' grace)' : ' (soon)') : ''}.`;
   return `<div class="set paybox"><h3>Payments</h3><p class="note">${line}</p>${pays.length ? `<p class="meta">Paid: ${pays.map((x) => esc(fmt(x.on, { ...dm, year: 'numeric' }))).join(', ')}</p>` : ''}

@@ -10,7 +10,7 @@ import { OFFERED, OFFER, lenOf, normPhone, offerOpen, MIN_AGE, ADULT, payState, 
 const getsOffer = (pkg) => offerOpen(saDay()) && OFFER.pkgs.includes(pkg);
 
 // the privacy notice version: raise it when the notice changes, and clients are asked again
-export const PRIVACY_VERSION = 6; // 2: the terms of use were added; 3: signing up, WhatsApp number and package; 4: payment, pauses, support, assessments, the offer and under 18s; 6: the dates payments came in; 5: accounts are made on the spot at sign-up (no waiting list, no codes).
+export const PRIVACY_VERSION = 7; // 7: consultations (terms 10); 2: the terms of use were added; 3: signing up, WhatsApp number and package; 4: payment, pauses, support, assessments, the offer and under 18s; 6: the dates payments came in; 5: accounts are made on the spot at sign-up (no waiting list, no codes).
 const enc = new TextEncoder();
 const ITER = 100000; // PBKDF2 rounds (the most Workers allow)
 const SESSION_DAYS = 60;

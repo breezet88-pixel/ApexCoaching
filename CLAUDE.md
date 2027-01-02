@@ -15,7 +15,7 @@ Apex Coaching: personal training plans with log-ins for Coach Breeze's clients. 
 - **Demos are Coach Breeze's own drawings** (the coach's decision): never add demos from Apex Training. New drawings go in `public/demos/apex-*.webp` with a `library.json` entry.
 - **Tests are universal** (the coach's decision): every test day uses barbell back squat, flat barbell bench press and barbell deadlift (`TEST_MOVES` in `public/plan.js`). Plans don't set their own test lifts; `tests.relate` ratios are against these barbell lifts. For an injury, leave a lift out with `tests.skip: { squat: 'Knee injury' }`. Every plan also trains these three as main (C) lifts in every block's version, named exactly `Barbell back squat`, `Barbell bench press` and `Barbell deadlift` (so demos and suggested weights link by themselves), on days with a rack and bench; a lift skipped for an injury is left out of training too.
 - **The order rule stays:** warm-up → exercises in order → cool-down → finish → next workout unlocks.
-- **Copy:** English, plain, for South African users. The coach prefers one question at a time, in chat, with lettered options. "If not sure, ask."
+- **Copy:** English, plain, for South African users. WhatsApp messages always have a blank line between the last sentence and the "Coach Breeze" sign-off (the coach's decision; `SIGN` in `public/messages.js`). The coach prefers one question at a time, in chat, with lettered options. "If not sure, ask."
 - **Look:** light grey background and cards (no white), light red highlights, dull black header and text; the Apex logo exactly as supplied (`public/icons/apex-logo.jpg`).
 - Commits end with the attribution trailer given by the session; never put a model name in commits.
 

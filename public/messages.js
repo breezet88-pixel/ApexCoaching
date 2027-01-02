@@ -3,7 +3,7 @@
 import { PACKAGES, OFFERED, pkgLine, costText, lenOf, rands, OFFER, offerFor, offerText } from './packages.js';
 
 export const waTo = (phone, text) => `https://wa.me/${phone || ''}?text=${encodeURIComponent(text)}`;
-const SIGN = 'Coach Breeze';
+const SIGN = 'Coach Breeze'; // always after a blank line (the coach's decision)
 const s = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 // offerOpen: the offer can still be had (it shows on the packages); a client's own package shows it if they got it (c.offer)
@@ -57,6 +57,7 @@ ${homeScreen}
 Read and agree to the privacy notice, then answer the questions about your goals, training and health (about 5 minutes). I build your plan from your answers.
 
 Each day: warm up, do the exercises in order, cool down, then tap Finish. Questions? Just WhatsApp me.
+
 ${SIGN}`,
   newPassword: (c) => `Hi ${c.first}! Here's a new password for Apex Coaching.
 
@@ -65,6 +66,7 @@ Username: ${c.username}
 Temporary password: ${c.pw}
 
 Log in and choose your own password: exactly 4 letters and 2 numbers, with at least 1 capital letter.
+
 ${SIGN}`,
   // a new client from the sign-up link (their account is already made): welcome, their package, the total and the banking details
   joined: (c) => `Hi ${c.first}! Welcome to Apex Coaching 💪 Thanks for signing up.
@@ -77,19 +79,23 @@ Forgot your password? Tap "Forgot your password?" on the log-in screen.
 ${payBlock(c)}
 
 Questions? Just WhatsApp me.
+
 ${SIGN}`,
   payment: (c) => `Hi ${c.first}! Thanks for answering your questions 💪
 
 ${payBlock(c)}
+
 ${SIGN}`,
   latePause: (c) => `Hi ${c.first}, your monthly payment is now more than 7 days late, so your program is paused for now, as the terms say. It carries on as soon as your payment is in.
 
 ${bankBlock(c)}
 Please send me the proof of payment here. Thank you!
+
 ${SIGN}`,
   paid: (c) => `Hi ${c.first}, thank you, your payment is in ✅
 
 I'm building your personal program now. It will be ready in the app in about 7 days${c.readyBy ? ` (by ${c.readyBy})` : ''}, and I'll let you know as soon as it's there.
+
 ${SIGN}`,
   ready: (c) => `Hi ${c.first}! Your Apex Coaching program is ready 💪
 
@@ -97,6 +103,7 @@ Open the app and log in: ${c.url}
 Start on My dashboard. Each day: warm up, do the exercises in order, cool down, then tap Finish. Start light while you find your working weights.
 
 Questions? Just WhatsApp me.
+
 ${SIGN}`,
   checkin: (c) => `Hi ${c.first}, time for your weekly check-in 💪
 ${c.week != null ? `\nThis week in the app: ${s(c.week, 'workout')} done.\n` : ''}
@@ -105,10 +112,12 @@ Please reply with:
 2. Any pain or niggles?
 3. How are your energy and sleep?
 4. Anything that got in the way, or anything you'd like to change?
+
 ${SIGN}`,
   followUp: (c) => `Hi ${c.first}! Well done on reaching the end of ${PACKAGES[c.pkg]?.monthly ? 'this block of your program' : 'your 6 weeks'} 🎉
 
 Time for your follow-up. Please do your test day in the app${c.nextTest ? ` (it's set for ${c.nextTest})` : ''}, so we can see how far you've come.${PACKAGES[c.pkg]?.monthly ? ' We will also do your body fat and full body assessment.' : ''} Then I'll send you your results and we'll chat about what's next.
+
 ${SIGN}`,
   renew: (c) => `Hi ${c.first}! Your Apex Coaching program ends ${c.planEnds ? `on ${c.planEnds}` : 'soon'}. You've put in great work 💪
 
@@ -117,11 +126,13 @@ Would you like to carry on? Here are the options:
 ${packagesList(c.offerOpen)}
 
 Reply with the option you'd like and I'll build your next program.
+
 ${SIGN}`,
   monthly: (c) => { const p = PACKAGES[c.pkg] || PACKAGES.full, L = lenOf(c.pkg, c.len); return `Hi ${c.first}! A friendly reminder that this month's payment for your ${p.short} package (${rands(p.rand)}) is due.${offerFor(c.pkg, c.offer) && L ? ` You pay for ${L} months and train for ${L + 1} 🎁` : ''}
 
 ${bankBlock(c)}
 Please send me the proof of payment here. Thank you!
+
 ${SIGN}`; },
   // under 18: ask the parent or guardian to confirm (c: guardian, name)
   guardian: (c) => `Hi ${c.guardian.split(' ')[0]}! This is Coach Breeze from Apex Coaching 💪
@@ -131,27 +142,33 @@ ${c.name} has signed up for a personal training program with me, and said that y
 Please reply to confirm that you agree. The program only starts once you have confirmed. For the coaching packages, a parent or guardian needs to be at home during the assessments.
 
 Any questions, just reply here.
+
 ${SIGN}`,
   // quick links on the coach's To do list: each opens WhatsApp with the text ready, the coach taps send
   quiet: (c) => `Hi ${c.first}, just checking in 💪 ${c.last ? `I see your last workout in the app was on ${c.last}.` : "I see you haven't logged a workout in the app yet."} Is everything OK?
 
 If you're away, ill or injured, tap "Pause my plan" in the app so your plan waits for you. If something is getting in the way, reply and we'll sort it out together.
+
 ${SIGN}`,
   consistency: (c) => `Hi ${c.first}, quick check-in 💪 Over the last 2 weeks you've done ${c.done14} of your ${c.days14} workouts.
 
 Is the plan fitting into your week? If it's too much, I can change the number of days or make the sessions shorter. Reply and let me know what would help.
+
 ${SIGN}`,
   skipped: (c) => `Hi ${c.first}, I see you skipped ${c.skipCount === 1 ? 'a workout' : `${c.skipCount} workouts`} this week${c.skipWhy ? ` (${c.skipWhy})` : ''}. Is everything OK?
 
 Reply and let me know if the plan needs a change, or if a pause would help.
+
 ${SIGN}`,
   testMoved: (c) => `Hi ${c.first}, I see you moved your test day${c.movedTo ? ` to ${c.movedTo}` : ''}. Does that date work for you?
 
 If anything is bothering you (pain, illness or a busy week), reply and let me know, and we'll plan around it.
+
 ${SIGN}`,
   pauseLong: (c) => `Hi ${c.first}, I hope you're OK. Your pauses on this package now add up to ${c.pauseDays} days.
 
 The terms allow up to 2 weeks of pauses in total per package, and a longer pause needs my OK. Reply and let me know how things are going, and we'll work out what's best: a new end date, or changes to your plan so you can keep going.
+
 ${SIGN}`,
   doctor: (c) => { const yes = (c.health || []).map((x, i) => (x === 'yes' ? i : null)).filter((i) => i != null && SAID[i]);
     const ask = yes.filter((i) => blank(i === JOINT ? c.injuries : c.medical)); // only what their notes don't already explain
@@ -164,14 +181,17 @@ Please tell me a bit more, so I can plan your training safely:
 ${ask.map((i) => `• ${SAID[i][1]}`).join('\n')}
 ` : ''}
 Because of ${yes.length === 1 ? 'this answer' : yes.length ? 'these answers' : 'what you said in the health questions'}, please ${ask.length ? 'also ' : ''}get a go-ahead from your doctor before you start training. Once you have it, send me a photo of the note here, and I'll get you started.
+
 ${SIGN}`; },
   deleteAsk: (c) => `Hi ${c.first}, I got your request to delete your Apex Coaching account.
 
 Please reply YES to confirm, and I'll delete your account and everything you logged. This can't be undone.
+
 ${SIGN}`,
   goingAhead: (c) => `Hi ${c.first}, you signed up for Apex Coaching a month ago. Are you still keen to go ahead? 💪
 
 If yes, reply and I'll send you the package and banking details again. If not, no problem: reply and let me know, and I'll delete your account and answers, as the privacy notice says.
+
 ${SIGN}`,
   loginNudge: (c) => `Hi ${c.first}, just checking that you managed to log in to Apex Coaching 💪
 
@@ -179,12 +199,15 @@ App: ${c.url}
 Username: ${c.username}
 
 Lost your temporary password? Reply and I'll send you a new one.
+
 ${SIGN}`,
   agree: (c) => `Hi ${c.first}, please open the Apex Coaching app and read and agree to the privacy notice and terms (a quick tick), so you can carry on with your plan:
 ${c.url}
+
 ${SIGN}`,
   answers: (c) => `Hi ${c.first}, please answer the questions in the Apex Coaching app (about 10 minutes), so I can build your plan 💪
 ${c.url}
+
 ${SIGN}`,
   // to anyone: the packages and the sign-up link
   packages: (c) => `Apex Coaching by Coach Breeze 💪 Your own training program in an app, built for you.

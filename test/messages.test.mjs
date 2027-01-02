@@ -102,4 +102,6 @@ test('messages: every template fills in, and none talks about eating or diet', (
     assert.ok(!/\b(food|meal|meals|protein|diet|eat|eating|nutrition|calories eaten|macros)\b/i.test(t), t.slice(0, 60));
   }
   for (const [k] of TILE_MSGS) assert.equal(typeof MSG[k], 'function', k);
+  // the coach's decision: always a blank line between the last sentence and "Coach Breeze"
+  for (const k of Object.keys(MSG)) { const t = MSG[k]({ ...ctx, guardian: 'Thandi Dube', health: ['yes', 'no', 'no', 'no', 'no', 'no', 'no', 'no'] }); if (/Coach Breeze$/.test(t)) assert.match(t, /\S\n\nCoach Breeze$/, k); }
 });

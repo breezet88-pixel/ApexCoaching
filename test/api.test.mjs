@@ -514,6 +514,15 @@ test('sign-up link: the account is made on the spot (a temporary password, then 
   assert.equal((await c('GET', '/api/coach/pending')).body.newClients, 2);
 });
 
+test('sign-ups: at most 100 new clients can wait for their welcome; then the page asks people to WhatsApp the coach', async () => {
+  const env = fresh(), c = await coach(env), pub = client(env, '9.9.8.9');
+  for (let i = 0; i < 100; i++) await env.DB.prepare("INSERT INTO intakes (user_id, data, at) VALUES (?, ?, ?)").bind(1000 + i, JSON.stringify({ via: 'signup', phone: `2783000${String(i).padStart(4, '0')}` }), '2027-01-01T00:00:00.000Z').run();
+  const full = await pub('POST', '/api/signup', { ...SIGNUP, version: PRIVACY_VERSION });
+  assert.equal(full.status, 503); assert.equal(full.body.error, 'full'); assert.match(full.body.message, /WhatsApp Coach Breeze/);
+  await env.DB.prepare("UPDATE intakes SET data = json_set(data, '$.welcomed', '2027-01-02') WHERE user_id = 1000").run(); // the coach sends one welcome: room again
+  assert.equal((await pub('POST', '/api/signup', { ...SIGNUP, version: PRIVACY_VERSION })).status, 201);
+});
+
 test('friend link: the same sign-up; who shared it comes along and the client cannot change it', async () => {
   const env = fresh(), c = await coach(env), pub = client(env, '9.9.8.1');
   const r = await pub('POST', '/api/signup', { ...SIGNUP, name: 'Fran Friend', phone: '083 222 0001', from: '  Amy   Alpha ', version: PRIVACY_VERSION });

@@ -58,6 +58,11 @@ ${SIGN}`,
   // a new client from the sign-up link (their account is already made): welcome, their package, the total and the banking details
   joined: (c) => `Hi ${c.first}! Welcome to Apex Coaching 💪 Thanks for signing up.
 
+*Your log-in*
+App: ${c.url}
+Username: ${c.username}
+Forgot your password? Tap "Forgot your password?" on the log-in screen.
+
 ${payBlock(c)}
 
 Questions? Just WhatsApp me.

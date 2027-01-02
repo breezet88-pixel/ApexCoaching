@@ -27,7 +27,8 @@ const ctx = { first: 'Lindi', name: 'Lindi Dube', username: 'lindi', pw: 'Abcd23
 
 test('messages: the new-client welcome (package, total, banking details) and the payment details, with or without banking details', () => {
   const t = MSG.joined(ctx);
-  assert.match(t, /^Hi Lindi! Welcome to Apex Coaching 💪 Thanks for signing up\./); assert.ok(!t.includes('Abcd23')); // they already have their log-in
+  assert.match(t, /^Hi Lindi! Welcome to Apex Coaching 💪 Thanks for signing up\./); assert.ok(!t.includes('Abcd23')); // they already have their log-in: only a reminder of the username
+  assert.match(t, /\*Your log-in\*\nApp: https:\/\/apex\.test\nUsername: lindi\n/);
   for (const want of ['Option 2: Coaching, 2 months (R700 a month)', 'Total: R700 a month for 2 months (R1,400)', 'Bank: Test Bank', 'Reference: Apex - Lindi Dube', 'about 7 days']) assert.ok(t.includes(want), want);
   const noBank = MSG.payment({ ...ctx, bank: '' });
   assert.match(noBank, /send you the banking details/); assert.ok(!noBank.includes('Reference'));

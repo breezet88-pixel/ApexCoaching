@@ -288,7 +288,7 @@ async function showJoin(o = {}) {
     if (!normPhone(d.phone)) { $('jErr').textContent = 'Check your WhatsApp number, for example 082 123 4567.'; f.elements.phone.focus(); return; }
     d.version = info.privacyVersion; $('jBtn').disabled = true;
     try { const r = await call('POST', '/api/signup', d); joinDone(d, r); }
-    catch (err) { $('jErr').textContent = err.message || 'Could not send. Check your connection.'; }
+    catch (err) { $('jErr').textContent = err.status ? err.message : 'Could not send. Check your connection and try again.'; }
     finally { if ($('jBtn')) $('jBtn').disabled = false; }
   };
 }
@@ -1569,6 +1569,7 @@ function todoFor(txt) {
     [/^Plan finished/, 'build the next block'],
     [/^Plan ends/, 'start on the next block'],
     [/^Quiet/, 'check in with them, or add a pause if they are away'],
+    [/^Has not logged in yet \(signed up\)/, 'their log-in was on the sign-up screen: if they lost it, tap New password on their tile and send it'],
     [/^Has not logged in/, 'send them their username and temporary password'],
     [/^Has not agreed/, 'ask them to log in and tick the notice and terms'],
     [/^No plan yet/, 'remind them to answer the questions in the app'],
@@ -1704,7 +1705,7 @@ async function renderClients() {
       if (c.resetAsked) f.push(['bad', `Forgot their password (${fmt(c.resetAsked.slice(0, 10), { day: 'numeric', month: 'short' })}): tap New password and send it to them`, 0]);
       if (c.consent?.deleteAsked) f.push(['bad', `Asked to delete their account (${fmt(c.consent.deleteAsked.slice(0, 10), { day: 'numeric', month: 'short' })})`, 0]);
       if (c.disabled) f.push(['off', 'Switched off', 9]);
-      else if (c.mustChange) f.push(['warn', 'Has not logged in yet', 3]);
+      else if (c.mustChange) f.push(['warn', c.intake?.via === 'signup' ? 'Has not logged in yet (signed up)' : 'Has not logged in yet', 3]);
       else if (!c.consent?.version || c.consent.version < privacyVersion) f.push(['warn', 'Has not agreed to the privacy notice and terms yet', 2]);
       if (s.pause) f.push(['off', `⏸️ Paused until ${fmt(s.pause.to, { day: 'numeric', month: 'short' })} (${REASON[s.pause.reason].toLowerCase()})`, 8]);
       if (welcomeDue(c)) f.push(['bad', 'New client: send the welcome message (their package, the total and your banking details)', 0, 'sticky']);

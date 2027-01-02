@@ -133,3 +133,12 @@ test('plan reminders at 7, 5, 3 and 1 day left: each stays until the next', () =
   assert.deepEqual([7, 6, 5, 4, 3, 2, 1, 0, -1].map(planReminder), [7, 7, 5, 5, 3, 3, 1, null, null]);
 });
 
+test('booking a consultation: the request on WhatsApp, worded for the package', () => {
+  assert.equal(ASK.consult({ name: 'Ada Soon', pkg: 'coach2' }), "Hi Breeze! It's Ada Soon. I'd like to book my online consultation for this week, about my plan.\n\nDays and times that suit me:\n1. \n2. \n\nWhat I'd like to ask about:\n");
+  assert.match(ASK.consult({ name: 'Ada Soon', pkg: 'full' }), /my online consultation for this week/);
+  assert.match(ASK.consult({ name: 'Ada Soon', pkg: 'once6' }), /my consultation about my plan \(the once-off one with my 6-week program\)/);
+  assert.match(ASK.consult({ name: 'Ada Soon' }), /book a consultation about my plan\./);
+  assert.ok(PACKAGES.once6.what.includes('1 consultation to ask about your plan (once-off)'));
+  for (const k of ['coach2', 'full']) assert.ok(PACKAGES[k].what.includes('1 online consultation a week to ask about your plan'));
+});
+

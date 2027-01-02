@@ -230,6 +230,15 @@ export const ASK = {
   bank: (c) => `Hi Breeze! It's ${c.name}. I've answered the Apex Coaching questions and I'd like ${pick(c.pkg, c.len) || 'to hear about the packages'}. Please send me the banking details.`,
   paid: (c) => `Hi Breeze! It's ${c.name}. I've made the payment${pick(c.pkg, c.len) ? ` for ${pick(c.pkg, c.len)}` : ''}. Here is my proof of payment:`,
   hello: (c) => `Hi Breeze! It's ${c.name}. `,
+  // a consultation about the plan (the coach's decision: requested on WhatsApp): once-off with a 6-week program, weekly with the others
+  consult: (c) => `Hi Breeze! It's ${c.name}. I'd like to book ${c.pkg === 'once6' ? 'my consultation about my plan (the once-off one with my 6-week program)' : PACKAGES[c.pkg]?.monthly ? 'my online consultation for this week, about my plan' : 'a consultation about my plan'}.
+
+Days and times that suit me:
+1. 
+2. 
+
+What I'd like to ask about:
+`,
 };
 // ---- from a client to a friend: the friend link (the sign-up, with who shared it) ----
 export const friendLink = (url, name) => `${url}/#friend${name ? `?from=${encodeURIComponent(name)}` : ''}`;

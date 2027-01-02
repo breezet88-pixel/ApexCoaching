@@ -142,3 +142,8 @@ test('booking a consultation: the request on WhatsApp, worded for the package', 
   for (const k of ['coach2', 'full']) assert.ok(PACKAGES[k].what.includes('1 online consultation a week to ask about your plan'));
 });
 
+test('Full support: the check-in after a session they ticked done', () => {
+  assert.equal(MSG.session({ first: 'Fay', sessName: 'Upper body', sessWhen: 'today', sessNote: 'Felt strong' }), 'Hi Fay, nice work on today\'s session: Upper body 💪\n\nI saw your note: "Felt strong"\n\nHow did it feel: easy, just right or hard? Any pain or niggles?\n\nCoach Breeze');
+  assert.equal(MSG.session({ first: 'Fay', sessName: 'Lower', sessWhen: 'yesterday', sessNote: '' }), "Hi Fay, nice work on yesterday's session: Lower 💪\n\nHow did it feel: easy, just right or hard? Any pain or niggles?\n\nCoach Breeze");
+});
+

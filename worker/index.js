@@ -374,6 +374,10 @@ async function summaryOf(env, userId) {
   // days paused on this plan (the plan covers the package), booked ones too; a late-payment pause doesn't count. The terms allow 2 weeks per package
   const pd = new Set(); for (const p of pz) if (p.reason !== 'payment') for (let d = plan.start && p.from_d < plan.start ? plan.start : p.from_d, k = 0; d <= p.to_d && k < 800; d = dayAdd(d, 1), k++) pd.add(d);
   out.pauseDays = pd.size;
+  // the latest session ticked done (not a rest day, not skipped), with the client's note: the Full support check-in after each session
+  const kindOf = (n) => { try { const k = workout(plan, n); return { kind: k.type.kind, name: k.type.name + (k.extra?.title ? `: ${k.extra.title}` : '') }; } catch { return null; } };
+  const ls = plan ? [...done].reverse().find((x) => kindOf(x.n) && kindOf(x.n).kind !== 'rest') : null;
+  out.lastSession = ls ? { n: ls.n, date: ls.date, name: kindOf(ls.n).name, note: String(ls.note || '').slice(0, 200) } : null;
   out.start = plan.start || null; out.lastWeek = weeks[6]; // for the Monday check-in: workouts done last week (Monday to Sunday)
   let cur = 0; while (w[cur]?.finished || w[cur]?.moved) cur++;
   // skipped in the last 14 days (newest first) and a test day moved to later: the coach sees the reasons

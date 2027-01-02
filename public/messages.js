@@ -109,6 +109,14 @@ Start on My dashboard. Each day: warm up, do the exercises in order, cool down, 
 Questions? Just WhatsApp me.
 
 ${SIGN}`,
+  // Full support: after each session they tick done (the coach's decision)
+  session: (c) => `Hi ${c.first}, nice work on ${c.sessWhen === 'today' ? "today's" : "yesterday's"} session${c.sessName ? `: ${c.sessName}` : ''} 💪${c.sessNote ? `
+
+I saw your note: "${c.sessNote}"` : ''}
+
+How did it feel: easy, just right or hard? Any pain or niggles?
+
+${SIGN}`,
   checkin: (c) => `Hi ${c.first}, time for your weekly check-in 💪
 ${c.lastWeek != null ? `\nLast week in the app: ${s(c.lastWeek, 'workout')} done.\n` : c.week != null ? `\nThis week in the app: ${s(c.week, 'workout')} done.\n` : ''}
 Please reply with:

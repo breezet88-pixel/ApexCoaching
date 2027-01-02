@@ -275,6 +275,11 @@ test('coach dashboard: each client has a summary (last workout, consistency, nex
   assert.equal(d.done14, 3); assert.equal(d.days14, 5); assert.equal(d.pct14, 60);
   assert.equal(d.next, 'Upper'); // 0 test, 1 Upper, 2 Rest, 3 Upper
   assert.equal(d.nextTest, new Date(Date.parse(day) + 2 * 864e5).toISOString().slice(0, 10)); // workout 5 (test before cycle 2), due in 2 days
+
+  // the latest session ticked done, for the Full support check-in: a rest day doesn't count
+  assert.deepEqual(d.lastSession, { n: 1, date: back(4), name: 'Upper', note: '' });
+  assert.equal((await s('PUT', '/api/workouts/3', { data: { n: 3, finished: true, date: day, items: [], note: 'Felt strong' } })).status, 200);
+  assert.deepEqual((await c('GET', '/api/coach/clients')).body.clients.find((x) => x.id === made.client.id).summary.lastSession, { n: 3, date: day, name: 'Upper', note: 'Felt strong' });
 });
 
 test('pauses: the days paused on this package are counted for the coach (over 2 weeks is flagged); late-payment pauses and days before the plan do not count', async () => {

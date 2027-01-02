@@ -212,11 +212,11 @@ document.addEventListener('click', (e) => {
   const end = e.target.closest('[data-pend]'); if (end) { if (confirm('End the pause now? Your plan carries on from today.')) pauseCall('PATCH', `/api/pauses/${end.dataset.pend}`); return; }
   const del = e.target.closest('[data-pdel]'); if (del && confirm('Delete this pause? Those days count as normal days again.')) pauseCall('DELETE', `/api/pauses/${del.dataset.pdel}`);
 });
-// ---------- the public pages: the sign-up link (#join?code=…; without a code: register interest) and the friend link (#friend, #friend?from=…) ----------
+// ---------- the public pages: the sign-up link (#join) and the friend link (#friend, #friend?from=…: the same sign-up, with who shared it) ----------
 const LOGO = '<img src="icons/apex-logo.jpg" alt="Apex by Breeze logo" width="56" height="51">';
 const hashParts = () => { const [h, q] = location.hash.slice(1).split('?'); return [h, new URLSearchParams(q || '')]; };
 const publicPage = () => ['join', 'friend'].includes(hashParts()[0]);
-function showPublic() { const [h, q] = hashParts(), code = (q.get('code') || '').trim(); return h === 'friend' ? showFriend(q.get('from') || '') : code ? showJoin(code) : showFriend('', { join: true }); }
+function showPublic() { const [h, q] = hashParts(); return showJoin(h === 'friend' ? { friend: true, from: (q.get('from') || '').slice(0, 80) } : {}); }
 const offerNow = () => offerOpen(today());
 // the package cards: to choose from (sign-up) or to read (friend page); the offer shows while it runs
 // how long: the number of 6-week programs, or the months (shown for the package picked); a: answers to fill in
@@ -248,26 +248,22 @@ function bindPkg(f) {
   f.addEventListener('change', sync); f.addEventListener('input', sync); sync(); bindMinor(f);
 }
 const loadFail = (title, retry) => { $('joinBox').innerHTML = `<div class="logo">${LOGO}<h1>${title}</h1></div><p class="err">Could not reach the server. Check your connection.</p><button type="button" class="btn" id="jRetry">Try again</button>`; $('jRetry').onclick = retry; };
-async function showJoin(code = '') {
+async function showJoin(o = {}) {
   show('join'); scrollTo({ top: 0 });
   const box = $('joinBox');
   box.innerHTML = `<div class="logo">${LOGO}<h1>Sign up for Apex Coaching</h1></div><p>Loading…</p>`;
-  let info, invite;
-  try {
-    info = await call('GET', '/api/join');
-    try { invite = (await call('POST', '/api/invite', { code })).invite; } catch (e) { if (!e.status) throw e; showFriend('', { join: true, codeErr: e.message, info }); return; } // a wrong or used code: ask for a new one
-  } catch { loadFail('Sign up for Apex Coaching', () => showJoin(code)); return; }
+  let info;
+  try { info = await call('GET', '/api/join'); } catch { loadFail('Sign up for Apex Coaching', () => showJoin(o)); return; }
   box.innerHTML = `<div class="logo">${LOGO}<h1>Sign up for Apex Coaching</h1></div>
-    <div class="flag good"><b>Welcome, ${esc(firstName(invite.name))}! Your code works.</b> Choose your package and answer the questions.</div>
-    <p>Coach Breeze builds your own training program from your answers, and you follow it in this app. It takes about 10 minutes.</p>
+    <p>${o.from ? `<b>${esc(o.from)}</b> shared this with you. ` : ''}Coach Breeze builds your own training program from your answers, and you follow it in this app: every workout, your weights and your progress. Choose your package and answer the questions: about 10 minutes. Your log-in is ready straight away.</p>
     <form id="joinForm" class="qform">
-      <input type="hidden" name="code" value="${esc(code)}">
       <h3 class="jh">1. Choose your package</h3>
       ${pkgCards(true)}
       <h3 class="jh">2. About you</h3>
       <div class="xadd">
-        <label class="field">Full name<input class="inp" name="name" required minlength="2" maxlength="80" autocomplete="name" value="${esc(invite.name)}"></label>
-        <label class="field">WhatsApp number<input class="inp" name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="e.g. 082 123 4567" value="${esc(phoneShow(invite.phone))}"></label>
+        <label class="field">Full name<input class="inp" name="name" required minlength="2" maxlength="80" autocomplete="name"></label>
+        <label class="field">WhatsApp number<input class="inp" name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="e.g. 082 123 4567"></label>
+        ${o.friend ? `<label class="field">Who shared this link with you? (optional)<input class="inp" name="from" maxlength="80" value="${esc(o.from || '')}"></label>` : ''}
       </div>
       <h3 class="jh">3. Your goals, training and health</h3>
       ${intakeFields({})}
@@ -280,7 +276,7 @@ async function showJoin(code = '') {
       <label class="hp" aria-hidden="true">Leave this empty<input name="apx_hp" tabindex="-1" autocomplete="off"></label>
       <p class="note">Only you and Coach Breeze see your answers.</p>
       <p class="err" id="jErr" role="alert"></p>
-      <button class="btn wide" id="jBtn">Send my answers to Coach Breeze</button>
+      <button class="btn wide" id="jBtn">Sign up</button>
       <p class="note">Already have a log-in? <a href="./">Log in here</a></p>
     </form>`;
   bindPkg($('joinForm'));
@@ -291,72 +287,28 @@ async function showJoin(code = '') {
     if (!d.agree || !d.terms || !d.healthOk) { $('jErr').textContent = 'Tick all three boxes to carry on.'; return; }
     if (!normPhone(d.phone)) { $('jErr').textContent = 'Check your WhatsApp number, for example 082 123 4567.'; f.elements.phone.focus(); return; }
     d.version = info.privacyVersion; $('jBtn').disabled = true;
-    try { const r = await call('POST', '/api/signup', d); joinDone(d, r.coachPhone); }
+    try { const r = await call('POST', '/api/signup', d); joinDone(d, r); }
     catch (err) { $('jErr').textContent = err.message || 'Could not send. Check your connection.'; }
     finally { if ($('jBtn')) $('jBtn').disabled = false; }
   };
 }
-// the friend link, and the sign-up link without a code (o.join): register interest (name, WhatsApp number, who shared it), then ask the coach for a code
-const codeBox = () => `<div class="set"><h3>Got your code from Coach Breeze?</h3><p class="note">Tap the link in his message, or type the code here.</p>
-  <div class="xadd"><label class="field">Your code<input class="inp" id="fcIn" maxlength="12" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="e.g. K7M2QX"></label><button type="button" class="btn ghost" id="fcGo">Sign up with my code</button></div></div>`;
-const bindCodeBox = () => { $('fcGo').onclick = () => { const v = $('fcIn').value.trim(); if (v) location.hash = `join?code=${encodeURIComponent(v)}`; }; };
-async function showFriend(from = '', o = {}) {
-  show('join'); scrollTo({ top: 0 });
-  const box = $('joinBox'), title = o.join ? 'Sign up for Apex Coaching' : 'Interested in Apex Coaching?';
-  box.innerHTML = `<div class="logo">${LOGO}<h1>${title}</h1></div><p>Loading…</p>`;
-  let info = o.info; if (!info) try { info = await call('GET', '/api/join'); } catch { loadFail(title, () => showFriend(from, o)); return; }
-  box.innerHTML = `<div class="logo">${LOGO}<h1>${title}</h1></div>
-    ${o.codeErr ? `<div class="flag bad"><b>${esc(o.codeErr)}</b><br><a href="${esc(waTo(info.coachPhone, ASK.newCode()))}" target="_blank" rel="noopener">💬 Ask Coach Breeze for a new code</a></div>` : ''}
-    <p>${from ? `<b>${esc(from)}</b> shared this with you. ` : ''}Coach Breeze builds you your own training program, and you follow it in this app: every workout, your weights and your progress.</p>
-    ${o.join ? `<p><b>To sign up you need a code from Coach Breeze.</b> Got one? Type it below. No code yet? Register your interest and ask him for one.</p>${codeBox()}` : ''}
-    <details class="set"><summary><b>The packages</b> (tap to see)</summary>${pkgCards(false)}</details>
-    <form id="friendForm">
-      <h3 class="jh">${o.join ? 'No code yet? Register your interest' : 'Register your interest'}</h3>
-      <p class="note">Then ask Coach Breeze for your sign-up code: with it you choose your package and answer the questions.</p>
-      <div class="xadd">
-        <label class="field">Full name<input class="inp" name="name" required minlength="2" maxlength="80" autocomplete="name"></label>
-        <label class="field">WhatsApp number<input class="inp" name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder="e.g. 082 123 4567"></label>
-        <label class="field">Who shared this link with you? (optional)<input class="inp" name="from" maxlength="80" value="${esc(from)}"></label>
-      </div>
-      <details class="set"><summary><b>Privacy notice</b> (tap to read)</summary>${$('privacyText').innerHTML}</details>
-      <label class="check"><input type="checkbox" name="agree"> I agree that Coach Breeze may WhatsApp me about Apex Coaching, and that my name and number are kept for this as the privacy notice says.</label>
-      <label class="hp" aria-hidden="true">Leave this empty<input name="apx_hp" tabindex="-1" autocomplete="off"></label>
-      <p class="err" id="frErr" role="alert"></p>
-      <button class="btn wide" id="frBtn">Register my interest</button>
-    </form>
-    ${o.join ? '' : codeBox()}
-    <p class="note">Already have a log-in? <a href="./">Log in here</a></p>`;
-  bindCodeBox();
-  $('friendForm').onsubmit = async (e) => {
-    e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f)); $('frErr').textContent = '';
-    d.agree = f.elements.agree.checked;
-    if (!normPhone(d.phone)) { $('frErr').textContent = 'Check your WhatsApp number, for example 082 123 4567.'; f.elements.phone.focus(); return; }
-    if (!d.agree) { $('frErr').textContent = 'Tick the box so Coach Breeze may WhatsApp you.'; return; }
-    $('frBtn').disabled = true;
-    try {
-      const r = await call('POST', '/api/interest', d), name = d.name.trim().replace(/\s+/g, ' '), who = (d.from || '').trim().replace(/\s+/g, ' ');
-      box.innerHTML = `<div class="logo">${LOGO}<h1>Thank you, ${esc(firstName(name))}!</h1></div>
-        <p>Coach Breeze knows you're interested.</p>
-        <div class="set"><h3>Next: ask for your sign-up code</h3>
-          <p>Tap the button: WhatsApp opens with the message ready, just tap send. Coach Breeze sends you your code.</p>
-          <a class="btn wide wa" href="${esc(waTo(r.coachPhone, ASK.code({ name, from: who })))}" target="_blank" rel="noopener">💬 Ask Breeze for my code</a>
-          <p class="note">${r.coachPhone ? '' : 'Pick Coach Breeze\'s chat when WhatsApp opens. '}He may also WhatsApp you on ${esc(phoneShow(normPhone(d.phone)))}.</p></div>
-        ${codeBox()}`;
-      bindCodeBox(); scrollTo({ top: 0 });
-    } catch (err) { $('frErr').textContent = err.message || 'Could not send. Check your connection.'; if ($('frBtn')) $('frBtn').disabled = false; }
-  };
-}
-function joinDone(d, phone) {
+// signed up: the account is ready. Their username and temporary password, then Log in now (and they choose their own password)
+function joinDone(d, r) {
   const name = d.name.trim().replace(/\s+/g, ' ');
-  $('joinBox').innerHTML = `<div class="logo">${LOGO}<h1>Thank you, ${esc(firstName(name))}!</h1></div>
-    <p>Coach Breeze has your answers.</p>
+  if (!r.username) { $('joinBox').innerHTML = `<div class="logo">${LOGO}<h1>Thank you!</h1></div><p>Coach Breeze has your answers.</p>`; return; } // the robot trap
+  $('joinBox').innerHTML = `<div class="logo">${LOGO}<h1>Welcome, ${esc(firstName(name))}!</h1></div>
+    <p>Your account is ready.</p>
     ${healthYes(d).length ? '<div class="flag bad"><b>Please see your doctor before you start.</b> You answered yes to a health question. Tell your coach what your doctor says.</div>' : ''}
-    <div class="set"><h3>Last step: message Coach Breeze</h3>
-      <p>Tap the button to tell him the package you chose and ask for the banking details. WhatsApp opens with the message ready: just tap send.</p>
-      <a class="btn wide wa" href="${esc(waTo(phone, ASK.bank({ name, pkg: d.package, len: d.length })))}" target="_blank" rel="noopener">💬 Message Breeze</a>
-      <p class="note">${phone ? '' : 'Pick Coach Breeze\'s chat when WhatsApp opens. '}He will also WhatsApp you on ${esc(phoneShow(normPhone(d.phone)))}.</p></div>
+    <div class="newcred"><b>Your log-in</b>
+      <span>Username <code id="jdUser">${esc(r.username)}</code></span><span>Temporary password <code id="jdPw">${esc(r.tempPassword)}</code></span>
+      <span class="note">Write down your username: you log in with it. The temporary password works once: when you log in, you choose your own.</span>
+      <button type="button" class="btn wide" id="jdGo">Log in now</button></div>
     <h3 class="jh">What happens next</h3>
-    <ol class="next"><li>Coach Breeze sends you the banking details and your log-in for this app.</li><li>Once payment is made, your program takes about 7 days to be ready.</li><li>Log in, and your program is there, ready to start.</li></ol>`;
+    <ol class="next"><li>Log in and choose your own password.</li><li>Coach Breeze WhatsApps you a welcome on ${esc(phoneShow(normPhone(d.phone)))}: your package, the total and his banking details.</li><li>Once payment is made, your program takes about 7 days to be ready. It shows in the app.</li></ol>`;
+  $('jdGo').onclick = () => { // the log-in screen does the rest: their own password, the spare key, then the app
+    history.replaceState(null, '', location.pathname + location.search); show('login');
+    $('lUser').value = r.username; $('lPass').value = r.tempPassword; $('loginForm').requestSubmit();
+  };
   scrollTo({ top: 0 });
 }
 
@@ -440,7 +392,7 @@ function renderNoPlan() {
   if (S.readOnly) { box.innerHTML = `<div class="nop"><h2>${esc(firstName(S.who.name))} has no plan yet</h2>${a ? `<p class="note">Their answers are in: send them to Claude to build the plan.</p>${answersList(a)}` : '<p class="note">They have not answered the questions yet.</p>'}</div>`; return; }
   if (!a) { box.innerHTML = `<div class="nop"><h2>A few questions first</h2><p class="note">Your coach builds your personal plan from these answers. It takes about 5 minutes.</p></div>${intakeForm()}`; bindIntake(box, renderNoPlan); return; }
   const breeze = (k) => esc(waTo(coachPhone, ASK[k]({ name: me?.name || S.who?.name || '', pkg: a.package, len: a.length })));
-  box.innerHTML = `<div class="nop"><h2>Your plan is on its way</h2><p class="note">${a.via === 'signup' ? 'Thanks for signing up! The banking details are in Coach Breeze\'s WhatsApp message with your log-in.' : 'Thanks for answering your questions! Tap <b>Ask for the banking details</b> to tell Coach Breeze which package you would like.'} Once payment is made, your program takes about 7 days to be ready, and it appears here as soon as it's ready.</p>
+  box.innerHTML = `<div class="nop"><h2>Your plan is on its way</h2><p class="note">${a.via === 'signup' ? 'Thanks for signing up! Coach Breeze WhatsApps you a welcome with your package, the total and his banking details.' : 'Thanks for answering your questions! Tap <b>Ask for the banking details</b> to tell Coach Breeze which package you would like.'} Once payment is made, your program takes about 7 days to be ready, and it appears here as soon as it's ready.</p>
     <div class="acts breeze">${a.via === 'signup' ? `<a class="btn wa" href="${breeze('paid')}" target="_blank" rel="noopener">💬 I've paid</a><a class="btn ghost wa" href="${breeze('hello')}" target="_blank" rel="noopener">💬 Message Breeze</a>` : `<a class="btn wa" href="${breeze('bank')}" target="_blank" rel="noopener">💬 Ask for the banking details</a><a class="btn ghost wa" href="${breeze('paid')}" target="_blank" rel="noopener">💬 I've paid</a>`}</div>
     <p class="note">WhatsApp opens with a message to Coach Breeze, ready to send.</p></div>
     ${healthYes(a).length ? '<div class="flag bad"><b>Please see your doctor before you start.</b> You answered yes to a health question. Tell your coach what your doctor says.</div>' : ''}
@@ -514,12 +466,12 @@ function renderHeader() {
 }
 
 // ---------- my dashboard: where the app opens. The next workout is in the header above it ----------
-// the flags: new sign-ups and interested people waiting for a code (a number on the Clients tab, a note on the coach's dashboard)
-let waiting = { signups: 0, interests: 0, guardians: 0 }; // what is waiting for the coach
+// the flags: new clients waiting for their welcome, under 18s waiting for their parent (a number on the Clients tab, a note on the coach's dashboard)
+let waiting = { newClients: 0, guardians: 0 }; // what is waiting for the coach
 function showPending() {
-  const n = waiting.signups + waiting.interests + (waiting.guardians || 0), b = $('cBadge'); if (b) { b.textContent = n; b.hidden = !n; }
+  const n = (waiting.newClients || 0) + (waiting.guardians || 0), b = $('cBadge'); if (b) { b.textContent = n; b.hidden = !n; }
   const box = $('pendNote'); if (!box) return;
-  const bits = [waiting.signups && `<b>${waiting.signups} new sign-up${waiting.signups === 1 ? '' : 's'}</b>`, waiting.interests && `<b>${waiting.interests} interested</b> (waiting for a code)`, waiting.guardians && `<b>${waiting.guardians} under 18</b> (parent to confirm)`].filter(Boolean);
+  const bits = [waiting.newClients && `<b>${waiting.newClients} new client${waiting.newClients === 1 ? '' : 's'}</b> (send the welcome)`, waiting.guardians && `<b>${waiting.guardians} under 18</b> (parent to confirm)`].filter(Boolean);
   box.innerHTML = bits.length ? `<a class="set newnote" href="#clients">🆕 ${bits.join(' and ')}: open Clients ›</a>` : '';
 }
 async function refreshPending() { if (me?.role !== 'coach' || !navigator.onLine) return; try { waiting = await call('GET', '/api/coach/pending'); showPending(); } catch { /* try again later */ } }
@@ -1578,7 +1530,7 @@ const msgCtx = (c, x = {}) => { const s = c.summary || {}, a = x.intake || c.int
     week: c.planAt ? (s.week ?? 0) : null, nextTest: s.nextTest ? dLong(s.nextTest) : '', planEnds: s.planEnds ? dLong(s.planEnds) : '', readyBy: dLong(addDays(today(), 7)) }; };
 const phoneOf = (c) => c.intake?.phone || null;
 function showCred(c, pw, what, intake) {
-  const phone = intake?.phone || null, text = MSG[what === 'Profile created' ? 'profileReady' : what === 'Account created' ? 'welcome' : 'newPassword'](msgCtx(c, { pw, intake }));
+  const phone = intake?.phone || null, text = MSG[what === 'Account created' ? 'welcome' : 'newPassword'](msgCtx(c, { pw, intake }));
   $('cred').innerHTML = `<div class="newcred"><b>${esc(what)}: ${esc(c.name)}</b>
     <span>Username <code>${esc(c.username)}</code></span><span>Temporary password <code>${esc(pw)}</code></span>
     <span class="note">This password is shown only now. Send it to them; they choose their own when they log in.</span>
@@ -1611,6 +1563,7 @@ function todoFor(txt) {
     [/^Asked to delete/, 'confirm with them, then tap Delete on their tile'],
     [/^Health check/, "ask for a doctor's go-ahead before they train (see their answers)"],
     [/^Under 18/, 'WhatsApp their parent or guardian, then tick Parent confirmed'],
+    [/^New client/, 'tap Send welcome: their package, the total and your banking details'],
     [/^Send the payment details/, 'tap Send on WhatsApp and send it: their package, your banking details and the 7 days'],
     [/^Answers in/, 'build their plan from their answers'],
     [/^Plan finished/, 'build the next block'],
@@ -1706,16 +1659,18 @@ function animateDash(chartsOnly) {
   $('dash').onpointermove = show; $('dash').onpointerdown = show; $('dash').onpointerleave = () => { tip.hidden = true; };
 }
 // which messages suit a client's package (no package chosen: all of them)
-const msgFits = (k, pkg) => !pkg || (k === 'checkin' ? pkg !== 'once6' : k === 'monthly' || k === 'latePause' ? !!PACKAGES[pkg]?.monthly : true);
+const msgFits = (k, pkg, via) => (k === 'joined' ? via === 'signup' : k === 'payment' && via === 'signup' ? false : !pkg || (k === 'checkin' ? pkg !== 'once6' : k === 'monthly' || k === 'latePause' ? !!PACKAGES[pkg]?.monthly : true)); // sign-ups get the welcome, not the payment details
 // under 18: the parent or guardian, with a button to ask them to confirm
+const welcomeDue = (c) => c.role !== 'coach' && !c.disabled && c.intake?.via === 'signup' && !c.intake.welcomed; // a new client from the sign-up link
+const welcomeRow = (c) => (c.intake?.via === 'signup' ? `<li><span>Signed up</span><span>${esc(long(c.intake.at.slice(0, 10)))}${c.intake.from ? ` (shared by ${esc(c.intake.from)})` : ''}<br>${c.intake.welcomed ? `✓ Welcome sent ${esc(fmt(c.intake.welcomed, { day: 'numeric', month: 'short' }))} <button type="button" class="linkish" data-unwelcome="${c.id}">Undo</button>` : `<a class="btn wa" href="${esc(waTo(phoneOf(c), MSG.joined(msgCtx(c))))}" target="_blank" rel="noopener" data-welcome="${c.id}">💬 Send welcome</a>`}</span></li>` : '');
 const guardianDue = (c) => c.role !== 'coach' && !c.disabled && !!c.intake?.guardian && !c.intake.guardianConfirmed;
 const guardianRow = (a, name, cid) => (a?.guardian ? `<li><span>Under 18</span><span>Parent or guardian: ${esc(a.guardian)}<br><a href="${esc(waTo(a.guardianPhone, MSG.guardian({ guardian: a.guardian, name })))}" target="_blank" rel="noopener">💬 Ask ${esc(firstName(a.guardian))} to confirm (${esc(phoneShow(a.guardianPhone))})</a>${cid == null ? '' : a.guardianConfirmed ? `<br>✓ Parent confirmed ${esc(fmt(a.guardianConfirmed, { day: 'numeric', month: 'short' }))} <button type="button" class="linkish" data-gundo="${cid}">Undo</button>` : `<br><button type="button" class="btn ghost" data-gconf="${cid}">✓ Parent confirmed</button>`}</span></li>` : '');
-const contactRows = (c) => `${guardianRow(c.intake, c.name, c.id)}${c.intake?.phone ? `<li><span>WhatsApp</span><span><a href="${esc(waTo(c.intake.phone, `Hi ${firstName(c.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(c.intake.phone))}</a></span></li>` : ''}${c.intake?.package ? `<li><span>Package</span><span>${esc(pkgLine(c.intake.package, c.intake.length))}${offerFor(c.intake.package, c.intake.offer) ? `<br>🎁 ${esc(offerText(c.intake.package, c.intake.length))} (${esc(OFFER.label)})` : ''}</span></li>` : ''}${c.intake?.from ? `<li><span>Shared by</span><span>${esc(c.intake.from)}</span></li>` : ''}`;
+const contactRows = (c) => `${welcomeRow(c)}${guardianRow(c.intake, c.name, c.id)}${c.intake?.phone ? `<li><span>WhatsApp</span><span><a href="${esc(waTo(c.intake.phone, `Hi ${firstName(c.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(c.intake.phone))}</a></span></li>` : ''}${c.intake?.package ? `<li><span>Package</span><span>${esc(pkgLine(c.intake.package, c.intake.length))}${offerFor(c.intake.package, c.intake.offer) ? `<br>🎁 ${esc(offerText(c.intake.package, c.intake.length))} (${esc(OFFER.label)})` : ''}</span></li>` : ''}${c.intake?.from ? `<li><span>Shared by</span><span>${esc(c.intake.from)}</span></li>` : ''}`;
 function waMenu(c) {
   const ctx = msgCtx(c), phone = phoneOf(c);
   return `<details class="cpause wam"><summary>💬 WhatsApp messages</summary>
     <p class="note">Tap one: WhatsApp opens with the message ready${phone ? ` in ${esc(phoneShow(phone))}'s chat` : ''}. Check it, then send.${phone ? '' : ' <b>No WhatsApp number yet</b>: pick their chat when WhatsApp opens, and ask them to add their number in the app (My profile, My answers).'}${coachSet.bank ? '' : ' Add your banking details below (Sign-ups, packages and payments) so the payment messages include them.'}</p>
-    <div class="acts">${TILE_MSGS.filter(([k]) => msgFits(k, c.intake?.package)).map(([k, label]) => `<a class="wa" href="${esc(waTo(phone, MSG[k](ctx)))}" target="_blank" rel="noopener">${esc(label)}</a>`).join('')}</div>
+    <div class="acts">${TILE_MSGS.filter(([k]) => msgFits(k, c.intake?.package, c.intake?.via)).map(([k, label]) => `<a class="wa" href="${esc(waTo(phone, MSG[k](ctx)))}" target="_blank" rel="noopener">${esc(label)}</a>`).join('')}</div>
   </details>`;
 }
 function renderSettings() {
@@ -1733,77 +1688,14 @@ $('setForm').onsubmit = async (e) => {
   try { const { settings } = await call('PUT', '/api/coach/settings', { phone: $('stPhone').value, bank: $('stBank').value }); coachSet = settings; $('setForm').dataset.filled = ''; renderSettings(); $('stState').textContent = 'Saved.'; renderClients(); }
   catch (err) { $('stErr').textContent = err.message; }
 };
-// a new sign-up code, ready to send on WhatsApp (shown only once)
-const codeCard = (x, code, until) => { const untilTxt = dLong(until.slice(0, 10)), text = MSG.code({ first: firstName(x.name), code, until: untilTxt, url: location.origin });
-  return `<div class="newcred"><b>Code for ${esc(firstName(x.name))}: <code>${esc(code)}</code></b><span class="note">Works until ${esc(untilTxt)}, once. Shown only now: send it to them.</span>
-    <details class="msg"><summary>See the message</summary><pre>${esc(text)}</pre></details>
-    <div class="acts"><a class="btn wa" href="${esc(waTo(x.phone, text))}" target="_blank" rel="noopener">💬 Send to ${esc(phoneShow(x.phone))} on WhatsApp</a></div></div>`; };
-$('mkCode').onsubmit = async (e) => { // someone who WhatsApps the coach directly: make their code
-  e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f)); $('mkErr').textContent = ''; $('mkOut').innerHTML = '';
-  if (!normPhone(d.phone)) { $('mkErr').textContent = 'Check their WhatsApp number, for example 082 123 4567.'; f.elements.phone.focus(); return; }
-  f.querySelector('button').disabled = true;
-  try { const r = await call('POST', '/api/coach/interests', d); $('mkOut').innerHTML = codeCard(r, r.code, r.until); f.reset(); renderClients(); }
-  catch (err) { $('mkErr').textContent = err.message; }
-  f.querySelector('button').disabled = false;
-};
-function renderInterests(list) {
-  const box = $('interests'), now = new Date().toISOString();
-  if (!list.length) { box.innerHTML = ''; return; }
-  const state = (x) => (!x.codeAt ? ['warn', 'No code yet'] : x.codeUntil < now ? ['warn', 'Code ran out'] : ['ok', `Code sent ${fmt(x.codeAt.slice(0, 10), { day: 'numeric', month: 'short' })}`]);
-  box.innerHTML = `<div class="set signups interests"><h3>Interested (${list.length})</h3><p class="meta">From the sign-up page or a friend's link, and the people you made codes for. Make them a code and send it on WhatsApp: with it they can sign up. A code works for 14 days, once.</p>
-    ${list.map((x) => { const [k, st] = state(x);
-      return `<details class="su" data-iid="${x.id}"><summary><b>${esc(x.name)}</b>${x.from ? ` · via ${esc(x.from)}` : ''} · ${esc(fmt(x.at.slice(0, 10), { day: 'numeric', month: 'short' }))} <span class="pill ${k}">${esc(st)}</span></summary>
-        <ul class="info dsum"><li><span>WhatsApp</span><span><a href="${esc(waTo(x.phone, `Hi ${firstName(x.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(x.phone))}</a></span></li>${x.from ? `<li><span>Shared by</span><span>${esc(x.from)}</span></li>` : ''}<li><span>Registered</span><span>${esc(long(x.at.slice(0, 10)))}</span></li>${x.codeAt ? `<li><span>Code</span><span>Made ${esc(long(x.codeAt.slice(0, 10)))}, works until ${esc(long(x.codeUntil.slice(0, 10)))}</span></li>` : ''}</ul>
-        <div class="acts"><button type="button" class="btn" data-icode="${x.id}">🔑 ${x.codeAt ? 'Make a new code' : 'Make a code'}</button><button type="button" class="btn ghost" data-idel="${x.id}" data-name="${esc(x.name)}">Remove</button></div>
-        <div class="icode"></div><p class="err" role="alert"></p></details>`; }).join('')}</div>`;
-  for (const b of box.querySelectorAll('[data-icode]')) b.onclick = async () => {
-    const d = b.closest('details'), x = list.find((i) => String(i.id) === b.dataset.icode), err = d.querySelector('.err');
-    if (x.codeAt && x.codeUntil > now && !confirm(`Make a new code for ${x.name}? The code you sent before stops working.`)) return;
-    err.textContent = ''; b.disabled = true;
-    try {
-      const { code, until } = await call('POST', `/api/coach/interests/${x.id}/code`);
-      d.querySelector('.icode').innerHTML = codeCard(x, code, until);
-      const pill = d.querySelector('summary .pill'); pill.className = 'pill ok'; pill.textContent = 'Code made just now';
-      b.textContent = '🔑 Make a new code'; x.codeAt = new Date().toISOString(); x.codeUntil = until; refreshPending();
-    } catch (e) { err.textContent = e.message; }
-    b.disabled = false;
-  };
-  for (const b of box.querySelectorAll('[data-idel]')) b.onclick = async () => {
-    if (!confirm(`Remove ${b.dataset.name} from the Interested list? Any code you sent them stops working.`)) return;
-    try { await call('DELETE', `/api/coach/interests/${b.dataset.idel}`); renderClients(); } catch (e) { alert(e.message); }
-  };
-}
-function renderSignups(list) {
-  const box = $('signups');
-  if (!list.length) { box.innerHTML = ''; return; }
-  const day = (at) => fmt(at.slice(0, 10), { day: 'numeric', month: 'short' });
-  box.innerHTML = `<div class="set signups"><h3>New sign-ups (${list.length})</h3><p class="meta">From your sign-up link. When they ask for the banking details, tap <b>Send the banking details</b>. Create their profile, then send them their log-in (it has the payment details too).</p>
-    ${list.map((x) => { const a = x.intake, hy = healthYes(a).length;
-      return `<details class="su"><summary><b>${esc(x.name)}</b> · ${esc(PACKAGES[a.package] ? `Option ${PACKAGES[a.package].n}` : 'No package')} · ${esc(day(x.at))}${hy ? ' <span class="pill bad">Health check</span>' : ''}${a.guardian ? ' <span class="pill warn">Under 18</span>' : ''}</summary>
-        <ul class="info dsum">${guardianRow(a, x.name)}<li><span>WhatsApp</span><span><a href="${esc(waTo(x.phone, `Hi ${firstName(x.name)}! `))}" target="_blank" rel="noopener">${esc(phoneShow(x.phone))}</a></span></li><li><span>Package</span><span>${esc(pkgLine(a.package, a.length))}${offerFor(a.package, a.offer) ? `<br>🎁 ${esc(offerText(a.package, a.length))} (${esc(OFFER.label)})` : ''}</span></li>${a.from ? `<li><span>Shared by</span><span>${esc(a.from)}</span></li>` : a.invited ? '<li><span>Came through</span><span>A friend\'s link, with your code</span></li>' : ''}<li><span>Signed up</span><span>${esc(long(x.at.slice(0, 10)))}</span></li></ul>
-        <div class="acts"><a class="btn wa" href="${esc(waTo(x.phone, MSG.payment({ first: firstName(x.name), name: x.name, pkg: a.package, len: a.length, offer: !!a.offer, offerOpen: offerNow(), bank: coachSet.bank || '' })))}" target="_blank" rel="noopener">💬 Send the banking details</a></div>
-        <details class="cpause"><summary>Their answers</summary>${answersList(a)}</details>
-        <div class="xadd"><label class="field">Username (optional: made from the name)<input class="inp" data-suu maxlength="30" autocapitalize="none" spellcheck="false" autocomplete="off"></label>
-          <button type="button" class="btn" data-sucreate="${x.id}">Create profile</button><button type="button" class="btn ghost" data-sudel="${x.id}" data-name="${esc(x.name)}">Remove</button></div>
-        <p class="err" role="alert"></p></details>`; }).join('')}</div>`;
-  for (const b of box.querySelectorAll('[data-sucreate]')) b.onclick = async () => {
-    const d = b.closest('details'), err = d.querySelector('.err'); err.textContent = ''; b.disabled = true;
-    try { const r = await call('POST', `/api/coach/signups/${b.dataset.sucreate}/create`, { username: d.querySelector('[data-suu]').value }); await renderClients(); showCred(r.client, r.tempPassword, 'Profile created', r.intake); }
-    catch (e) { err.textContent = e.message; b.disabled = false; }
-  };
-  for (const b of box.querySelectorAll('[data-sudel]')) b.onclick = async () => {
-    if (!confirm(`Remove ${b.dataset.name}'s sign-up and answers? This cannot be undone.`)) return;
-    try { await call('DELETE', `/api/coach/signups/${b.dataset.sudel}`); renderClients(); } catch (e) { alert(e.message); }
-  };
-}
 async function renderClients() {
   const list = $('clientList');
   if (!list.dataset.t) { list.dataset.t = 1; list.addEventListener('toggle', (e) => { const d = e.target; if (!d.dataset?.cid) return; d.open ? cOpen.add(d.dataset.cid) : cOpen.delete(d.dataset.cid); }, true); }
   try {
-    const [{ clients, privacyVersion }, { signups }, { settings }, { interests }] = await Promise.all([call('GET', '/api/coach/clients'), call('GET', '/api/coach/signups'), call('GET', '/api/coach/settings'), call('GET', '/api/coach/interests')]);
+    const [{ clients, privacyVersion }, { settings }] = await Promise.all([call('GET', '/api/coach/clients'), call('GET', '/api/coach/settings')]);
     coachSet = settings; lastClients.clear(); for (const c of clients) lastClients.set(c.id, c);
-    renderSettings(); renderSignups(signups); renderInterests(interests);
-    const now = new Date().toISOString(); waiting = { signups: signups.length, interests: interests.filter((x) => !x.codeAt || x.codeUntil < now).length, guardians: clients.filter(guardianDue).length }; showPending();
+    renderSettings();
+    waiting = { newClients: clients.filter(welcomeDue).length, guardians: clients.filter(guardianDue).length }; showPending();
     const t = today(), ago = (d) => { const n = Math.round((parse(t) - parse(d)) / 864e5); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; };
     // what needs the coach: most urgent first
     const rawFlags = (c) => {
@@ -1815,6 +1707,7 @@ async function renderClients() {
       else if (c.mustChange) f.push(['warn', 'Has not logged in yet', 3]);
       else if (!c.consent?.version || c.consent.version < privacyVersion) f.push(['warn', 'Has not agreed to the privacy notice and terms yet', 2]);
       if (s.pause) f.push(['off', `⏸️ Paused until ${fmt(s.pause.to, { day: 'numeric', month: 'short' })} (${REASON[s.pause.reason].toLowerCase()})`, 8]);
+      if (welcomeDue(c)) f.push(['bad', 'New client: send the welcome message (their package, the total and your banking details)', 0, 'sticky']);
       if (guardianDue(c)) f.push(['bad', 'Under 18: confirm with their parent or guardian before they start', 0, 'sticky']);
       if (healthYes(c.intake).length) f.push(['bad', `Health check: ${healthYes(c.intake).length} yes: get a doctor's go-ahead`, 0]);
       if (!c.planAt && c.intake && c.intake.via !== 'signup') f.push(['bad', 'Send the payment details: package and banking details', 1]);
@@ -1849,7 +1742,7 @@ async function renderClients() {
         <div><b>${tested.length}</b><span>Test day within 7 days</span></div>
         ${pausedNow.length ? `<div><b>${pausedNow.length}</b><span>Paused now</span></div>` : ''}
       </div>
-      ${attention.length ? `<div class="set todo" id="todo"><h3>To do (${attention.length} client${attention.length === 1 ? '' : 's'})</h3><p class="meta">Most urgent first. Tap a name to open their tile.</p><ul>${[...attention].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => `<li><a href="#clients" data-goto="${c.id}">${esc(c.name)}</a>${flags(c).filter((x) => x[0] !== 'off').map(([k, txt]) => `<span class="tdo ${k}${/^(Send the payment details|Under 18)/.test(txt) ? ' two' : ''}"><span><b>${esc(/^(Skipped|Test day moved)/.test(txt) ? txt : txt.split(': ')[0].split(' (')[0])}</b>${todoFor(txt) ? ` <em>→ ${esc(todoFor(txt))}</em>` : ''}</span>${/^Under 18/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(c.intake.guardianPhone, MSG.guardian({ guardian: c.intake.guardian, name: c.name })))}" target="_blank" rel="noopener">💬 Ask ${esc(firstName(c.intake.guardian))}</a><button type="button" class="resbtn" data-gconf="${c.id}">✓ Parent confirmed</button></span>` : /^Send the payment details/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.payment(msgCtx(c))))}" target="_blank" rel="noopener" data-wasent="${esc(fkey(c, [k, txt]))}">💬 Send on WhatsApp</a><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : `<button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button>`}</span>`).join('')}</li>`).join('')}</ul>${resolvedList(resolvedNow)}</div>` : people.length ? `<p class="flag good">Everyone is on track.</p>${resolvedNow.length ? `<div class="set todo">${resolvedList(resolvedNow)}</div>` : ''}` : ''}
+      ${attention.length ? `<div class="set todo" id="todo"><h3>To do (${attention.length} client${attention.length === 1 ? '' : 's'})</h3><p class="meta">Most urgent first. Tap a name to open their tile.</p><ul>${[...attention].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => `<li><a href="#clients" data-goto="${c.id}">${esc(c.name)}</a>${flags(c).filter((x) => x[0] !== 'off').map(([k, txt]) => `<span class="tdo ${k}${/^(Send the payment details|Under 18|New client)/.test(txt) ? ' two' : ''}"><span><b>${esc(/^(Skipped|Test day moved)/.test(txt) ? txt : txt.split(': ')[0].split(' (')[0])}</b>${todoFor(txt) ? ` <em>→ ${esc(todoFor(txt))}</em>` : ''}</span>${/^New client/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.joined(msgCtx(c))))}" target="_blank" rel="noopener" data-welcome="${c.id}">💬 Send welcome</a><button type="button" class="resbtn" data-welcomed="${c.id}">✓ Sent</button></span>` : /^Under 18/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(c.intake.guardianPhone, MSG.guardian({ guardian: c.intake.guardian, name: c.name })))}" target="_blank" rel="noopener">💬 Ask ${esc(firstName(c.intake.guardian))}</a><button type="button" class="resbtn" data-gconf="${c.id}">✓ Parent confirmed</button></span>` : /^Send the payment details/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.payment(msgCtx(c))))}" target="_blank" rel="noopener" data-wasent="${esc(fkey(c, [k, txt]))}">💬 Send on WhatsApp</a><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : `<button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button>`}</span>`).join('')}</li>`).join('')}</ul>${resolvedList(resolvedNow)}</div>` : people.length ? `<p class="flag good">Everyone is on track.</p>${resolvedNow.length ? `<div class="set todo">${resolvedList(resolvedNow)}</div>` : ''}` : ''}
       ${people.length ? `<div id="dashCharts">${dashView(people, { onTrack, attention, pausedNow })}</div>` : ''}`;
     list.innerHTML = sorted.map((c) => { const s = c.summary || {}, fl = flags(c);
       return `<details class="client tile${fl.some((x) => x[0] === 'bad') ? ' needs' : ''}" data-cid="${c.id}"${cOpen.has(String(c.id)) ? ' open' : ''}>
@@ -1885,6 +1778,9 @@ async function renderClients() {
     </div></details>`; }).join('');
     animateDash();
     const dash = $('dash');
+    const welcomed = async (id, sent) => { try { await call('POST', `/api/coach/clients/${id}/welcomed`, { sent }); renderClients(); } catch (e) { alert(e.message); } };
+    for (const a of document.querySelectorAll('#v-clients [data-welcome]')) a.addEventListener('click', () => setTimeout(() => welcomed(a.dataset.welcome, true), 400)); // WhatsApp opens; the flag clears
+    for (const b of document.querySelectorAll('#v-clients [data-welcomed], #v-clients [data-unwelcome]')) b.onclick = () => welcomed(b.dataset.welcomed || b.dataset.unwelcome, !!b.dataset.welcomed);
     for (const a of dash.querySelectorAll('[data-wasent]')) a.addEventListener('click', () => { // WhatsApp opens; the item moves to Resolved (Undo brings it back)
       setTimeout(() => { resolved.add(a.dataset.wasent); localStorage.setItem('ac-resolved', JSON.stringify([...resolved])); renderClients(); }, 400);
     });

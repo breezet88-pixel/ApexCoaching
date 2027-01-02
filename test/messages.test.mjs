@@ -25,15 +25,18 @@ test('the packages: 6-week programs (R500 each, any number), coaching 2 months (
 
 const ctx = { first: 'Lindi', name: 'Lindi Dube', username: 'lindi', pw: 'Abcd23', url: 'https://apex.test', pkg: 'coach2', len: 2, bank: 'Bank: Test Bank\nAccount: 123', week: 3, nextTest: 'Monday 8 February', planEnds: '15 March', readyBy: 'Friday 8 January', code: 'K7M2QX', until: 'Saturday 16 January', from: 'Amy Alpha', offer: true, offerOpen: true, guardian: 'Thandi Dube' };
 
-test('messages: log-in and payment details, with or without banking details', () => {
-  const t = MSG.profileReady(ctx);
-  for (const want of ['Username: lindi', 'Temporary password: Abcd23', 'https://apex.test', 'Option 2: Coaching, 2 months (R700 a month)', 'Total: R700 a month for 2 months (R1,400)', 'Bank: Test Bank', 'Reference: Apex - Lindi Dube', 'about 7 days']) assert.ok(t.includes(want), want);
+test('messages: the new-client welcome (package, total, banking details) and the payment details, with or without banking details', () => {
+  const t = MSG.joined(ctx);
+  assert.match(t, /^Hi Lindi! Welcome to Apex Coaching 💪 Thanks for signing up\./); assert.ok(!t.includes('Abcd23')); // they already have their log-in
+  for (const want of ['Option 2: Coaching, 2 months (R700 a month)', 'Total: R700 a month for 2 months (R1,400)', 'Bank: Test Bank', 'Reference: Apex - Lindi Dube', 'about 7 days']) assert.ok(t.includes(want), want);
   const noBank = MSG.payment({ ...ctx, bank: '' });
   assert.match(noBank, /send you the banking details/); assert.ok(!noBank.includes('Reference'));
   assert.match(MSG.payment({ ...ctx, pkg: undefined }), /Option 1.*\n[\s\S]*Option 3/); // no package chosen yet: all the options
   assert.match(MSG.checkin(ctx), /3 workouts done/); assert.match(MSG.checkin({ ...ctx, week: null }), /^Hi Lindi, time for your weekly check-in/);
   assert.match(MSG.followUp(ctx), /body fat and full body assessment/); assert.ok(!MSG.followUp({ ...ctx, pkg: 'once6', len: 1 }).includes('body fat')); assert.match(MSG.followUp({ ...ctx, pkg: 'once6' }), /end of your 6 weeks/);
-  assert.match(MSG.packages(ctx), /Register here and I'll WhatsApp you your sign-up code: https:\/\/apex\.test\/#join/);
+  assert.match(MSG.packages(ctx), /To sign up, choose your package and answer the questions here \(about 10 minutes\): https:\/\/apex\.test\/#join$/);
+  assert.match(MSG.joined({ ...ctx, pkg: 'full', len: 8, offer: true }), /Option 3: Full support, 8 months \(R600 a month\)[\s\S]*Total: R600 a month for 8 months \(R4,800\)\n🎁 1 month free: pay for 8 months, train for 9/);
+  assert.match(MSG.joined({ ...ctx, pkg: 'once6', len: 3 }), /Option 1: 6-week program × 3, back to back: 18 weeks \(R1,500\)/);
   assert.match(ASK.bank({ name: 'Lindi Dube', pkg: 'full', len: 6 }), /option 3: Full support, 6 months \(R600 a month\)\. Please send me the banking details\.$/);
   assert.match(ASK.paid({ name: 'Lindi Dube', pkg: 'once6', len: 2 }), /payment for option 1: 6-week program × 2, back to back: 12 weeks \(R1,000\)/);
   assert.equal(waTo('27821234567', 'Hi & bye'), 'https://wa.me/27821234567?text=Hi%20%26%20bye'); assert.equal(waTo(null, 'x'), 'https://wa.me/?text=x');
@@ -56,13 +59,10 @@ test('the January offer: coaching packages only, 1 month free (pay 2, train 3; p
   assert.ok(!MSG.renew({ ...ctx, offerOpen: false }).includes('🎁'));
 });
 
-test('the friend link: share text, asking for a code, and the code message', () => {
+test('the friend link: the share text opens the sign-up, with who shared it', () => {
   assert.equal(friendLink('https://apex.test', 'Amy Alpha'), 'https://apex.test/#friend?from=Amy%20Alpha'); assert.equal(friendLink('https://apex.test'), 'https://apex.test/#friend');
-  assert.match(SHARE.friend({ url: 'https://apex.test', name: 'Amy Alpha' }), /register here and ask Breeze for your sign-up code:\nhttps:\/\/apex\.test\/#friend\?from=Amy%20Alpha$/);
-  assert.equal(ASK.code({ name: 'Fran Friend', from: 'Amy Alpha' }), "Hi Breeze! It's Fran Friend. Amy Alpha shared the Apex Coaching link with me. I've registered my interest: please send me my sign-up code.");
-  assert.ok(!ASK.code({ name: 'Fran Friend', from: '' }).includes('shared'));
-  const m = MSG.code({ first: 'Fran', code: 'K7M2QX', until: 'Saturday 16 January', url: 'https://apex.test' });
-  assert.match(m, /\*K7M2QX\*/); assert.match(m, /works until Saturday 16 January/); assert.match(m, /https:\/\/apex\.test\/#join\?code=K7M2QX/);
+  assert.match(SHARE.friend({ url: 'https://apex.test', name: 'Amy Alpha' }), /sign up here: choose a package and answer the questions \(about 10 minutes\):\nhttps:\/\/apex\.test\/#friend\?from=Amy%20Alpha$/);
+  assert.ok(!/code/i.test(SHARE.friend({ url: 'https://apex.test', name: 'Amy Alpha' })));
 });
 
 test('under 18: the message asking the parent or guardian to confirm', () => {

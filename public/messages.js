@@ -55,19 +55,8 @@ Temporary password: ${c.pw}
 
 Log in and choose your own password: exactly 4 letters and 2 numbers, with at least 1 capital letter.
 ${SIGN}`,
-  // a profile made from a sign-up: log-in, their package and the banking details
-  profileReady: (c) => `Hi ${c.first}! Welcome to Apex Coaching 💪 Your profile is ready.
-
-*1. Open the app*
-${c.url}
-
-*2. Log in*
-Username: ${c.username}
-Temporary password: ${c.pw}
-Then choose your own password. ${pwRule}
-
-*3. Put it on your home screen*
-${homeScreen}
+  // a new client from the sign-up link (their account is already made): welcome, their package, the total and the banking details
+  joined: (c) => `Hi ${c.first}! Welcome to Apex Coaching 💪 Thanks for signing up.
 
 ${payBlock(c)}
 
@@ -127,41 +116,29 @@ Please reply to confirm that you agree. The program only starts once you have co
 
 Any questions, just reply here.
 ${SIGN}`,
-  // someone who registered interest, or asked the coach: their sign-up code (c: first, code, until, url)
-  code: (c) => `Hi ${c.first}! Thanks for your interest in Apex Coaching 💪
-
-Here is your sign-up code: *${c.code}*
-It works until ${c.until}.
-
-Tap this link to sign up (your code is filled in for you):
-${c.url}/#join?code=${c.code}
-
-Choose your package and answer the questions: about 10 minutes.
-${SIGN}`,
   // to anyone: the packages and the sign-up link
   packages: (c) => `Apex Coaching by Coach Breeze 💪 Your own training program in an app, built for you.
 
 ${packagesList(c.offerOpen)}
 
-Interested? Register here and I'll WhatsApp you your sign-up code: ${c.url}/#join`,
+To sign up, choose your package and answer the questions here (about 10 minutes): ${c.url}/#join`,
 };
 // the templates on a client's tile, in the order the coach needs them
-export const TILE_MSGS = [['payment', 'Payment details'], ['paid', 'Payment received'], ['ready', 'Program ready'], ['checkin', 'Weekly check-in'], ['followUp', 'Follow-up and tests'], ['renew', 'Program ending: carry on?'], ['monthly', 'Monthly payment reminder'], ['latePause', 'Payment late: program paused']];
+export const TILE_MSGS = [['joined', 'Welcome: package and banking details'], ['payment', 'Payment details'], ['paid', 'Payment received'], ['ready', 'Program ready'], ['checkin', 'Weekly check-in'], ['followUp', 'Follow-up and tests'], ['renew', 'Program ending: carry on?'], ['monthly', 'Monthly payment reminder'], ['latePause', 'Payment late: program paused']];
 
 // ---- from a client to the coach (Message Breeze) ----
 const pick = (k, len) => pkgLine(k, len).replace(/^Option/, 'option');
 export const ASK = {
+  // clients the coach made, once they've answered in the app: their package choice
   bank: (c) => `Hi Breeze! It's ${c.name}. I've answered the Apex Coaching questions and I'd like ${pick(c.pkg, c.len) || 'to hear about the packages'}. Please send me the banking details.`,
   paid: (c) => `Hi Breeze! It's ${c.name}. I've made the payment${pick(c.pkg, c.len) ? ` for ${pick(c.pkg, c.len)}` : ''}. Here is my proof of payment:`,
   hello: (c) => `Hi Breeze! It's ${c.name}. `,
-  newCode: () => "Hi Breeze! My Apex Coaching sign-up code doesn't work. Please send me a new one.",
-  code: (c) => `Hi Breeze! It's ${c.name}. ${c.from ? `${c.from} shared the Apex Coaching link with me. ` : ''}I've registered my interest: please send me my sign-up code.`,
 };
-// ---- from a client to a friend: the friend link (they register interest, then ask the coach for a code) ----
+// ---- from a client to a friend: the friend link (the sign-up, with who shared it) ----
 export const friendLink = (url, name) => `${url}/#friend${name ? `?from=${encodeURIComponent(name)}` : ''}`;
 export const SHARE = {
   friend: (c) => `Hi! I'm training with Apex Coaching: Coach Breeze builds you your own training program, and you follow it in an app 💪
 
-If you're interested, register here and ask Breeze for your sign-up code:
+If you're interested, sign up here: choose a package and answer the questions (about 10 minutes):
 ${friendLink(c.url, c.name)}`,
 };

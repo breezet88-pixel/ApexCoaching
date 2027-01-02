@@ -34,7 +34,7 @@
   </form>
 </section>
 
-<!-- the public sign-up link (#join?code=…): package, WhatsApp number, the questions and the privacy boxes; no account yet. Without a code: register interest -->
+<!-- the public sign-up link (#join, and the friend link #friend): package, WhatsApp number, the questions and the privacy boxes; the account is made on the spot -->
 <section id="s-join" class="screen" hidden>
   <div class="panel wide" id="joinBox"></div>
 </section>
@@ -177,8 +177,6 @@
   </section>
   <section id="v-clients" hidden>
     <div class="bar"><h2>Dashboard</h2></div>
-    <div id="signups"></div>
-    <div id="interests"></div>
     <div id="dash"></div>
     <div class="clients" id="clientList"></div>
     <div class="bar"><h2>Add a client</h2></div>
@@ -196,14 +194,10 @@
 
     <div class="set" style="margin-top:14px" id="setCard">
       <h3>Sign-ups, packages and payments</h3>
-      <p>Share your sign-up link. <b>Signing up needs a code from you</b>: without one, people register their interest (name and WhatsApp number) and show under <b>Interested</b>, where you make their code. With the code they choose a package and answer the questions, and show under <b>New sign-ups</b> at the top of this page. The app never sends messages: you send them yourself with one tap, and clients message you with the <b>Message Breeze</b> button.</p>
+      <p>Share your sign-up link. New clients choose a package, give their WhatsApp number and answer the questions, and their log-in is made on the spot (they choose their own password when they log in). You get a <b>New client</b> flag: tap <b>Send welcome</b> to WhatsApp them their package, the total and your banking details. The app never sends messages: you send them yourself with one tap.</p>
       <p class="linkrow"><code id="joinUrl"></code></p>
       <div class="acts"><button type="button" class="btn ghost" id="copyJoin">Copy link</button><a class="btn ghost" id="shareJoin" target="_blank" rel="noopener">💬 Share packages and link</a><a class="btn ghost" id="openJoin" target="_blank" rel="noopener">Open the sign-up page</a></div>
-      <form id="mkCode" class="mkcode"><p><b>Make a sign-up code</b> for someone who WhatsApps you: type their name and number, then send them the code.</p>
-        <div class="xadd"><label class="field">Their full name<input class="inp" name="name" required minlength="2" maxlength="80" autocomplete="off"></label><label class="field">Their WhatsApp number<input class="inp" name="phone" type="tel" inputmode="tel" required maxlength="20" placeholder="e.g. 082 123 4567" autocomplete="off"></label></div>
-        <p class="err" id="mkErr" role="alert"></p><button class="btn">🔑 Make the code</button></form>
-      <div id="mkOut"></div>
-      <p><b>Friend link</b>: clients share it from their dashboard (Share with a friend). Their friends register their interest and show under <b>Interested</b>; they ask you for a code, and the code opens the sign-up.</p>
+      <p><b>Friend link</b>: clients share it from their dashboard (Share with a friend). It opens the same sign-up, and who shared it comes along to the new client.</p>
       <p class="linkrow"><code id="friendUrl"></code></p>
       <div class="acts"><button type="button" class="btn ghost" id="copyFriend">Copy friend link</button><a class="btn ghost" id="openFriend" target="_blank" rel="noopener">Open the friend page</a></div>
       <form id="setForm">
@@ -395,7 +389,7 @@
         <h3>Who can see it</h3>
         <p>Only you and your coach.</p>
         <h3>Signing up and WhatsApp</h3>
-        <p>If you sign up with the sign-up link, your answers wait for Coach Breeze to create your profile. If you don't become a client, they are deleted within 60 days, or sooner if you ask. If you register your interest (or ask Coach Breeze for a sign-up code), only your name, WhatsApp number and who shared the link with you (if anyone) are kept, so Coach Breeze can send you a sign-up code; they are deleted within 60 days if you don't sign up. The app never sends messages: Coach Breeze sends WhatsApp messages himself, and the Message Breeze button opens WhatsApp on your own phone.</p>
+        <p>When you sign up with the sign-up link, your account is made straight away with your answers (and who shared the link with you, if you say). If you don't go ahead with a package, Coach Breeze deletes your account and answers; you can also ask for this at any time (My profile, then Ask to delete my account). The app never sends messages: Coach Breeze sends WhatsApp messages himself, and the Message Breeze button opens WhatsApp on your own phone.</p>
         <h3>Health information</h3>
         <p>Injuries, medical notes and body fat are health information, which the law (POPIA) protects specially. It is kept only with your permission, and only for your training.</p>
         <h3>Where and how long</h3>

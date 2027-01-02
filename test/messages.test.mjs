@@ -23,7 +23,7 @@ test('the packages: 6-week programs (R500 each, any number), coaching 2 months (
   assert.match(PACKAGES.full.what.join(' '), /Active support on WhatsApp, any time/); assert.ok(!PACKAGES.coach2.what.join(' ').includes('any time'));
 });
 
-const ctx = { first: 'Lindi', name: 'Lindi Dube', username: 'lindi', pw: 'Abcd23', url: 'https://apex.test', pkg: 'coach2', len: 2, bank: 'Bank: Test Bank\nAccount: 123', week: 3, nextTest: 'Monday 8 February', planEnds: '15 March', readyBy: 'Friday 8 January', code: 'K7M2QX', until: 'Saturday 16 January', from: 'Amy Alpha', offer: true, offerOpen: true, guardian: 'Thandi Dube' };
+const ctx = { first: 'Lindi', name: 'Lindi Dube', username: 'lindi', pw: 'Abcd23', url: 'https://apex.test', pkg: 'coach2', len: 2, last: 'Tuesday 29 December', done14: 3, days14: 8, pauseDays: 17, movedTo: 'Saturday 9 January', skipCount: 2, skipWhy: 'sick, no time', bank: 'Bank: Test Bank\nAccount: 123', week: 3, nextTest: 'Monday 8 February', planEnds: '15 March', readyBy: 'Friday 8 January', code: 'K7M2QX', until: 'Saturday 16 January', from: 'Amy Alpha', offer: true, offerOpen: true, guardian: 'Thandi Dube' };
 
 test('messages: the new-client welcome (package, total, banking details) and the payment details, with or without banking details', () => {
   const t = MSG.joined(ctx);
@@ -69,6 +69,21 @@ test('the friend link: the share text opens the sign-up, with who shared it', ()
 test('under 18: the message asking the parent or guardian to confirm', () => {
   const m = MSG.guardian({ guardian: 'Thandi Dube', name: 'Sipho Dube' });
   assert.match(m, /^Hi Thandi! This is Coach Breeze/); assert.match(m, /Sipho Dube has signed up/); assert.match(m, /Please reply to confirm that you agree\. The program only starts once you have confirmed\./); assert.match(m, /at home during the assessments/);
+});
+
+test("quick links on the coach's To do: check-ins and reminders say what they should", () => {
+  assert.match(MSG.quiet(ctx), /^Hi Lindi, just checking in 💪 I see your last workout in the app was on Tuesday 29 December\. Is everything OK\?/); assert.match(MSG.quiet(ctx), /tap "Pause my plan" in the app/);
+  assert.match(MSG.quiet({ ...ctx, last: '' }), /I see you haven't logged a workout in the app yet\./);
+  assert.match(MSG.consistency(ctx), /you've done 3 of your 8 workouts/);
+  assert.match(MSG.skipped(ctx), /you skipped 2 workouts this week \(sick, no time\)/); assert.match(MSG.skipped({ ...ctx, skipCount: 1, skipWhy: 'injured' }), /skipped a workout this week \(injured\)/);
+  assert.match(MSG.testMoved(ctx), /moved your test day to Saturday 9 January\. Does that date work for you\?/);
+  assert.match(MSG.pauseLong(ctx), /pauses on this package now add up to 17 days\.\n\nThe terms allow up to 2 weeks of pauses in total per package, and a longer pause needs my OK/);
+  assert.match(MSG.doctor(ctx), /go-ahead from your doctor before you start training/);
+  assert.match(MSG.deleteAsk(ctx), /reply YES to confirm/);
+  assert.match(MSG.goingAhead(ctx), /Are you still keen to go ahead\?/); assert.match(MSG.goingAhead(ctx), /delete your account and answers, as the privacy notice says/);
+  assert.match(MSG.loginNudge(ctx), /App: https:\/\/apex\.test\nUsername: lindi\n/); assert.ok(!MSG.loginNudge(ctx).includes('Abcd23')); // never a password
+  assert.match(MSG.agree(ctx), /agree to the privacy notice and terms/); assert.match(MSG.answers(ctx), /answer the questions in the Apex Coaching app/);
+  for (const k of ['quiet', 'consistency', 'skipped', 'testMoved', 'pauseLong', 'doctor', 'deleteAsk', 'goingAhead', 'loginNudge', 'agree', 'answers']) assert.match(MSG[k](ctx), /\nCoach Breeze$/, k);
 });
 
 test('messages: every template fills in, and none talks about eating or diet', () => {

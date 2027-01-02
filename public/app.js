@@ -1527,7 +1527,16 @@ const lastClients = new Map();            // the client list on screen, by id
 const dLong = (d) => fmt(d, { weekday: 'long', day: 'numeric', month: 'long' });
 const msgCtx = (c, x = {}) => { const s = c.summary || {}, a = x.intake || c.intake || {};
   return { first: firstName(c.name), name: c.name, username: c.username, pw: x.pw, url: location.origin, pkg: a.package, len: a.length, offer: !!a.offer, offerOpen: offerNow(), bank: coachSet.bank || '',
-    week: c.planAt ? (s.week ?? 0) : null, nextTest: s.nextTest ? dLong(s.nextTest) : '', planEnds: s.planEnds ? dLong(s.planEnds) : '', readyBy: dLong(addDays(today(), 7)) }; };
+    week: c.planAt ? (s.week ?? 0) : null, nextTest: s.nextTest ? dLong(s.nextTest) : '', planEnds: s.planEnds ? dLong(s.planEnds) : '', readyBy: dLong(addDays(today(), 7)),
+    last: s.last ? dLong(s.last) : '', done14: s.done14 ?? 0, days14: s.days14 ?? 0, pauseDays: s.pauseDays ?? 0, movedTo: s.moved?.to ? dLong(s.moved.to) : '', ...skipInfo(s) }; };
+const skipInfo = (s) => { const sk = (s.skips || []).filter((x) => x.date >= addDays(today(), -6)); return { skipCount: sk.length, skipWhy: [...new Set(sk.map((x) => SKIP[x.reason]?.toLowerCase()).filter(Boolean))].join(', ') }; };
+// the WhatsApp quick link on each To do item: [flag, template, button]; done: tapping it also moves the item to Resolved (Undo brings it back)
+const QUICK = [[/^Quiet/, 'quiet', 'Send check-in', 'done'], [/^Low consistency/, 'consistency', 'Send check-in', 'done'], [/^Skipped/, 'skipped', 'Send check-in', 'done'],
+  [/^Test day moved/, 'testMoved', 'Send check-in', 'done'], [/^Pauses over 2 weeks/, 'pauseLong', 'Send message'], [/^Health check/, 'doctor', "Ask for doctor's go-ahead"],
+  [/^Asked to delete/, 'deleteAsk', 'Ask them to confirm'], [/^No plan 30 days/, 'goingAhead', 'Ask if going ahead'], [/^Has not logged in/, 'loginNudge', 'Send log-in reminder', 'done'],
+  [/^Has not agreed/, 'agree', 'Send reminder', 'done'], [/^No plan yet/, 'answers', 'Send reminder', 'done'], [/^Plan ends/, 'renew', 'Ask to carry on', 'done']];
+const quickBtn = (c, txt, key) => { const q = QUICK.find(([re]) => re.test(txt)); if (!q) return '';
+  return `<a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG[q[1]](msgCtx(c))))}" target="_blank" rel="noopener"${q[3] ? ` data-wasent="${esc(key)}"` : ''}>💬 ${esc(q[2])}</a>`; };
 const phoneOf = (c) => c.intake?.phone || null;
 function showCred(c, pw, what, intake) {
   const phone = intake?.phone || null, text = MSG[what === 'Account created' ? 'welcome' : 'newPassword'](msgCtx(c, { pw, intake }));
@@ -1559,9 +1568,9 @@ const resolved = new Set(JSON.parse(localStorage.getItem('ac-resolved') || '[]')
 const resolvedList = (items) => items.length ? `<details class="resd"><summary>Resolved (${items.length})</summary><ul>${items.map(([c, [, txt], key]) => `<li><span><b>${esc(c.name)}</b>: ${esc(txt.split(': ')[0].split(' (')[0])}</span><button type="button" class="resbtn" data-unres="${esc(key)}">Undo</button></li>`).join('')}</ul></details>` : '';
 // what the coach does about each flag on the To do list
 function todoFor(txt) {
-  const r = [[/^Forgot their password/, 'tap New password on their tile and send it to them'],
-    [/^Asked to delete/, 'confirm with them, then tap Delete on their tile'],
-    [/^Health check/, "ask for a doctor's go-ahead before they train (see their answers)"],
+  const r = [[/^Forgot their password/, 'tap New password, then send it to them on WhatsApp'],
+    [/^Asked to delete/, 'ask them to confirm, then tap Delete account'],
+    [/^Health check/, "ask for a doctor's go-ahead before they train (see their answers); tap Resolved once you have it"],
     [/^Under 18/, 'WhatsApp their parent or guardian, then tick Parent confirmed'],
     [/^New client/, 'tap Send welcome: their package, the total and your banking details'],
     [/^Pauses over 2 weeks/, 'the terms allow 2 weeks per package: talk to them, then OK it or agree the end date; tap Resolved once sorted (more pause days bring it back)'],
@@ -1569,15 +1578,15 @@ function todoFor(txt) {
     [/^Send the payment details/, 'tap Send on WhatsApp and send it: their package, your banking details and the 7 days'],
     [/^Answers in/, 'build their plan from their answers'],
     [/^Plan finished/, 'build the next block'],
-    [/^Plan ends/, 'start on the next block'],
-    [/^Quiet/, 'check in with them, or add a pause if they are away'],
-    [/^Has not logged in yet \(signed up\)/, 'their log-in was on the sign-up screen: if they lost it, tap New password on their tile and send it'],
-    [/^Has not logged in/, 'send them their username and temporary password'],
-    [/^Has not agreed/, 'ask them to log in and tick the notice and terms'],
+    [/^Plan ends/, 'start on the next block, or ask if they want to carry on'],
+    [/^Quiet/, 'send a check-in, or add a pause if they are away'],
+    [/^Has not logged in yet \(signed up\)/, 'send a log-in reminder (their username); if they lost the password, tap New password on their tile'],
+    [/^Has not logged in/, 'send a log-in reminder; if they lost the password, tap New password on their tile'],
+    [/^Has not agreed/, 'send a reminder to log in and tick the notice and terms'],
     [/^No plan yet/, 'remind them to answer the questions in the app'],
-    [/^Low consistency/, 'check in: is the plan too much for their week?'],
-    [/^Skipped/, 'check in with them: does the plan need a change or a pause?'],
-    [/^Test day moved/, 'check the new date suits them']];
+    [/^Low consistency/, 'send a check-in: is the plan too much for their week?'],
+    [/^Skipped/, 'send a check-in: does the plan need a change or a pause?'],
+    [/^Test day moved/, 'send a check-in: does the new date suit them?']];
   return (r.find(([re]) => re.test(txt)) || [])[1] || '';
 }
 let dashFilter = localStorage.getItem('ac-dash') || 'all', dashLast = null;
@@ -1750,7 +1759,7 @@ async function renderClients() {
         <div><b>${tested.length}</b><span>Test day within 7 days</span></div>
         ${pausedNow.length ? `<div><b>${pausedNow.length}</b><span>Paused now</span></div>` : ''}
       </div>
-      ${attention.length ? `<div class="set todo" id="todo"><h3>To do (${attention.length} client${attention.length === 1 ? '' : 's'})</h3><p class="meta">Most urgent first. Tap a name to open their tile.</p><ul>${[...attention].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => `<li><a href="#clients" data-goto="${c.id}">${esc(c.name)}</a>${flags(c).filter((x) => x[0] !== 'off').map(([k, txt]) => `<span class="tdo ${k}${/^(Send the payment details|Under 18|New client|No plan 30 days)/.test(txt) ? ' two' : ''}"><span><b>${esc(/^(Skipped|Test day moved|Pauses over)/.test(txt) ? txt : txt.split(': ')[0].split(' (')[0])}</b>${todoFor(txt) ? ` <em>→ ${esc(todoFor(txt))}</em>` : ''}</span>${/^No plan 30 days/.test(txt) ? `<span class="tbtns"><button type="button" class="resbtn" data-del="${c.id}" data-name="${esc(c.name)}">🗑️ Delete account</button><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : /^New client/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.joined(msgCtx(c))))}" target="_blank" rel="noopener" data-welcome="${c.id}">💬 Send welcome</a><button type="button" class="resbtn" data-welcomed="${c.id}">✓ Sent</button></span>` : /^Under 18/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(c.intake.guardianPhone, MSG.guardian({ guardian: c.intake.guardian, name: c.name })))}" target="_blank" rel="noopener">💬 Ask ${esc(firstName(c.intake.guardian))}</a><button type="button" class="resbtn" data-gconf="${c.id}">✓ Parent confirmed</button></span>` : /^Send the payment details/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.payment(msgCtx(c))))}" target="_blank" rel="noopener" data-wasent="${esc(fkey(c, [k, txt]))}">💬 Send on WhatsApp</a><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : `<button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button>`}</span>`).join('')}</li>`).join('')}</ul>${resolvedList(resolvedNow)}</div>` : people.length ? `<p class="flag good">Everyone is on track.</p>${resolvedNow.length ? `<div class="set todo">${resolvedList(resolvedNow)}</div>` : ''}` : ''}
+      ${attention.length ? `<div class="set todo" id="todo"><h3>To do (${attention.length} client${attention.length === 1 ? '' : 's'})</h3><p class="meta">Most urgent first. Tap a name to open their tile.</p><ul>${[...attention].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => `<li><a href="#clients" data-goto="${c.id}">${esc(c.name)}</a>${flags(c).filter((x) => x[0] !== 'off').map(([k, txt]) => `<span class="tdo ${k}${/^(Send the payment details|Under 18|New client|Forgot their password)/.test(txt) || quickBtn(c, txt, '') ? ' two' : ''}"><span><b>${esc(/^(Skipped|Test day moved|Pauses over)/.test(txt) ? txt : txt.split(': ')[0].split(' (')[0])}</b>${todoFor(txt) ? ` <em>→ ${esc(todoFor(txt))}</em>` : ''}</span>${/^(No plan 30 days|Asked to delete)/.test(txt) ? `<span class="tbtns">${quickBtn(c, txt, fkey(c, [k, txt]))}<button type="button" class="resbtn" data-del="${c.id}" data-name="${esc(c.name)}">🗑️ Delete account</button><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : /^Forgot their password/.test(txt) ? `<span class="tbtns"><button type="button" class="resbtn" data-reset="${c.id}">🔑 New password</button><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : quickBtn(c, txt, '') ? `<span class="tbtns">${quickBtn(c, txt, fkey(c, [k, txt]))}<button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : /^New client/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.joined(msgCtx(c))))}" target="_blank" rel="noopener" data-welcome="${c.id}">💬 Send welcome</a><button type="button" class="resbtn" data-welcomed="${c.id}">✓ Sent</button></span>` : /^Under 18/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(c.intake.guardianPhone, MSG.guardian({ guardian: c.intake.guardian, name: c.name })))}" target="_blank" rel="noopener">💬 Ask ${esc(firstName(c.intake.guardian))}</a><button type="button" class="resbtn" data-gconf="${c.id}">✓ Parent confirmed</button></span>` : /^Send the payment details/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.payment(msgCtx(c))))}" target="_blank" rel="noopener" data-wasent="${esc(fkey(c, [k, txt]))}">💬 Send on WhatsApp</a><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : `<button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button>`}</span>`).join('')}</li>`).join('')}</ul>${resolvedList(resolvedNow)}</div>` : people.length ? `<p class="flag good">Everyone is on track.</p>${resolvedNow.length ? `<div class="set todo">${resolvedList(resolvedNow)}</div>` : ''}` : ''}
       ${people.length ? `<div id="dashCharts">${dashView(people, { onTrack, attention, pausedNow })}</div>` : ''}`;
     list.innerHTML = sorted.map((c) => { const s = c.summary || {}, fl = flags(c);
       return `<details class="client tile${fl.some((x) => x[0] === 'bad') ? ' needs' : ''}" data-cid="${c.id}"${cOpen.has(String(c.id)) ? ' open' : ''}>

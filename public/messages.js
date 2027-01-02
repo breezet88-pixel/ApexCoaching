@@ -121,6 +121,52 @@ Please reply to confirm that you agree. The program only starts once you have co
 
 Any questions, just reply here.
 ${SIGN}`,
+  // quick links on the coach's To do list: each opens WhatsApp with the text ready, the coach taps send
+  quiet: (c) => `Hi ${c.first}, just checking in 💪 ${c.last ? `I see your last workout in the app was on ${c.last}.` : "I see you haven't logged a workout in the app yet."} Is everything OK?
+
+If you're away, ill or injured, tap "Pause my plan" in the app so your plan waits for you. If something is getting in the way, reply and we'll sort it out together.
+${SIGN}`,
+  consistency: (c) => `Hi ${c.first}, quick check-in 💪 Over the last 2 weeks you've done ${c.done14} of your ${c.days14} workouts.
+
+Is the plan fitting into your week? If it's too much, I can change the number of days or make the sessions shorter. Reply and let me know what would help.
+${SIGN}`,
+  skipped: (c) => `Hi ${c.first}, I see you skipped ${c.skipCount === 1 ? 'a workout' : `${c.skipCount} workouts`} this week${c.skipWhy ? ` (${c.skipWhy})` : ''}. Is everything OK?
+
+Reply and let me know if the plan needs a change, or if a pause would help.
+${SIGN}`,
+  testMoved: (c) => `Hi ${c.first}, I see you moved your test day${c.movedTo ? ` to ${c.movedTo}` : ''}. Does that date work for you?
+
+If anything is bothering you (pain, illness or a busy week), reply and let me know, and we'll plan around it.
+${SIGN}`,
+  pauseLong: (c) => `Hi ${c.first}, I hope you're OK. Your pauses on this package now add up to ${c.pauseDays} days.
+
+The terms allow up to 2 weeks of pauses in total per package, and a longer pause needs my OK. Reply and let me know how things are going, and we'll work out what's best: a new end date, or changes to your plan so you can keep going.
+${SIGN}`,
+  doctor: (c) => `Hi ${c.first}, thanks for answering your questions 💪
+
+Because of what you said in the health questions, please get a go-ahead from your doctor before you start training. Once you have it, send me a photo of the note here, and I'll get you started.
+${SIGN}`,
+  deleteAsk: (c) => `Hi ${c.first}, I got your request to delete your Apex Coaching account.
+
+Please reply YES to confirm, and I'll delete your account and everything you logged. This can't be undone.
+${SIGN}`,
+  goingAhead: (c) => `Hi ${c.first}, you signed up for Apex Coaching a month ago. Are you still keen to go ahead? 💪
+
+If yes, reply and I'll send you the package and banking details again. If not, no problem: reply and let me know, and I'll delete your account and answers, as the privacy notice says.
+${SIGN}`,
+  loginNudge: (c) => `Hi ${c.first}, just checking that you managed to log in to Apex Coaching 💪
+
+App: ${c.url}
+Username: ${c.username}
+
+Lost your temporary password? Reply and I'll send you a new one.
+${SIGN}`,
+  agree: (c) => `Hi ${c.first}, please open the Apex Coaching app and read and agree to the privacy notice and terms (a quick tick), so you can carry on with your plan:
+${c.url}
+${SIGN}`,
+  answers: (c) => `Hi ${c.first}, please answer the questions in the Apex Coaching app (about 10 minutes), so I can build your plan 💪
+${c.url}
+${SIGN}`,
   // to anyone: the packages and the sign-up link
   packages: (c) => `Apex Coaching by Coach Breeze 💪 Your own training program in an app, built for you.
 
@@ -129,7 +175,7 @@ ${packagesList(c.offerOpen)}
 To sign up, choose your package and answer the questions here (about 10 minutes): ${c.url}/#join`,
 };
 // the templates on a client's tile, in the order the coach needs them
-export const TILE_MSGS = [['joined', 'Welcome: package and banking details'], ['payment', 'Payment details'], ['paid', 'Payment received'], ['ready', 'Program ready'], ['checkin', 'Weekly check-in'], ['followUp', 'Follow-up and tests'], ['renew', 'Program ending: carry on?'], ['monthly', 'Monthly payment reminder'], ['latePause', 'Payment late: program paused']];
+export const TILE_MSGS = [['joined', 'Welcome: package and banking details'], ['payment', 'Payment details'], ['paid', 'Payment received'], ['ready', 'Program ready'], ['checkin', 'Weekly check-in'], ['quiet', 'Missed workouts: checking in'], ['followUp', 'Follow-up and tests'], ['renew', 'Program ending: carry on?'], ['monthly', 'Monthly payment reminder'], ['latePause', 'Payment late: program paused']];
 
 // ---- from a client to the coach (Message Breeze) ----
 const pick = (k, len) => pkgLine(k, len).replace(/^Option/, 'option');

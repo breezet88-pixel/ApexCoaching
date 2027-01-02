@@ -60,7 +60,7 @@ const REASON = { holiday: 'Holiday', illness: 'Illness', injury: 'Injury', other
 const reasonOpts = () => Object.entries(REASON).filter(([k]) => k !== 'payment').map(([k, v]) => `<option value="${k}">${v}</option>`).join(''); // payment: only the coach's button
 const payPaused = () => !S.readOnly && pauseOn(today())?.reason === 'payment';
 // your monthly payment, only when it's due (from 3 days before) or late, until Coach Breeze ticks it paid (the coach's decision)
-const myPay = () => { if (S.readOnly || me?.role === 'coach') return null; const p = payState(S.intake?.package, S.intake?.length, S.payments || [], today()); return p && (p.status === 'due' || p.status === 'late') ? p : null; };
+const myPay = () => { if (S.readOnly) return null; const p = payState(S.intake?.package, S.intake?.length, S.payments || [], today()); return p && (p.status === 'due' || p.status === 'late') ? p : null; };
 const payHead = (p) => { const amt = rands(PACKAGES[S.intake?.package]?.rand || 0); return p.late < 0 ? `Your next payment: ${amt}, due ${dLong(p.due)}.` : p.late === 0 ? `Your payment of ${amt} is due today.` : `Your payment of ${amt} was due on ${dLong(p.due)}.`; };
 const paidLink = (cls = '') => `<a class="${cls ? `${cls} ` : ''}wa" href="${esc(waTo(coachPhone, ASK.paid({ name: me?.name || '', pkg: S.intake?.package, len: S.intake?.length })))}" target="_blank" rel="noopener">💬 I've paid</a>`;
 const pausesOf = () => (S.body || EMPTY_BODY).pauses || [];
@@ -83,7 +83,7 @@ let T = null;
 // ---------- the account menu (tap your name) ----------
 function showWho() {
   $('who').textContent = me ? `${firstName(me.name)} ▾` : '';
-  $('mName').textContent = me?.name || ''; $('mUser').textContent = me ? `${me.username}${me.role === 'coach' ? ' · admin' : ''}` : '';
+  $('mName').textContent = me?.name || ''; $('mUser').textContent = me ? me.username : '';
 }
 const menuOpen = (open) => { $('menu').hidden = !open; $('who').setAttribute('aria-expanded', String(open)); };
 $('who').onclick = (e) => { e.stopPropagation(); menuOpen($('menu').hidden); };
@@ -406,11 +406,11 @@ function renderNoPlan() {
 }
 function showMyData() {
   renderPauses();
-  const ia = $('myAnswers'); if (ia) { ia.hidden = !S.intake || me?.role === 'coach'; if (S.intake) { ia.innerHTML = `<h3>My answers</h3><p class="note">What you told your coach when you started.</p>${S.intake.phone ? '' : '<div class="flag bad"><b>Add your WhatsApp number</b> so Coach Breeze can reply to you: tap Change my answers.</div>'}${answersList(S.intake)}<details${S.intake.phone ? '' : ' open'}><summary class="linkish">Change my answers</summary>${intakeForm(S.intake)}</details>`; bindIntake(ia, () => { showMyData(); if (!S.plan) renderNoPlan(); }); } }
+  const ia = $('myAnswers'); if (ia) { ia.hidden = !S.intake; if (S.intake) { ia.innerHTML = `<h3>My answers</h3><p class="note">What you told your coach when you started.</p>${S.intake.phone ? '' : '<div class="flag bad"><b>Add your WhatsApp number</b> so Coach Breeze can reply to you: tap Change my answers.</div>'}${answersList(S.intake)}<details${S.intake.phone ? '' : ' open'}><summary class="linkish">Change my answers</summary>${intakeForm(S.intake)}</details>`; bindIntake(ia, () => { showMyData(); if (!S.plan) renderNoPlan(); }); } }
   const c = S.consent, coachMe = me?.role === 'coach';
-  $('termsState').textContent = coachMe ? 'Clients agree to these terms when they sign up or first log in.' : c?.at && c.version >= 2 ? `You agreed to these terms on ${long(c.at.slice(0, 10))}.` : '';
-  $('consentState').textContent = coachMe ? 'Clients agree to this notice when they sign up or first log in.' : c?.at ? `You agreed to this on ${long(c.at.slice(0, 10))}.` : '';
-  $('delAsk').hidden = coachMe; $('delState').hidden = coachMe;
+  $('termsState').textContent = c?.at && c.version >= 2 ? `You agreed to these terms on ${long(c.at.slice(0, 10))}.` : '';
+  $('consentState').textContent = c?.at ? `You agreed to this on ${long(c.at.slice(0, 10))}.` : '';
+  $('delAsk').hidden = coachMe; $('delState').hidden = coachMe; // the coach account can't be deleted: the one thing left out of his profile
   $('delState').textContent = c?.deleteAsked ? `You asked for your account to be deleted on ${long(c.deleteAsked.slice(0, 10))}. Your coach will delete it and everything in it.` : 'Asking to delete also takes back your permission. Your coach then deletes your account and everything in it.';
   $('delAsk').textContent = c?.deleteAsked ? 'Cancel my request' : 'Ask to delete my account';
 }
@@ -423,12 +423,12 @@ function openApp() {
   memo = new Map(); T = S.plan ? timeline() : null;
   show('app');
   showWho();
-  $('t-clients').hidden = me?.role !== 'coach';
+  $('t-clients').hidden = $('t-manage').hidden = me?.role !== 'coach';
   refreshPending();
   $('signedAs').textContent = `Logged in as ${me.username}.`;
   $('nName').value = me.name;
   fillBodyForm(); showMyData();
-  $('nHelp').textContent = me.role === 'coach' ? 'The name the app shows for you, in the header and on your clients list.' : 'The name the app shows for you. Your coach sees it too.';
+  $('nHelp').textContent = 'The name the app shows for you. Your coach sees it too.';
   if (S.plan) sel = { n: T.cur, date: T.dateOf[T.cur] }, weekRef = mondayOf(T.dateOf[T.cur]), monthRef = T.dateOf[T.cur].slice(0, 7);
   saveCache();
   refresh(true);
@@ -436,9 +436,9 @@ function openApp() {
 
 // ---------- view state ----------
 let sel = { n: null, date: today() }, weekRef = mondayOf(today()), monthRef = today().slice(0, 7);
-const VIEWS = ['home', 'week', 'month', 'year', 'activity', 'progress', 'library', 'clients', 'edit', 'profile', 'install', 'help', 'terms', 'privacy'];
+const VIEWS = ['home', 'week', 'month', 'year', 'activity', 'progress', 'library', 'clients', 'manage', 'edit', 'profile', 'install', 'help', 'terms', 'privacy'];
 const PLAN_VIEWS = ['home', 'week', 'month', 'year', 'activity', 'progress'];
-const view = () => { const h = location.hash.slice(1) === 'settings' ? 'profile' : location.hash.slice(1); return VIEWS.includes(h) && ((h !== 'clients' && h !== 'edit') || me?.role === 'coach') && (h !== 'edit' || ED) ? h : 'home'; };
+const view = () => { const h = location.hash.slice(1) === 'settings' ? 'profile' : location.hash.slice(1); return VIEWS.includes(h) && ((h !== 'clients' && h !== 'manage' && h !== 'edit') || me?.role === 'coach') && (h !== 'edit' || ED) ? h : 'home'; };
 const entryOn = (d) => T.byDate[d] || [];
 const stateLabel = (e) => ({ done: '✓ Done', skipped: '⏭ Skipped', moved: '📋 Moved here', current: 'Up next' }[e.status] || '🔒');
 
@@ -492,7 +492,7 @@ function renderHome() {
   const dueNote = pay ? `<div class="set paynote"><p>💳 <b>${esc(payHead(pay))}</b>${pay.late > 0 ? pay.status === 'late' ? ' Please pay as soon as you can: the terms allow 7 days, then your program pauses.' : ` Please pay by ${esc(dLong(addDays(pay.due, 7)))}, so your program doesn't pause.` : ''}</p>
     <p class="note">Use the banking details Coach Breeze sent you, with the reference "Apex - ${esc(me?.name || '')}". Then send him your proof of payment.</p>
     ${paidLink('btn')}</div>` : '';
-  const coachNote = S.readOnly ? '' : me?.role === 'coach' ? '<div id="pendNote"></div><div id="homeTodo"></div>' : payNote ? payNote : dueNote ? dueNote : S.intake && !S.intake.phone ? '<a class="set newnote" href="#profile">📱 <b>Add your WhatsApp number</b> so Coach Breeze can reply to you: My profile, My answers ›</a>' : '';
+  const coachNote = S.readOnly ? '' : payNote ? payNote : dueNote ? dueNote : S.intake && !S.intake.phone ? '<a class="set newnote" href="#profile">📱 <b>Add your WhatsApp number</b> so Coach Breeze can reply to you: My profile, My answers ›</a>' : '';
   const all = doneList(), weekDays = new Set(all.filter((x) => x.date >= mon && x.date <= t).map((x) => x.date)).size;
   const total = planWorkouts(S.plan), left = Math.max(0, total - T.cur);
   const end = T.dateOf[total - 1] || (left ? addDays(T.dateOf[T.cur], left - 1) : all.at(-1)?.date);
@@ -522,9 +522,9 @@ function renderHome() {
       <li><span>Workouts left</span><span>${left ? `${left} of ${total}` : 'Plan finished'}</span></li>
     </ul><p class="note">The end date assumes one workout a day from today. It moves if you miss a day or pause.</p></div>
     <div class="qlinks">
-      <a class="btn ghost" href="#week">This week</a><a class="btn ghost" href="#progress">Progress</a><a class="btn ghost" href="#activity">${S.readOnly ? 'Activity' : 'My activity'}</a><a class="btn ghost" href="#library">Exercises</a>${S.readOnly || me?.role === 'coach' ? '' : `<a class="btn ghost wa" href="${esc(waTo(coachPhone, ASK.consult({ name: me.name, pkg: S.intake?.package })))}" target="_blank" rel="noopener">📅 Book a consultation</a><a class="btn ghost wa" href="${esc(waTo(coachPhone, ASK.hello({ name: me.name })))}" target="_blank" rel="noopener">💬 Message Breeze</a><a class="btn ghost wa" href="${esc(waTo(null, SHARE.friend({ url: location.origin, name: me.name })))}" target="_blank" rel="noopener">💬 Share with a friend</a>`}
+      <a class="btn ghost" href="#week">This week</a><a class="btn ghost" href="#progress">Progress</a><a class="btn ghost" href="#activity">${S.readOnly ? 'Activity' : 'My activity'}</a><a class="btn ghost" href="#library">Exercises</a>${S.readOnly ? '' : `<a class="btn ghost wa" href="${esc(waTo(coachPhone, ASK.consult({ name: me.name, pkg: S.intake?.package })))}" target="_blank" rel="noopener">📅 Book a consultation</a><a class="btn ghost wa" href="${esc(waTo(coachPhone, ASK.hello({ name: me.name })))}" target="_blank" rel="noopener">💬 Message Breeze</a><a class="btn ghost wa" href="${esc(waTo(null, SHARE.friend({ url: location.origin, name: me.name })))}" target="_blank" rel="noopener">💬 Share with a friend</a>`}
     </div>`;
-  showPending(); if (me?.role === 'coach' && !S.readOnly) { showHomeTodo(); if (Date.now() - homeTodoAt > 60e3) renderClients(); }
+  showPending();
   for (const x of $('homeBox').querySelectorAll('[data-hday]')) x.onclick = () => {
     const e = entryOn(x.dataset.hday)[0];
     if (e) return selectN(e.n, true);
@@ -1738,12 +1738,12 @@ $('setForm').onsubmit = async (e) => {
   try { const { settings } = await call('PUT', '/api/coach/settings', { phone: $('stPhone').value }); /* only the number: the banking details stay as they are */ coachSet = settings; $('setForm').dataset.filled = ''; renderSettings(); $('stState').textContent = 'Saved.'; renderClients(); }
   catch (err) { $('stErr').textContent = err.message; }
 };
-// the coach's To do, on his dashboard too (the coach's decision): the same list and buttons as on the Clients tab
-let homeTodo = null, homeTodoAt = 0, gotoAfter = null;
+// the client management dashboard (the coach's decision): a tab after Clients with the To do (the same list and buttons) and the note
+let gotoAfter = null, manageTodo = null;
 const saveResolved = () => localStorage.setItem('ac-resolved', JSON.stringify([...resolved]));
-function showHomeTodo() {
-  const box = $('homeTodo'); if (!box) return;
-  box.innerHTML = homeTodo || ''; const pend = $('pendNote'); if (pend) pend.hidden = !!homeTodo; // the list says it all
+function showManage() {
+  const box = $('manageTodo'); if (!box || manageTodo == null) return;
+  box.innerHTML = manageTodo || '<p class="set">✓ Nothing needs you right now.</p>'; const pend = $('pendNote'); if (pend) pend.hidden = !!manageTodo; // the list says it all
   for (const a of box.querySelectorAll('[data-wasent]')) a.addEventListener('click', () => setTimeout(() => { resolved.add(a.dataset.wasent); saveResolved(); renderClients(); }, 400));
   for (const a of box.querySelectorAll('[data-welcome]')) a.addEventListener('click', () => setTimeout(() => todoAct('POST', `/api/coach/clients/${a.dataset.welcome}/welcomed`, { sent: true }), 400));
   for (const x of box.querySelectorAll('[data-res],[data-unres]')) x.onclick = () => { if (x.dataset.res) resolved.add(x.dataset.res); else resolved.delete(x.dataset.unres); saveResolved(); renderClients(); };
@@ -1821,8 +1821,8 @@ async function renderClients() {
     const pausedNow = people.filter((c) => c.summary?.pause);
     const onTrack = people.filter((c) => c.planAt && !flags(c).length);
     const tested = people.filter((c) => c.summary?.nextTest && Math.round((parse(c.summary.nextTest) - parse(t)) / 864e5) <= 7);
-    const todoBlock = attention.length ? `<div class="set todo" id="todo"><h3>To do (${attention.length} client${attention.length === 1 ? '' : 's'})</h3><p class="meta">Most urgent first. Tap a name to open their tile.</p><ul>${[...attention].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => `<li><a href="#clients" data-goto="${c.id}">${esc(c.name)}</a>${flags(c).filter((x) => x[0] !== 'off').map(([k, txt]) => `<span class="tdo ${k}${/^(Send the payment details|Under 18|New client|Forgot their password|Payment due|Payment late)/.test(txt) || quickBtn(c, txt, '') ? ' two' : ''}"><span><b>${esc(/^(Skipped|Test day moved|Pauses over|Payment due|Payment late|Build their plan|Plan overdue|Weekly check-in|Session done)/.test(txt) ? txt : txt.split(': ')[0].split(' (')[0])}</b>${todoFor(txt) ? ` <em>→ ${esc(todoFor(txt))}</em>` : ''}</span>${/^(No plan 30 days|Asked to delete)/.test(txt) ? `<span class="tbtns">${quickBtn(c, txt, fkey(c, [k, txt]))}<button type="button" class="resbtn" data-del="${c.id}" data-name="${esc(c.name)}">🗑️ Delete account</button><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : /^(Build their plan: due today|Plan overdue)/.test(txt) ? '' : /^Payment due/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.monthly(msgCtx(c))))}" target="_blank" rel="noopener">💬 Send reminder</a><button type="button" class="resbtn" data-paid="${c.id}">✓ Paid</button></span>` : /^Payment late/.test(txt) ? `<span class="tbtns">${c.summary?.pause?.reason === 'payment' ? `<a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.latePause(msgCtx(c))))}" target="_blank" rel="noopener">💬 Send message</a>` : c.planAt ? `<button type="button" class="resbtn" data-paypause="${c.id}" data-name="${esc(firstName(c.name))}">⏸️ Pause program</button>` : ''}<button type="button" class="resbtn" data-paid="${c.id}">✓ Paid</button></span>` : /^Forgot their password/.test(txt) ? `<span class="tbtns"><button type="button" class="resbtn" data-reset="${c.id}">🔑 New password</button><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : quickBtn(c, txt, '') ? `<span class="tbtns">${quickBtn(c, txt, fkey(c, [k, txt]))}<button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : /^New client/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.joined(msgCtx(c))))}" target="_blank" rel="noopener" data-welcome="${c.id}">💬 Send welcome</a><button type="button" class="resbtn" data-welcomed="${c.id}">✓ Sent</button></span>` : /^Under 18/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(c.intake.guardianPhone, MSG.guardian({ guardian: c.intake.guardian, name: c.name })))}" target="_blank" rel="noopener">💬 Ask ${esc(firstName(c.intake.guardian))}</a><button type="button" class="resbtn" data-gconf="${c.id}">✓ Parent confirmed</button></span>` : /^Send the payment details/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.payment(msgCtx(c))))}" target="_blank" rel="noopener" data-wasent="${esc(fkey(c, [k, txt]))}">💬 Send on WhatsApp</a><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : `<button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button>`}</span>`).join('')}</li>`).join('')}</ul>${resolvedList(resolvedNow)}</div>` : people.length ? `<p class="flag good">Everyone is on track.</p>${resolvedNow.length ? `<div class="set todo">${resolvedList(resolvedNow)}</div>` : ''}` : '';
-    homeTodo = todoBlock.replace('id="todo"', 'id="homeTodoList"'); homeTodoAt = Date.now(); showHomeTodo(); // the same To do on the coach's dashboard (the coach's decision)
+    const todoBlock0 = attention.length ? `<div class="set todo" id="todo"><h3>To do (${attention.length} client${attention.length === 1 ? '' : 's'})</h3><p class="meta">Most urgent first. Tap a name to open their tile.</p><ul>${[...attention].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => `<li><a href="#clients" data-goto="${c.id}">${esc(c.name)}</a>${flags(c).filter((x) => x[0] !== 'off').map(([k, txt]) => `<span class="tdo ${k}${/^(Send the payment details|Under 18|New client|Forgot their password|Payment due|Payment late)/.test(txt) || quickBtn(c, txt, '') ? ' two' : ''}"><span><b>${esc(/^(Skipped|Test day moved|Pauses over|Payment due|Payment late|Build their plan|Plan overdue|Weekly check-in|Session done)/.test(txt) ? txt : txt.split(': ')[0].split(' (')[0])}</b>${todoFor(txt) ? ` <em>→ ${esc(todoFor(txt))}</em>` : ''}</span>${/^(No plan 30 days|Asked to delete)/.test(txt) ? `<span class="tbtns">${quickBtn(c, txt, fkey(c, [k, txt]))}<button type="button" class="resbtn" data-del="${c.id}" data-name="${esc(c.name)}">🗑️ Delete account</button><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : /^(Build their plan: due today|Plan overdue)/.test(txt) ? '' : /^Payment due/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.monthly(msgCtx(c))))}" target="_blank" rel="noopener">💬 Send reminder</a><button type="button" class="resbtn" data-paid="${c.id}">✓ Paid</button></span>` : /^Payment late/.test(txt) ? `<span class="tbtns">${c.summary?.pause?.reason === 'payment' ? `<a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.latePause(msgCtx(c))))}" target="_blank" rel="noopener">💬 Send message</a>` : c.planAt ? `<button type="button" class="resbtn" data-paypause="${c.id}" data-name="${esc(firstName(c.name))}">⏸️ Pause program</button>` : ''}<button type="button" class="resbtn" data-paid="${c.id}">✓ Paid</button></span>` : /^Forgot their password/.test(txt) ? `<span class="tbtns"><button type="button" class="resbtn" data-reset="${c.id}">🔑 New password</button><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : quickBtn(c, txt, '') ? `<span class="tbtns">${quickBtn(c, txt, fkey(c, [k, txt]))}<button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : /^New client/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.joined(msgCtx(c))))}" target="_blank" rel="noopener" data-welcome="${c.id}">💬 Send welcome</a><button type="button" class="resbtn" data-welcomed="${c.id}">✓ Sent</button></span>` : /^Under 18/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(c.intake.guardianPhone, MSG.guardian({ guardian: c.intake.guardian, name: c.name })))}" target="_blank" rel="noopener">💬 Ask ${esc(firstName(c.intake.guardian))}</a><button type="button" class="resbtn" data-gconf="${c.id}">✓ Parent confirmed</button></span>` : /^Send the payment details/.test(txt) ? `<span class="tbtns"><a class="resbtn wa" href="${esc(waTo(phoneOf(c), MSG.payment(msgCtx(c))))}" target="_blank" rel="noopener" data-wasent="${esc(fkey(c, [k, txt]))}">💬 Send on WhatsApp</a><button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button></span>` : `<button type="button" class="resbtn" data-res="${esc(fkey(c, [k, txt]))}">✓ Resolved</button>`}</span>`).join('')}</li>`).join('')}</ul>${resolvedList(resolvedNow)}</div>` : people.length ? `<p class="flag good">Everyone is on track.</p>${resolvedNow.length ? `<div class="set todo">${resolvedList(resolvedNow)}</div>` : ''}` : '';
+    const todoBlock = todoBlock0; manageTodo = todoBlock.replace('id="todo"', 'id="manageTodoList"'); showManage();
     $('dash').innerHTML = `<div class="stats">
         <div><b>${people.length}</b><span>Active clients</span></div>
         <div><b>${onTrack.length}</b><span>On track</span></div>
@@ -2158,7 +2158,7 @@ function refresh(detail) {
   else if (v === 'home' && S.plan) renderHome();
   else if (planView && S.plan) { if (v === 'week') renderWeek(); else if (v === 'month') renderMonth(); else renderYear(); }
   if (v === 'library') renderLibrary();
-  if (v === 'clients') renderClients();
+  if (v === 'clients' || v === 'manage') renderClients();
   if (v === 'edit') renderEdit();
   if (v === 'profile') { showMyData(); renderRecovery(); $('recOut').innerHTML = ''; }
   if (v === 'help') $('saveWhere').textContent = navigator.onLine ? 'Your log is saved online, so it is the same on every device you log in on.' : 'Offline: your log is kept on this phone until you are back online.';
